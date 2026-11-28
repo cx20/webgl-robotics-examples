@@ -211,9 +211,9 @@ An internet connection is needed for CDN JavaScript and WASM.
 
 Pinned dependencies:
 
-- Babylon.js **8.32.0**, loaded as a classic script from jsDelivr.
-- `@babylonjs/havok` **1.3.10**, with matching UMD JavaScript and WASM URLs.
-- WebGPU shader translators from the Babylon.js **8.32.0** tag, also via jsDelivr.
+- Babylon.js **9.38.0**, loaded as a classic script from jsDelivr.
+- `@babylonjs/havok` **1.3.14**, with matching UMD JavaScript and WASM URLs.
+- WebGPU shader translators from the Babylon.js **9.38.0** tag, also via jsDelivr.
 
 Unlike the reference's development-library URLs, these URLs are versioned for
 reproducibility. The GUI is plain HTML; there are no external models, textures,
