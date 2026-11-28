@@ -19,6 +19,7 @@ unimplemented combinations, not compatibility claims.
 | Pick and Place | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
 | Vacuum Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
 | Delta Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
+| Mobile Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
 
 ## Delta Robot (3 DOF)
 
@@ -45,6 +46,32 @@ examples/
         index.html
         index.js
         delta_kinematics.js
+        task_state_machine.js
+```
+
+## Mobile Robot
+
+Mobile Robot is a differential-drive chassis whose pose is produced by Havok
+wheel-ground contact rather than direct chassis transform updates.
+
+- Two independent wheel velocity motors drive a dynamic chassis.
+- `v / omega` commands are converted to left/right wheel speeds by differential
+  drive kinematics.
+- Wheel-angle encoders provide odometry for comparison with the physical pose.
+- Normal, low-friction, payload, obstacle and spin-in-place scenarios are
+  available.
+- Three distance rays stop the robot before a static obstacle.
+- Wheel slip, wheel speed, position/yaw error, goal progress and safety state are
+  visible in the control panel.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      mobile_robot/
+        index.html
+        index.js
+        differential_drive.js
         task_state_machine.js
 ```
 
@@ -371,6 +398,8 @@ The Vacuum Gripper sample uses
 `http://localhost:8000/examples/babylonjs/havok/vacuum_gripper/`.
 The Delta Robot sample uses
 `http://localhost:8000/examples/babylonjs/havok/delta_robot/`.
+The Mobile Robot sample uses
+`http://localhost:8000/examples/babylonjs/havok/mobile_robot/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -430,6 +459,10 @@ The Delta Robot sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/
 
+The Mobile Robot sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -484,6 +517,12 @@ For the Delta Robot sample:
 
 ```javascript
 (await import('../../../../tests/delta_robot.js')).runDeltaRobotTests();
+```
+
+For the Mobile Robot sample:
+
+```javascript
+(await import('../../../../tests/mobile_robot.js')).runMobileRobotTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -652,6 +691,23 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Reset | 20 repeats restored 12 physics bodies / 34 meshes and HOME state |
 | WebGL 2 and WebGPU | Full regression passed without console errors |
 
+### Mobile Robot validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Differential drive | Straight and spin-in-place wheel-speed conversions round-tripped |
+| Normal course | Four waypoints completed in about 28.6 s and stopped near the final goal |
+| Low-friction mode | Wheel slip increased odometry drift above the normal course |
+| Payload mode | 7 kg total chassis mass completed the waypoint course |
+| Obstacle mode | Front sensor stopped the robot about 0.53 m before the obstacle |
+| Spin in place | Reached about 73.5 deg before braking |
+| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Ten simulated minutes | Finite bodies and bounded positions after task completion |
+| Reset | 20 repeats restored 5 physics bodies / 16 meshes and HOME state |
+| WebGL 2 and WebGPU | Full regression passed without console errors |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -664,7 +720,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 - [x] Pick and Place - Babylon.js + Havok
 - [x] Vacuum Gripper - Babylon.js + Havok
 - [x] Delta Robot - Babylon.js + Havok
-- [ ] Mobile Robot
+- [x] Mobile Robot - Babylon.js + Havok
 - [ ] Quadruped Robot
 - [ ] Humanoid Robot
 - [ ] URDF Loader
