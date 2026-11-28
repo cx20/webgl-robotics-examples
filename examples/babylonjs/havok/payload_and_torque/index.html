@@ -39,6 +39,12 @@
     select { margin-bottom: 12px; }
     button:hover, select:hover { background: #e8eff8; }
     .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0 0; padding-left: 18px; }
+    .stage { color: #1d4f91; font-weight: 600; }
+    .within { color: #147d4a; }
+    .near { color: #a15c00; }
+    .exceeded { color: #b4233c; font-weight: 700; }
     @media (max-width: 680px) {
       body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
       aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
@@ -66,6 +72,15 @@
     <h1>Payload and torque</h1>
     <p id="status" role="status">Loading renderer and Havok...</p>
     <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li>The same IK target pose is commanded while the physical payload mass changes.</li>
+        <li>Compare <strong>Load state</strong> and each joint's <strong>Payload torque / capacity</strong>.</li>
+        <li>At more than 100%, the motor cannot support the payload. Sagging, limit overshoot or collapse is expected.</li>
+      </ol>
+      <div class="metric"><span>Auto Demo stage</span><output id="demo-stage" class="stage"></output></div>
+    </section>
     <fieldset id="controls" disabled>
       <label for="pose">Reachable target preset</label>
       <select id="pose">
@@ -95,7 +110,7 @@
         <input id="payload-mass" type="range" min="0" max="10" value="2" step="0.5">
         <div class="metric"><span>Payload force</span><output id="payload-force"></output></div>
         <div class="metric"><span>Highest torque use</span><output id="max-torque-use"></output></div>
-        <div class="metric"><strong>Load state</strong><output id="load-state"></output></div>
+        <div class="metric"><strong>Load state</strong><output id="load-state" class="within"></output></div>
       </section>
       <div id="joints"></div>
       <section class="kinematics" aria-label="IK diagnostics">
