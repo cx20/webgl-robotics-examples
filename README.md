@@ -13,6 +13,36 @@ unimplemented combinations, not compatibility claims.
 | Robot Arm (3 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) |
 | Robot Arm (6 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) |
 | Forward Kinematics (FK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) |
+| Inverse Kinematics (IK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) |
+
+## Inverse Kinematics (6 DOF)
+
+The IK sample reuses the FK model and solves a target tool position and orientation
+for J1-J6. It uses a numerical **6x6 Jacobian** and damped least-squares
+pseudoinverse. Every iteration clamps joint limits and each joint step; deterministic
+multi-start retries escape common local minima without adding randomness.
+
+- Target position: X / Y / Z in metres.
+- Target orientation: Roll / Pitch / Yaw, converted to a quaternion.
+- Solve IK performs an immediate solve; continuous tracking repeats at 12 Hz.
+- Ideal solver pose, physical Havok tool pose and residuals remain separate.
+- The UI reports iterations, manipulability, position/orientation residuals,
+  convergence state and physical tracking error.
+- Solved angles are only motor targets. The sample never writes a solved pose
+  directly to a robot mesh.
+- Unreachable targets keep finite, bounded best-effort angles and are labeled
+  as not converged. Auto Demo generates reachable FK path targets.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      inverse_kinematics/
+        index.html
+        index.js
+        kinematics.js
+        inverse_kinematics.js
+```
 
 ## Forward Kinematics (6 DOF)
 
@@ -173,6 +203,8 @@ The 6 DOF sample uses
 `http://localhost:8000/examples/babylonjs/havok/robot_arm_6dof/`.
 The FK sample uses
 `http://localhost:8000/examples/babylonjs/havok/forward_kinematics/`.
+The IK sample uses
+`http://localhost:8000/examples/babylonjs/havok/inverse_kinematics/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -202,6 +234,10 @@ The FK sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/
 
+The IK sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -220,6 +256,12 @@ For the FK sample:
 
 ```javascript
 (await import('../../../../tests/forward_kinematics.js')).runForwardKinematicsTests();
+```
+
+For the IK sample:
+
+```javascript
+(await import('../../../../tests/inverse_kinematics.js')).runInverseKinematicsTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -284,12 +326,33 @@ The position and orientation differences are useful diagnostics, not a zero-erro
 promise: the ideal FK model assumes perfectly rigid links and exact constraints,
 while Havok enforces joints through a finite-stiffness, torque-limited simulation.
 
+### Inverse Kinematics validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Reachable targets | Home, Ready, Horizontal and Folded solved below 5 mm / 0.3 deg |
+| Multi-start recovery | Folded target converged from a different basin within joint limits |
+| Unreachable target | Finite bounded best solution; non-converged status and residual retained |
+| Havok tracking | All four target presets settled below 20 mm / 1.5 deg |
+| Torque cap | Releasing J3 changed physical tracking from about 8 mm to 1.45 m |
+| Ten-minute Auto Demo | All joint values finite/in-range; max physical pose lag below 0.16 m / 13 deg |
+| Continuous tracking | Fewer than 0.2% of accelerated updates remained unconverged |
+| Reset and UI | 20 resets, 9 bodies / 25 meshes, target axes and trail restored; 390 px layout has no overflow |
+| WebGL 2 and WebGPU | Both renderers run the solver and Auto Demo without console errors |
+
+The physical error includes motor slew, torque, gravity and constraint compliance,
+so it is intentionally larger than the ideal solver residual. Physical mobile
+devices, WebGL 1-only hardware, Firefox, Safari and multi-hour operation remain
+unverified.
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
 - [x] Robot Arm (6 DOF) - Babylon.js + Havok
 - [x] Forward Kinematics (FK) - Babylon.js + Havok
-- [ ] Inverse Kinematics (IK)
+- [x] Inverse Kinematics (IK) - Babylon.js + Havok
 - [ ] Joint Motor Control
 - [ ] Payload and Torque
 - [ ] Parallel Gripper
