@@ -19,17 +19,37 @@ export function runDeltaRobotTests() {
         setDemo(false);
         targetPosition.copyFrom(target);
         const result = solveTarget(true);
+        const samples = [];
         for (let i = 0; i < seconds / TIME_STEP; i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+            if (i >= (seconds - 2) / TIME_STEP && i % 12 === 0) {
+                samples.push({
+                    position: robot.platform.position.clone(),
+                    speed: robot.platformAggregate.body.getLinearVelocity().length(),
+                    angles: robot.joints.map(getJointAngle)
+                });
+            }
         }
         updateReadouts();
+        const speedRms = Math.sqrt(samples.reduce(function (sum, sample) {
+            return sum + sample.speed * sample.speed;
+        }, 0) / samples.length);
         return {
             reachable: result.reachable,
             positionError: BABYLON.Vector3.Distance(targetPosition, robot.platform.position),
             orientationError: quaternionAngle(
                 BABYLON.Quaternion.Identity(), robot.platform.rotationQuaternion),
             constraintError: constraintError(),
-            angles: robot.joints.map(getJointAngle)
+            angles: robot.joints.map(getJointAngle),
+            settledSpeedRms: speedRms,
+            settledPositionRange: [0, 1, 2].map(function (axis) {
+                const values = samples.map(function (sample) { return sample.position.asArray()[axis]; });
+                return Math.max.apply(null, values) - Math.min.apply(null, values);
+            }),
+            settledAngleRange: [0, 1, 2].map(function (index) {
+                const values = samples.map(function (sample) { return sample.angles[index]; });
+                return Math.max.apply(null, values) - Math.min.apply(null, values);
+            })
         };
     }
     engine.stopRenderLoop();
@@ -62,11 +82,18 @@ export function runDeltaRobotTests() {
         check(tracking.reachable && tracking.positionError < 0.15 &&
             tracking.orientationError < 3 && tracking.constraintError < 0.12,
             'Physical Delta platform did not track the analytic target.');
+        check(tracking.settledSpeedRms < 0.08 &&
+            tracking.settledPositionRange.every(function (range) { return range < 0.03; }) &&
+            tracking.settledAngleRange.every(function (range) { return range < 6; }),
+            'Delta platform did not settle without visible jitter.');
         results.push({
             test: 'Physical XYZ tracking',
             positionErrorMeters: tracking.positionError,
             orientationErrorDegrees: tracking.orientationError,
-            constraintErrorMeters: tracking.constraintError
+            constraintErrorMeters: tracking.constraintError,
+            settledSpeedRmsMetersPerSecond: tracking.settledSpeedRms,
+            settledPositionRangeMeters: tracking.settledPositionRange,
+            settledAngleRangeDegrees: tracking.settledAngleRange
         });
 
         resetSimulation();

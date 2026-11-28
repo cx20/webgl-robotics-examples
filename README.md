@@ -644,7 +644,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 |:--|:--|
 | Analytic IK / FK | Home and offset targets round-tripped with error below 0.001 m |
 | Unreachable target | Rejected without generating invalid shoulder angles |
-| Physical tracking | Offset target tracked within about 0.11 m including closed-chain solver compliance |
+| Physical tracking | Offset target tracked within about 0.07 m; settled speed RMS was about 0.017 m/s |
 | Platform orientation | Orientation guide kept drift at 0.00 deg during the regression |
 | Full demo | Circle, polygon, vertical sweep and 1.5 kg payload stage completed in about 32.0 s |
 | Pause / Step | Paused clock remained fixed; Step advanced the state machine |

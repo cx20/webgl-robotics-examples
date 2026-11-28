@@ -438,13 +438,11 @@ function updatePhysics(dt) {
     for (const joint of robot.joints) {
         joint.target = BABYLON.Scalar.Clamp(
             joint.target, DeltaKinematics.geometry.minAngle, DeltaKinematics.geometry.maxAngle);
-        const speed = 45 * DEG;
-        const targetStep = BABYLON.Scalar.Clamp(
-            (joint.target - joint.command) * DEG, -speed * dt, speed * dt);
-        joint.command += targetStep / DEG;
-        const error = (joint.command - getJointAngle(joint)) * DEG;
-        const velocity = BABYLON.Scalar.Clamp(-7 * error, -1.8, 1.8);
-        joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
+        joint.command = joint.target;
+        const error = joint.target - getJointAngle(joint);
+        const deadband = 0.5;
+        const motorVelocity = error > deadband ? -0.07 : error < -deadband ? 0.07 : 0;
+        joint.constraint.setAxisMotorTarget(joint.motorAxis, motorVelocity);
     }
 }
 
@@ -458,8 +456,8 @@ function demoTargetForState(state, elapsed) {
         return demoTargetForState('Z_SWEEP', elapsed);
     }
     if (state === 'CIRCLE' || state === 'PAYLOAD') {
-        const radius = state === 'PAYLOAD' ? 0.09 : 0.16;
-        const angle = phase * 0.55;
+        const radius = state === 'PAYLOAD' ? 0.05 : 0.07;
+        const angle = phase * 0.50;
         return new BABYLON.Vector3(
             home.x + radius * Math.cos(angle),
             home.y,
@@ -467,19 +465,19 @@ function demoTargetForState(state, elapsed) {
     }
     if (state === 'POLYGON') {
         const points = [
-            new BABYLON.Vector3(-0.13, home.y, -0.10),
-            new BABYLON.Vector3(0.13, home.y, -0.10),
-            new BABYLON.Vector3(0.13, home.y, 0.10),
-            new BABYLON.Vector3(-0.13, home.y, 0.10)
+            new BABYLON.Vector3(-0.06, home.y, -0.05),
+            new BABYLON.Vector3(0.06, home.y, -0.05),
+            new BABYLON.Vector3(0.06, home.y, 0.05),
+            new BABYLON.Vector3(-0.06, home.y, 0.05)
         ];
-        const progress = (phase * 0.35) % points.length;
+        const progress = (phase * 0.25) % points.length;
         const index = Math.floor(progress);
         const amount = progress - index;
         return BABYLON.Vector3.Lerp(points[index], points[(index + 1) % points.length], amount);
     }
     if (state === 'Z_SWEEP') {
         return new BABYLON.Vector3(
-            home.x, home.y + 0.08 * Math.sin(phase * 0.8), home.z);
+            home.x, home.y + 0.05 * Math.sin(phase * 0.7), home.z);
     }
     return home.clone();
 }
