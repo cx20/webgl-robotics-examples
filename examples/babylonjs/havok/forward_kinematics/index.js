@@ -405,11 +405,12 @@ function syncTargetControls() {
 function syncControls() {
     document.getElementById('gravity').checked = true;
     document.getElementById('axes').checked = true;
-    document.getElementById('shapes').checked = false;
+    document.getElementById('shapes').checked = true;
     document.getElementById('fk-axes').checked = true;
     document.getElementById('trail').checked = true;
     document.getElementById('pose').value = 'home';
-    setDemo(false);
+    setDemo(true);
+    setPhysicsShapes(true);
     for (const joint of robot.joints) {
         const name = joint.spec.name;
         document.getElementById(name + '-torque').value = joint.torque;

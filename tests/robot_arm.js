@@ -19,10 +19,15 @@ export function runRobotArmTests() {
         element.value = value;
         element.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    function resetForTest() {
+        resetSimulation();
+        setDemo(false);
+        setPhysicsShapes(false);
+    }
     engine.stopRenderLoop();
     try {
         for (const [index, target] of [[0, 90], [0, -120], [1, 45], [2, -60]]) {
-            resetSimulation();
+            resetForTest();
             input(JOINT_SPECS[index].name + '-target', target);
             advance(8);
             const error = Math.max(...robot.joints.map(function (joint) {
@@ -35,7 +40,7 @@ export function runRobotArmTests() {
         let maxOvershoot = 0;
         for (let index = 0; index < 3; index++) {
             for (const sign of [-1, 1]) {
-                resetSimulation();
+                resetForTest();
                 robot.joints.forEach(function (joint) { joint.target = 0; });
                 advance(5);
                 const joint = robot.joints[index];
@@ -57,7 +62,7 @@ export function runRobotArmTests() {
 
         const errors = [];
         for (const [gravity, torque] of [[false, 0], [true, 0], [true, 90]]) {
-            resetSimulation();
+            resetForTest();
             const toggle = document.getElementById('gravity');
             toggle.checked = gravity;
             toggle.dispatchEvent(new Event('change', { bubbles: true }));
@@ -70,7 +75,7 @@ export function runRobotArmTests() {
 
         const poses = [];
         for (const fps of [30, 60, 144]) {
-            resetSimulation();
+            resetForTest();
             setDemo(true);
             for (let frame = 0; frame < fps * 20; frame++) {
                 scene._advancePhysicsEngineStep(1000 / fps);
@@ -83,7 +88,7 @@ export function runRobotArmTests() {
         check(frameError < 0.1, 'Physics depends on the render frame rate.');
         results.push({ test: '30 / 60 / 144 FPS', maxDifferenceDegrees: frameError });
 
-        resetSimulation();
+        resetForTest();
         setDemo(true);
         let maxGap = 0;
         advance(600, function () {
@@ -107,11 +112,14 @@ export function runRobotArmTests() {
 
         for (let i = 0; i < 20; i++) {
             setPhysicsShapes(true);
-            resetSimulation();
+            resetForTest();
         }
         check(scene.getPhysicsEngine().getBodies().length === 6 && scene.meshes.length === 12,
             'Reset leaked bodies or meshes.');
-        check(!autoDemo && scene.getPhysicsEngine().gravity.y === -9.81 &&
+        resetSimulation();
+        check(autoDemo && document.getElementById('demo').checked &&
+            document.getElementById('shapes').checked &&
+            scene.getPhysicsEngine().gravity.y === -9.81 &&
             robot.joints.every(function (joint) {
                 return Math.abs(getJointAngle(joint) - joint.spec.home) < 0.001 &&
                     joint.target === joint.spec.home && joint.torque === joint.spec.torque;

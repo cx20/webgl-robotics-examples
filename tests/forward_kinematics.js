@@ -19,6 +19,11 @@ export function runForwardKinematicsTests() {
         element.value = value;
         element.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    function resetForTest() {
+        resetSimulation();
+        setDemo(false);
+        setPhysicsShapes(false);
+    }
     function physicalToolPose() {
         robot.tool.computeWorldMatrix(true);
         return {
@@ -56,7 +61,7 @@ export function runForwardKinematicsTests() {
         results.push({ test: 'Base yaw invariance', passed: true });
 
         for (const [index, target] of [[0, 90], [1, 45], [2, -60], [3, 100], [4, -80], [5, 135]]) {
-            resetSimulation();
+            resetForTest();
             setTarget(index, target);
             advance(10);
             const result = comparison();
@@ -70,7 +75,7 @@ export function runForwardKinematicsTests() {
         }
 
         for (const pose of Object.keys(POSES)) {
-            resetSimulation();
+            resetForTest();
             applyPose(pose);
             advance(12);
             const result = comparison();
@@ -83,7 +88,7 @@ export function runForwardKinematicsTests() {
             });
         }
 
-        resetSimulation();
+        resetForTest();
         setDemo(true);
         let maxPositionError = 0;
         let maxOrientationError = 0;
@@ -102,7 +107,7 @@ export function runForwardKinematicsTests() {
             maxOrientationErrorDegrees: maxOrientationError
         });
 
-        resetSimulation();
+        resetForTest();
         const sampleFK = RobotKinematics.forward([35, 0, 0, 0, 0, 0]);
         const markerError = BABYLON.Vector3.Distance(fkMarker.position, sampleFK.position);
         check(Number.isFinite(markerError), 'FK marker has no finite position.');
@@ -117,13 +122,16 @@ export function runForwardKinematicsTests() {
         trailToggle.dispatchEvent(new Event('change', { bubbles: true }));
         check(!fkAxes.isEnabled() && !fkTrail.isEnabled(), 'FK visualization toggles failed.');
         for (let i = 0; i < 20; i++) {
-            resetSimulation();
+            resetForTest();
         }
         check(scene.getPhysicsEngine().getBodies().length === 9 && scene.meshes.length === 21,
             'Reset leaked bodies, meshes or FK visualization objects.');
         check(initialMarker !== fkMarker && initialAxes !== fkAxes && initialTrail !== fkTrail,
             'Reset did not rebuild FK visualization.');
-        check(axesToggle.checked && trailToggle.checked, 'Reset did not restore FK display controls.');
+        resetSimulation();
+        check(axesToggle.checked && trailToggle.checked &&
+            autoDemo && document.getElementById('demo').checked &&
+            document.getElementById('shapes').checked, 'Reset did not restore default controls.');
         results.push({ test: 'Twenty resets and FK controls', passed: true });
         console.table(results);
         return results;

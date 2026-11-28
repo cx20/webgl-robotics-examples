@@ -22,6 +22,12 @@ export function runInverseKinematicsTests() {
             rotation: robot.tool.rotationQuaternion
         };
     }
+    function resetForTest() {
+        resetSimulation();
+        setDemo(false);
+        setPhysicsShapes(false);
+        document.getElementById('continuous').checked = false;
+    }
     function physicalTargetError() {
         const physical = physicalToolPose();
         return {
@@ -69,7 +75,7 @@ export function runInverseKinematicsTests() {
         });
 
         for (const poseName of Object.keys(POSES)) {
-            resetSimulation();
+            resetForTest();
             applyPose(poseName);
             advance(12);
             const error = physicalTargetError();
@@ -83,7 +89,7 @@ export function runInverseKinematicsTests() {
             });
         }
 
-        resetSimulation();
+        resetForTest();
         const targetAngles = [-20, -45, 90, 25, 20, 45];
         setTargetFromAngles(targetAngles);
         solveTarget(true);
@@ -102,7 +108,7 @@ export function runInverseKinematicsTests() {
             releasedMeters: released.position
         });
 
-        resetSimulation();
+        resetForTest();
         setDemo(true);
         let maxPositionError = 0;
         let maxOrientationError = 0;
@@ -133,7 +139,7 @@ export function runInverseKinematicsTests() {
             unconvergedSteps: unconverged
         });
 
-        resetSimulation();
+        resetForTest();
         const initialTargetMarker = targetMarker;
         const initialTrail = fkTrail;
         const targetAxesToggle = document.getElementById('target-axes');
@@ -145,14 +151,17 @@ export function runInverseKinematicsTests() {
         trailToggle.dispatchEvent(new Event('change', { bubbles: true }));
         check(!fkTrail.isEnabled(), 'Trail toggle failed.');
         for (let index = 0; index < 20; index++) {
-            resetSimulation();
+            resetForTest();
         }
         check(scene.getPhysicsEngine().getBodies().length === 9 && scene.meshes.length === 25,
             'Reset leaked bodies, meshes or visualization objects.');
         check(initialTargetMarker !== targetMarker && initialTrail !== fkTrail,
             'Reset did not rebuild IK visualizations.');
+        resetSimulation();
         check(targetAxesToggle.checked && trailToggle.checked &&
-            document.getElementById('continuous').checked, 'Reset did not restore IK controls.');
+            document.getElementById('continuous').checked &&
+            autoDemo && document.getElementById('demo').checked &&
+            document.getElementById('shapes').checked, 'Reset did not restore IK defaults.');
         results.push({ test: 'Twenty resets and visualization controls', passed: true });
         console.table(results);
         return results;

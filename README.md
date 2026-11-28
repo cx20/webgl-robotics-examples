@@ -131,7 +131,8 @@ backend and any fallback reason.
   a joint and observe gravity. A loaded, torque-limited joint may not reach its target.
 - **Gravity**, **Auto Demo**, **Show Joint Axes**, **Show Physics Shapes**.
 - **Reset**: rebuild the physics world and restore the initial pose, targets,
-  torque caps, gravity, camera and display options. Auto Demo starts off.
+  torque caps, gravity, camera and display options. Auto Demo and Show Physics
+  Shapes start on, including after Reset, in every implemented sample.
 - Drag to orbit, scroll/pinch to zoom. The control panel supports keyboard input.
 
 ### Physics model
