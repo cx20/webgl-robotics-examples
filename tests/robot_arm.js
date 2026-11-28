@@ -26,6 +26,22 @@ export function runRobotArmTests() {
     }
     engine.stopRenderLoop();
     try {
+        const loadedHavokUrl = Array.from(document.scripts)
+            .find(function (entry) { return entry.src.includes('HavokPhysics_umd.js'); }).src;
+        check(RoboticsCdn.havokFile('HavokPhysics.wasm').includes(
+            'havok@' + RoboticsCdn.havokVersion + '/lib/umd/'),
+        'Havok WASM URL was not derived from the loaded Havok script.');
+        check(loadedHavokUrl.includes('havok@' + RoboticsCdn.havokVersion + '/'),
+            'Loaded Havok script version does not match the derived WASM version.');
+        check(RoboticsCdn.shaderFile('glslang/glslang.js').includes(
+            'Babylon.js@' + RoboticsCdn.babylonVersion + '/'),
+        'WebGPU shader URL does not use the loaded Babylon.js version.');
+        results.push({
+            test: 'Derived CDN asset URLs',
+            babylon: RoboticsCdn.babylonVersion,
+            havok: RoboticsCdn.havokVersion
+        });
+
         for (const [index, target] of [[0, 90], [0, -120], [1, 45], [2, -60]]) {
             resetForTest();
             input(JOINT_SPECS[index].name + '-target', target);
