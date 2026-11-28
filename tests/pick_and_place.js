@@ -19,10 +19,25 @@ export function runPickAndPlaceTests() {
         scenario = name;
         resetSimulation();
         setDemo(true);
+        let minimumPlaceClearance = Infinity;
         for (let i = 0; i < seconds * 120 && task.active; i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+            if (task.state === 'DESCEND_AND_PLACE' || task.state === 'RELEASE' ||
+                task.state === 'RETREAT' || task.state === 'SUCCESS') {
+                robot.gripper.palm.computeWorldMatrix(true);
+                const placeTop = placeObjectPose.position.y - 0.12;
+                const gripperMeshes = [robot.gripper.palm]
+                    .concat(robot.gripper.fingers.map(function (finger) { return finger.mesh; }));
+                for (const mesh of gripperMeshes) {
+                    mesh.computeWorldMatrix(true);
+                    minimumPlaceClearance = Math.min(
+                        minimumPlaceClearance,
+                        mesh.getBoundingInfo().boundingBox.minimumWorld.y - placeTop);
+                }
+            }
         }
         updateReadouts();
+        robot.gripper.object.computeWorldMatrix(true);
         return {
             state: task.state,
             failure: task.lastFailure,
@@ -30,7 +45,15 @@ export function runPickAndPlaceTests() {
             successes: task.successes,
             failures: task.failures,
             object: robot.gripper.object.position.clone(),
-            grasp: graspState
+            objectBottom: robot.gripper.object.getBoundingInfo().boundingBox.minimumWorld.y,
+            objectOnPlace: robot.gripper.objectOnPlace,
+            objectSpeed: robot.gripper.objectAggregate.body.getLinearVelocity().length(),
+            grasp: graspState,
+            contacts: [
+                robot.gripper.fingers[0].contact,
+                robot.gripper.fingers[1].contact
+            ],
+            minimumPlaceClearance: minimumPlaceClearance
         };
     }
     engine.stopRenderLoop();
@@ -40,14 +63,21 @@ export function runPickAndPlaceTests() {
             'Normal task did not complete successfully.');
         const placeDistance = BABYLON.Vector2.Distance(
             new BABYLON.Vector2(normal.object.x, normal.object.z),
-            new BABYLON.Vector2(placePose.position.x, placePose.position.z));
-        check(placeDistance < 0.35 && normal.object.y > 1.8,
-            'Object was not left near the place platform.');
+            new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z));
+        check(placeDistance < 0.20 && normal.objectOnPlace &&
+            Math.abs(normal.objectBottom - (placeObjectPose.position.y - 0.12)) < 0.03 &&
+            normal.objectSpeed < 0.12 && normal.contacts.every(function (contact) { return !contact; }),
+            'Object was not left supported by the place platform.');
+        check(normal.minimumPlaceClearance >= -0.02,
+            'Gripper penetrated the place tray during placement.');
         results.push({
             test: 'Normal pick and place',
             cycleSeconds: normal.elapsed,
             placeDistanceMeters: placeDistance,
-            objectHeightMeters: normal.object.y
+            objectHeightMeters: normal.object.y,
+            objectBottomMeters: normal.objectBottom,
+            trayContact: normal.objectOnPlace,
+            graspState: normal.grasp
         });
 
         const lowForce = runScenario('low-force', 15);

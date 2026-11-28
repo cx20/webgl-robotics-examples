@@ -27,8 +27,10 @@ transfers, descends, releases and retreats.
 
 - States: `HOME`, `CLOSE_GRIPPER`, `LIFT`, `TRANSFER`, `APPROACH_PLACE`,
   `DESCEND_AND_PLACE`, `RELEASE`, `RETREAT`, `SUCCESS` and `FAIL`.
-- Position, orientation, both finger contacts and object height must satisfy the
-  transition condition before the next state starts.
+- Position, orientation, both finger contacts and physical tray contact must satisfy
+  the transition condition before the next state starts.
+- The gripper fully releases the object and retreats only after the object is
+  resting on the blue Place tray. The grasp readout then changes to `PLACED`.
 - The green Pick tray and blue Place tray are static Havok bodies. Collision filters
   allow them to support the object without pushing the robot links.
 - Normal mode uses a 1 kg object and 35 N per finger.
@@ -527,7 +529,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 
 | Check | Result |
 |:--|:--|
-| Normal task | Completed in about 14.1 s with the object within 0.26 m of the place target |
+| Normal task | Completed in about 14.6 s with the object resting on the Place tray, within 0.04 m of the target |
 | Low-force mode | FAILED during grasp verification after about 6.5 s |
 | Heavy-object mode | 4 kg case FAILED during grasp verification |
 | Pause / Step | Paused clock remained fixed; Step advanced the state machine |
