@@ -1,4 +1,4 @@
-const HAVOK_ROOT = 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/';
+const HAVOK_ROOT = 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/';
 const SHADER_ROOT = 'https://cdn.jsdelivr.net/gh/BabylonJS/Babylon.js@9.38.0/packages/tools/babylonServer/public/';
 const TIME_STEP = 1 / 120;
 const DEG = Math.PI / 180;
