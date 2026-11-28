@@ -18,6 +18,35 @@ unimplemented combinations, not compatibility claims.
 | Parallel Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
 | Pick and Place | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
 | Vacuum Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
+| Delta Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
+
+## Delta Robot (3 DOF)
+
+Delta Robot is a closed-chain parallel manipulator driven by three shoulder
+velocity motors. Three upper arms and six paired lower rods physically position a
+horizontal moving platform.
+
+- Analytic Delta IK converts an XYZ target into three shoulder angles.
+- Analytic FK reconstructs the ideal platform position from the current angles.
+- Six lower-rod bodies are connected through ball joints.
+- A translation-free angular constraint represents the Delta parallelogram's
+  platform-orientation property.
+- The platform position comes from the Havok closed chain; it is not assigned by
+  a transform in the control loop.
+- Circle, polygon, vertical sweep and payload stages run from a task state machine.
+- Ideal, target and physical positions, orientation drift and rod constraint error
+  are displayed independently.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      delta_robot/
+        index.html
+        index.js
+        delta_kinematics.js
+        task_state_machine.js
+```
 
 ## Pick and Place (6 DOF)
 
@@ -340,6 +369,8 @@ The Pick and Place sample uses
 `http://localhost:8000/examples/babylonjs/havok/pick_and_place/`.
 The Vacuum Gripper sample uses
 `http://localhost:8000/examples/babylonjs/havok/vacuum_gripper/`.
+The Delta Robot sample uses
+`http://localhost:8000/examples/babylonjs/havok/delta_robot/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -395,6 +426,10 @@ The Vacuum Gripper sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/
 
+The Delta Robot sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -443,6 +478,12 @@ For the Vacuum Gripper sample:
 
 ```javascript
 (await import('../../../../tests/vacuum_gripper.js')).runVacuumGripperTests();
+```
+
+For the Delta Robot sample:
+
+```javascript
+(await import('../../../../tests/delta_robot.js')).runDeltaRobotTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -595,6 +636,22 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Reset | 20 repeats restored 13 physics bodies / 34 meshes and HOME state |
 | WebGL 2 and WebGPU | Full regression passed without console errors |
 
+### Delta Robot validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Analytic IK / FK | Home and offset targets round-tripped with error below 0.001 m |
+| Unreachable target | Rejected without generating invalid shoulder angles |
+| Physical tracking | Offset target tracked within about 0.11 m including closed-chain solver compliance |
+| Platform orientation | Orientation guide kept drift at 0.00 deg during the regression |
+| Full demo | Circle, polygon, vertical sweep and 1.5 kg payload stage completed in about 32.0 s |
+| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Ten simulated minutes | Finite bodies and bounded positions after task completion |
+| Reset | 20 repeats restored 12 physics bodies / 34 meshes and HOME state |
+| WebGL 2 and WebGPU | Full regression passed without console errors |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -606,7 +663,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 - [x] Parallel Gripper - Babylon.js + Havok
 - [x] Pick and Place - Babylon.js + Havok
 - [x] Vacuum Gripper - Babylon.js + Havok
-- [ ] Delta Robot
+- [x] Delta Robot - Babylon.js + Havok
 - [ ] Mobile Robot
 - [ ] Quadruped Robot
 - [ ] Humanoid Robot
