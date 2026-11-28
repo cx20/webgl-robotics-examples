@@ -1,0 +1,184 @@
+# webgl-robotics-examples
+
+Robotics examples using WebGL, WebGPU, and various physics engines.
+
+Compare the same robot simulations across rendering libraries and physics engines.
+Only **Babylon.js + Havok** is implemented initially. Empty cells below are
+unimplemented combinations, not compatibility claims.
+
+## Robot Arm (3 DOF)
+
+| Library | [Ammo.js](https://github.com/kripken/ammo.js/) | [Cannon.js](https://github.com/schteppe/cannon.js) / [cannon-es](https://github.com/pmndrs/cannon-es) | [Havok](https://github.com/BabylonJS/havok) | [Oimo.js](https://github.com/lo-th/Oimo.js/) / [OimoPhysics](https://github.com/saharan/OimoPhysics) | [PhysX](https://github.com/fabmax/physx-js-webidl) | [Rapier](https://github.com/dimforge/rapier) |
+|:--|:--|:--|:--|:--|:--|:--|
+| WebGL 1.0 | | | | | | |
+| WebGL 2.0 | | | | | | |
+| WebGPU | | | | | | |
+| [Babylon.js](https://github.com/BabylonJS/Babylon.js) | | | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | | | |
+| [three.js](https://github.com/mrdoob/three.js/) | | | | | | |
+| [PlayCanvas](https://github.com/playcanvas/engine) | | | | | | |
+| [Rhodonite](https://github.com/actnwit/RhodoniteTS) | | | | | | |
+| [Filament](https://github.com/google/filament) | | | | | | |
+
+The WebGL / WebGPU rows reserve future native-API implementations. The Babylon.js
+sample itself prefers WebGPU and falls back to WebGL. Use `?renderer=webgl` to
+force WebGL, or `?renderer=webgpu` to request WebGPU; the status reports the actual
+backend and any fallback reason.
+
+### Controls
+
+- **J1 / J2 / J3 target angle**: joint-space position commands in degrees.
+  Current angles are measured from the simulated bodies, not copied from targets.
+- **Max torque**: each angular motor's output cap in N m. Set to zero to release
+  a joint and observe gravity. A loaded, torque-limited joint may not reach its target.
+- **Gravity**, **Auto Demo**, **Show Joint Axes**, **Show Physics Shapes**.
+- **Reset**: rebuild the physics world and restore the initial pose, targets,
+  torque caps, gravity, camera and display options. Auto Demo starts off.
+- Drag to orbit, scroll/pinch to zoom. The control panel supports keyboard input.
+
+### Physics model
+
+All distances, masses and times use **m, kg and s**; gravity is **9.81 m/s^2**.
+Angles are displayed in degrees and converted to radians for Havok.
+
+| Part | Shape / dimensions (m) | Mass (kg) |
+|:--|:--|--:|
+| Base | Box, 0.85 x 0.30 x 0.85 | Static |
+| Rotating base | Cylinder, radius 0.28, height 0.24 | 3 |
+| Upper arm | Box, 0.20 x 1.20 x 0.24 | 2 |
+| Forearm | Box, 0.16 x 1.00 x 0.20 | 1.5 |
+| End effector | Box, 0.30 x 0.20 x 0.25 | 0.5 |
+
+| Joint | Axis in parent frame | Limits | Initial target | Default max torque |
+|:--|:--|:--|--:|--:|
+| J1: base yaw | Y | -150 to +150 deg | 0 deg | 100 N m |
+| J2: shoulder pitch | Z | -80 to +80 deg | -25 deg | 90 N m |
+| J3: elbow pitch | Z | -135 to +135 deg | 60 deg | 45 N m |
+
+- Babylon.js **Physics V2** `PhysicsAggregate` bodies and three
+  `Physics6DoFConstraint` joints. Each joint locks translation and two angular axes,
+  limits the remaining axis, and uses a torque-limited Havok **VELOCITY** motor
+  inside a closed-loop **position controller**. The outer loop converts measured
+  angle error to target angular velocity (gain 6 /s, capped at 1.5 rad/s).
+  This avoids the rotated-frame position-target limitations of the pinned native
+  position motor while still moving every link through actual constraint motors.
+- The end effector is a separate rigid body attached by a fixed constraint, not a
+  fourth actuated degree of freedom. Decorative joint covers add no extra mass.
+- Inertia and centers of mass are calculated by Havok from the primitive shapes;
+  the specified masses are supplied to the bodies.
+- Collisions are disabled only between directly constrained neighbors.
+  Non-neighbor and floor collisions remain enabled and can prevent a target
+  from being reached.
+- Fixed **120 Hz** physics substeps, with motor setpoints slewed at **45 deg/s**.
+  Auto Demo uses simulation time, not render-frame counts. Rendering and GUI
+  updates are separate from the physics-step controller.
+- Mesh transforms are set only when constructing the initial bodies. During
+  simulation Havok moves the links; no animation writes robot transforms.
+- Joint limits are solver constraints, not transform clamps: small numerical
+  overshoot is possible, especially at contact or insufficient motor torque.
+
+This is an educational rigid-body simulation, not a calibrated industrial robot
+or a controller for real hardware.
+
+## Structure and local use
+
+```text
+examples/
+  babylonjs/
+    havok/
+      robot_arm/
+        index.html
+        index.js
+```
+
+The layout follows [webgl-physics-examples](https://github.com/cx20/webgl-physics-examples):
+`examples/<rendering-library>/<physics-engine>/<sample>/`.
+Future engines should preserve the same robot dimensions, joint conventions and
+controls. Model creation, joint control and rendering are separate functions in
+the sample; no common framework is required yet. Asset directories will be added
+only when needed.
+
+No build step or package installation is required. Serve the repository with any
+static HTTP server (for example `python -m http.server 8000`), then open
+`http://localhost:8000/examples/babylonjs/havok/robot_arm/`.
+Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
+An internet connection is needed for CDN JavaScript and WASM.
+
+Pinned dependencies:
+
+- Babylon.js **8.32.0**, loaded as a classic script from jsDelivr.
+- `@babylonjs/havok` **1.3.10**, with matching UMD JavaScript and WASM URLs.
+- WebGPU shader translators from the Babylon.js **8.32.0** tag, also via jsDelivr.
+
+Unlike the reference's development-library URLs, these URLs are versioned for
+reproducibility. The GUI is plain HTML; there are no external models, textures,
+GUI frameworks or bundlers.
+
+## GitHub Pages
+
+Publish from **Settings > Pages > Deploy from a branch > main > / (root)**.
+GitHub serves the HTML and JavaScript directly, without a custom Actions workflow.
+The sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/
+
+## Validation
+
+Open the sample, wait for the controls, then run this in the browser console:
+
+```javascript
+(await import('../../../../tests/robot_arm.js')).runRobotArmTests();
+```
+
+The dependency-free regression checks temporarily pause rendering, exercise the
+actual Havok world, then reset and resume the sample. A failure throws an error.
+The tests use the pinned Babylon version's internal step entry point only to
+accelerate simulation time; production uses normal scene physics substeps.
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Independent targets and stationary tracking | All three joints; error below 0.1 deg after settling |
+| Physical joint limits (controller overridden) | All six stops; peak overshoot below 0.32 deg |
+| Gravity and torque caps | Released shoulder falls with gravity, stays still without it; 90 N m holds its target |
+| Auto Demo stability | 10 simulated minutes; finite states, no limit violations, anchor gap below 1 mm |
+| Frame-rate independence | Identical final poses at simulated 30, 60 and 144 render FPS |
+| Reset | 20 repeats, including physics-shape display; initial pose restored, no body/mesh count growth |
+| WebGL 2 and WebGPU | Both rendered and operated without console errors in normal use |
+| WebGPU fallback | Simulated unavailable API and device-initialization failure both select WebGL |
+| GUI and responsive layout | Toggles, sliders, debug shapes and a 390 px viewport checked |
+
+The ten-minute test is accelerated **simulation time**, not a ten-minute wall-clock
+rendering soak. Deliberately injected WebGPU failures produce diagnostic logs;
+normal WebGL / WebGPU runs do not. WebGL 1-only hardware, Firefox, Safari, physical mobile devices,
+multi-hour operation and real hardware accuracy have not been verified.
+
+## Roadmap
+
+- [x] Robot Arm (3 DOF) - Babylon.js + Havok
+- [ ] Robot Arm (6 DOF)
+- [ ] Forward Kinematics (FK)
+- [ ] Inverse Kinematics (IK)
+- [ ] Joint Motor Control
+- [ ] Payload and Torque
+- [ ] Parallel Gripper
+- [ ] Vacuum Gripper
+- [ ] Pick and Place
+- [ ] Delta Robot
+- [ ] Mobile Robot
+- [ ] Quadruped Robot
+- [ ] Humanoid Robot
+- [ ] URDF Loader
+- [ ] glTF Physics Robot Arm
+- [ ] Conveyor Belt
+- [ ] Fruit Sorting Robot
+- [ ] Robot Control API
+- [ ] Physical AI
+
+## Related Projects
+
+- [webgl-physics-examples](https://github.com/cx20/webgl-physics-examples)
+
+## License
+
+[MIT](LICENSE). External libraries retain their respective licenses.
