@@ -212,8 +212,14 @@ An internet connection is needed for CDN JavaScript and WASM.
 Pinned dependencies:
 
 - Babylon.js **9.38.0**, loaded as a classic script from jsDelivr.
-- `@babylonjs/havok` **1.3.10**, with matching UMD JavaScript and WASM URLs.
+- `@babylonjs/havok` **1.3.14**, with matching UMD JavaScript and WASM URLs.
 - WebGPU shader translators from the Babylon.js **9.38.0** tag, also via jsDelivr.
+
+The HTML script URLs are the single source of truth for dependency versions.
+[`cdn-loader.js`](examples/babylonjs/havok/cdn-loader.js) derives the adjacent
+Havok WASM URL and Babylon shader-translator URLs from the actually loaded script
+URLs. Versioned query strings on that loader and each sample entry point prevent
+an older cached entry script from pairing assets from a different release.
 
 Unlike the reference's development-library URLs, these URLs are versioned for
 reproducibility. The GUI is plain HTML; there are no external models, textures,

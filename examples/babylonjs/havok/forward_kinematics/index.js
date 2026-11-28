@@ -1,5 +1,3 @@
-const HAVOK_ROOT = 'https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.10/lib/umd/';
-const SHADER_ROOT = 'https://cdn.jsdelivr.net/gh/BabylonJS/Babylon.js@9.38.0/packages/tools/babylonServer/public/';
 const TIME_STEP = 1 / 120;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
@@ -50,11 +48,11 @@ async function createEngine() {
             if (await BABYLON.WebGPUEngine.IsSupportedAsync) {
                 gpuEngine = new BABYLON.WebGPUEngine(canvas, { antialias: true });
                 await gpuEngine.initAsync({
-                    jsPath: SHADER_ROOT + 'glslang/glslang.js',
-                    wasmPath: SHADER_ROOT + 'glslang/glslang.wasm'
+                    jsPath: RoboticsCdn.shaderFile('glslang/glslang.js'),
+                    wasmPath: RoboticsCdn.shaderFile('glslang/glslang.wasm')
                 }, {
-                    jsPath: SHADER_ROOT + 'twgsl/twgsl.js',
-                    wasmPath: SHADER_ROOT + 'twgsl/twgsl.wasm'
+                    jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
+                    wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
                 document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
                 return gpuEngine;
@@ -473,7 +471,7 @@ function setupControls() {
 async function init() {
     engine = await createEngine();
     engine.renderEvenInBackground = false;
-    havok = await HavokPhysics({ locateFile: function (path) { return HAVOK_ROOT + path; } });
+    havok = await HavokPhysics({ locateFile: RoboticsCdn.havokFile });
     scene = createScene();
     setupControls();
     document.getElementById('controls').disabled = false;
