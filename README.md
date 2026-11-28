@@ -30,8 +30,11 @@ the tool flange by a fixed Havok constraint. Payload mass can be changed from
   `abs(axis dot (radius cross (mass * gravity)))`.
 - Torque usage compares that estimate with the configured motor cap and classifies
   the state as within capacity, near saturation or over capacity.
-- Auto Demo cycles 0 / 2 / 5 / 10 / 5 / 2 kg while following reachable joint-space
+- Auto Demo starts visibly with 2 kg, then cycles 5 / 10 / 5 / 2 / 0 kg while following reachable joint-space
   targets, intentionally exposing tracking loss and contact-limit overshoot.
+- The first panel explains the experiment and identifies the current demo stage.
+  Load states are color-coded: green within capacity, amber near saturation and
+  red when the estimated required payload torque exceeds a motor limit.
 - Tool/payload collisions are disabled by the fixed constraint; floor and
   non-neighbor collisions remain physical.
 
@@ -407,7 +410,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Gravity and payload OFF | Estimated torque became zero; effective physical mass became 0.001 kg |
 | Motor saturation | 5 kg at Home exceeded capacity; physical tracking error reached about 1.87 m |
 | Torque cap | Reducing J2 from 90 to 0.1 N m increased tracking error from about 0.021 to 3.44 m |
-| Ten-minute load demo | Visited 0 / 2 / 5 / 10 kg; finite states, bounded positions, max contact overshoot below 5 deg |
+| Ten-minute load demo | Visited 0 / 2 / 5 / 10 kg; finite states, bounded positions, max contact overshoot below 6 deg |
 | Reset | 20 repeats restored 10 bodies / 26 meshes, 2 kg and demo / shapes ON |
 | WebGL 2 and WebGPU | Both use Babylon.js 9.38.0 / Havok 1.3.14 without console errors |
 

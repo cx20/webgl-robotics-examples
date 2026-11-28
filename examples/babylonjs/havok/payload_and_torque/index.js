@@ -34,6 +34,14 @@ let physicsTicks = 0;
 let payloadMass = 2;
 let payloadEnabled = true;
 let payloadDemoStep = -1;
+const PAYLOAD_STAGES = [
+    { mass: 2, label: 'Stage 1: 2 kg light payload' },
+    { mass: 5, label: 'Stage 2: 5 kg heavy payload' },
+    { mass: 10, label: 'Stage 3: 10 kg overload' },
+    { mass: 5, label: 'Stage 4: recovering to 5 kg' },
+    { mass: 2, label: 'Stage 5: recovering to 2 kg' },
+    { mass: 0, label: 'Stage 6: payload removed' }
+];
 
 function reportError(error) {
     console.error(error);
@@ -366,11 +374,12 @@ function updateMotors(dt) {
 }
 
 function updatePayloadDemo() {
-    const masses = [0, 2, 5, 10, 5, 2];
-    const step = Math.floor(demoTime / 6) % masses.length;
+    const step = Math.floor(demoTime / 6) % PAYLOAD_STAGES.length;
     if (step !== payloadDemoStep) {
         payloadDemoStep = step;
-        setPayload(masses[step], masses[step] > 0);
+        const stage = PAYLOAD_STAGES[step];
+        setPayload(stage.mass, stage.mass > 0);
+        document.getElementById('demo-stage').textContent = stage.label;
     }
 }
 
@@ -467,6 +476,13 @@ function updateReadouts() {
     document.getElementById('load-state').textContent =
         highest.torqueUse > 1 ? 'Motor capacity exceeded' :
             (highest.torqueUse > 0.8 ? 'Near saturation' : 'Within capacity');
+    const loadState = document.getElementById('load-state');
+    loadState.className = highest.torqueUse > 1 ? 'exceeded' :
+        (highest.torqueUse > 0.8 ? 'near' : 'within');
+    if (!autoDemo) {
+        document.getElementById('demo-stage').textContent =
+            payloadEnabled ? 'Manual: ' + payloadMass.toFixed(1) + ' kg payload' : 'Manual: payload removed';
+    }
 }
 
 function quaternionAngle(a, b) {

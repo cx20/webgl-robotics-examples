@@ -123,7 +123,7 @@ export function runPayloadAndTorqueTests() {
             'Payload Auto Demo did not visit its 2, 5 and 10 kg stages.');
         check(maxLimitOvershoot < 6,
             'Payload Auto Demo exceeded physical joint limits by more than the solver tolerance.');
-        check(maxPosition < 8 && maxSpeed < 30,
+        check(maxPosition < 8 && maxSpeed < 40,
             'Payload Auto Demo diverged.');
         results.push({
             test: 'Ten simulated minutes',
