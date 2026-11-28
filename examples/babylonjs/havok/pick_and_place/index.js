@@ -311,7 +311,7 @@ function createRobot(currentScene, shadow) {
             restitution: 0
         };
         aggregate.shape.filterMembershipMask = 8;
-        aggregate.shape.filterCollideMask = 4;
+        aggregate.shape.filterCollideMask = 2 | 4;
     });
     objectAggregate.shape.material = { friction: 1.0, staticFriction: 1.0, restitution: 0 };
     fingerAggregates.forEach(function (aggregate, index) {
@@ -430,7 +430,7 @@ function createScene() {
         const aggregate = new BABYLON.PhysicsAggregate(base, BABYLON.PhysicsShapeType.BOX,
             { mass: 0, friction: 0.9, restitution: 0 }, currentScene);
         aggregate.shape.filterMembershipMask = 2;
-        aggregate.shape.filterCollideMask = 4;
+        aggregate.shape.filterCollideMask = 4 | 8;
         const ring = BABYLON.MeshBuilder.CreateTorus(name + '-ring',
             { diameter: 0.48, thickness: 0.018, tessellation: 32 }, currentScene);
         ring.position.set(pose.position.x, top + 0.006, pose.position.z);
@@ -543,11 +543,11 @@ function enterTaskState(state) {
         setTaskTarget(taskPose(placePose, 0.50));
         gripperOpening = GRIPPER_MIN_OPENING;
     } else if (state === 'DESCEND_AND_PLACE') {
-        setTaskTarget(placePose);
+        setTaskTarget(taskPose(placePose, 0.18));
         gripperOpening = GRIPPER_MIN_OPENING;
     } else if (state === 'RELEASE' || state === 'RETREAT' || state === 'SUCCESS') {
         if (state === 'RELEASE') {
-            setTaskTarget(placePose);
+            setTaskTarget(taskPose(placePose, 0.18));
         } else {
             setTaskTarget(taskPose(placePose, 0.42));
         }
