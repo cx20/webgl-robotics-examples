@@ -16,6 +16,36 @@ unimplemented combinations, not compatibility claims.
 | Inverse Kinematics (IK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) |
 | Payload and Torque | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) |
 | Parallel Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
+| Pick and Place | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
+
+## Pick and Place (6 DOF)
+
+Pick and Place combines the 6 DOF IK arm, physical parallel gripper and contact
+classification into an explicit task state machine. The task starts with the red
+object in contact with the gripper above the pick tray, then closes, lifts,
+transfers, descends, releases and retreats.
+
+- States: `HOME`, `CLOSE_GRIPPER`, `LIFT`, `TRANSFER`, `APPROACH_PLACE`,
+  `DESCEND_AND_PLACE`, `RELEASE`, `RETREAT`, `SUCCESS` and `FAIL`.
+- Position, orientation, both finger contacts and object height must satisfy the
+  transition condition before the next state starts.
+- The green Pick tray and blue Place tray are static Havok bodies. Collision filters
+  allow them to support the object without pushing the robot links.
+- Normal mode uses a 1 kg object and 35 N per finger.
+- Low-force and heavy-object modes intentionally fail and show the reason.
+- Start/Pause/Step, cycle time, success/failure counts and last failure are visible.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      pick_and_place/
+        index.html
+        index.js
+        kinematics.js
+        inverse_kinematics.js
+        task_state_machine.js
+```
 
 ## Parallel Gripper (6 DOF)
 
@@ -275,6 +305,8 @@ The Payload and Torque sample uses
 `http://localhost:8000/examples/babylonjs/havok/payload_and_torque/`.
 The Parallel Gripper sample uses
 `http://localhost:8000/examples/babylonjs/havok/parallel_gripper/`.
+The Pick and Place sample uses
+`http://localhost:8000/examples/babylonjs/havok/pick_and_place/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -322,6 +354,10 @@ The Parallel Gripper sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/
 
+The Pick and Place sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -358,6 +394,12 @@ For the Parallel Gripper sample:
 
 ```javascript
 (await import('../../../../tests/parallel_gripper.js')).runParallelGripperTests();
+```
+
+For the Pick and Place sample:
+
+```javascript
+(await import('../../../../tests/pick_and_place.js')).runPickAndPlaceTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -479,6 +521,20 @@ The grasp state is an educational contact classifier, not a certified industrial
 grasp-quality measure. Real grippers also require compliance, force sensing,
 surface geometry and calibrated contact models.
 
+### Pick and Place validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Normal task | Completed in about 14.1 s with the object within 0.26 m of the place target |
+| Low-force mode | FAILED during grasp verification after about 6.5 s |
+| Heavy-object mode | 4 kg case FAILED during grasp verification |
+| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Ten simulated minutes | Finite bodies and bounded positions after task completion |
+| Reset | 20 repeats restored 15 physics bodies / 33 meshes and HOME state |
+| WebGL 2 and WebGPU | Both render the trays, state machine and gripper without console errors |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -488,6 +544,7 @@ surface geometry and calibrated contact models.
 - [ ] Joint Motor Control
 - [x] Payload and Torque - Babylon.js + Havok
 - [x] Parallel Gripper - Babylon.js + Havok
+- [x] Pick and Place - Babylon.js + Havok
 - [ ] Vacuum Gripper
 - [ ] Pick and Place
 - [ ] Delta Robot
