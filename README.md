@@ -17,6 +17,7 @@ unimplemented combinations, not compatibility claims.
 | Payload and Torque | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) |
 | Parallel Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
 | Pick and Place | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
+| Vacuum Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
 
 ## Pick and Place (6 DOF)
 
@@ -42,6 +43,34 @@ examples/
   babylonjs/
     havok/
       pick_and_place/
+        index.html
+        index.js
+        kinematics.js
+        inverse_kinematics.js
+        task_state_machine.js
+```
+
+## Vacuum Gripper (6 DOF)
+
+Vacuum Gripper reuses the 6 DOF IK arm and Pick and Place task flow, replacing
+the mechanical fingers with a primitive suction cup and bellows.
+
+- Suction capacity is `pressure * cup area * seal efficiency` in N.
+- Havok applies the bounded suction force to the payload body; no lock constraint
+  is used to fake attachment.
+- A valid seal requires cup/object contact, a small gap and near-parallel faces.
+- Once attached, a limited retention window lets the cup reacquire contact while
+  the arm moves, without allowing unlimited distance.
+- Vacuum OFF, low pressure, excess mass, growing leakage and off-angle contact
+  release or prevent attachment physically.
+- The seal ring, force arrow and `SEARCHING / SEALED / LEAKING / PLACED` readout
+  explain the current vacuum state.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      vacuum_gripper/
         index.html
         index.js
         kinematics.js
@@ -309,6 +338,8 @@ The Parallel Gripper sample uses
 `http://localhost:8000/examples/babylonjs/havok/parallel_gripper/`.
 The Pick and Place sample uses
 `http://localhost:8000/examples/babylonjs/havok/pick_and_place/`.
+The Vacuum Gripper sample uses
+`http://localhost:8000/examples/babylonjs/havok/vacuum_gripper/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -360,6 +391,10 @@ The Pick and Place sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/
 
+The Vacuum Gripper sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -402,6 +437,12 @@ For the Pick and Place sample:
 
 ```javascript
 (await import('../../../../tests/pick_and_place.js')).runPickAndPlaceTests();
+```
+
+For the Vacuum Gripper sample:
+
+```javascript
+(await import('../../../../tests/vacuum_gripper.js')).runVacuumGripperTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -537,6 +578,23 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Reset | 20 repeats restored 15 physics bodies / 33 meshes and HOME state |
 | WebGL 2 and WebGPU | Both render the trays, state machine and gripper without console errors |
 
+### Vacuum Gripper validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Normal task | Completed in about 13.3 s with the object resting on the Place tray |
+| Suction model | 5.0 kPa, 80 mm cup and 95% seal produced about 23.9 N maximum force |
+| Low pressure | FAILED with insufficient suction force |
+| Heavy object | 4 kg case FAILED at the holding-capacity check |
+| Developing leak | Sealed first, then released the payload during lift |
+| Off-angle approach | FAILED seal validation without entering the lift state |
+| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Ten simulated minutes | Finite bodies and bounded positions after task completion |
+| Reset | 20 repeats restored 13 physics bodies / 34 meshes and HOME state |
+| WebGL 2 and WebGPU | Full regression passed without console errors |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -547,8 +605,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 - [x] Payload and Torque - Babylon.js + Havok
 - [x] Parallel Gripper - Babylon.js + Havok
 - [x] Pick and Place - Babylon.js + Havok
-- [ ] Vacuum Gripper
-- [ ] Pick and Place
+- [x] Vacuum Gripper - Babylon.js + Havok
 - [ ] Delta Robot
 - [ ] Mobile Robot
 - [ ] Quadruped Robot
