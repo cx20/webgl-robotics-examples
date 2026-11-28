@@ -2,10 +2,10 @@ const TIME_STEP = 1 / 120;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 160, speed: 45, color: '#387ace', axis: 'y' },
-    { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 240, speed: 40, color: '#e89538', axis: 'z' },
-    { name: 'J3', label: 'Elbow pitch', min: -135, max: 135, home: 60, torque: 180, speed: 45, color: '#20a69a', axis: 'z' },
+    { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 320, speed: 40, color: '#e89538', axis: 'z' },
+    { name: 'J3', label: 'Elbow pitch', min: -135, max: 135, home: 60, torque: 300, speed: 45, color: '#20a69a', axis: 'z' },
     { name: 'J4', label: 'Wrist yaw', min: -170, max: 170, home: 20, torque: 60, speed: 60, color: '#7356c5', axis: 'y' },
-    { name: 'J5', label: 'Wrist pitch', min: -120, max: 120, home: 25, torque: 50, speed: 60, color: '#d14f7f', axis: 'z' },
+    { name: 'J5', label: 'Wrist pitch', min: -120, max: 120, home: 25, torque: 80, speed: 60, color: '#d14f7f', axis: 'z' },
     { name: 'J6', label: 'Wrist roll', min: -170, max: 170, home: 0, torque: 30, speed: 75, color: '#c77f16', axis: 'y' }
 ];
 const POSES = {
@@ -17,8 +17,10 @@ const POSES = {
 const GRIPPER_MIN_OPENING = 0.20;
 const GRIPPER_MAX_OPENING = 0.58;
 const GRIPPER_INITIAL_OPENING = 0.26;
-const PICK_JOINTS = [-35, -10, 80, 0, 30, 0];
-const PLACE_JOINTS = [35, -10, 80, 0, 30, 0];
+const PICK_JOINTS = [-35, 0, 60, 0, 115, 90];
+const PLACE_JOINTS = [35, 0, 60, 0, 115, 90];
+const CARRY_PICK_JOINTS = [-35, 0, 30, 0, 100, 90];
+const CARRY_PLACE_JOINTS = [35, 0, 30, 0, 100, 90];
 const INITIAL_TASK_JOINTS = PICK_JOINTS;
 let canvas = document.getElementById('c');
 let engine;
@@ -43,6 +45,8 @@ let objectMass = 1.0;
 let task;
 let pickPose;
 let placePose;
+let pickObjectPose;
+let placeObjectPose;
 let pickStation;
 let placeStation;
 let scenario = 'normal';
@@ -190,14 +194,13 @@ function createRobot(currentScene, shadow) {
         new BABYLON.Vector3(-fingerOffset, 0.28, 0), rotations[5]));
     const fingerRightCenter = palmCenter.add(rotate(
         new BABYLON.Vector3(fingerOffset, 0.28, 0), rotations[5]));
-    const fingerLeft = link('finger-left', { width: 0.08, height: 0.38, depth: 0.18 },
+    const fingerLeft = link('finger-left', { width: 0.08, height: 0.24, depth: 0.18 },
         fingerLeftCenter, rotations[5], 0.15, '#f2c94c', BABYLON.PhysicsShapeType.BOX);
-    const fingerRight = link('finger-right', { width: 0.08, height: 0.38, depth: 0.18 },
+    const fingerRight = link('finger-right', { width: 0.08, height: 0.24, depth: 0.18 },
         fingerRightCenter, rotations[5], 0.15, '#41b6c4', BABYLON.PhysicsShapeType.BOX);
-    const initialPickPose = RobotKinematics.forward(PICK_JOINTS);
-    const objectCenter = initialPickPose.position.clone();
+    const objectCenter = palmCenter.add(rotate(new BABYLON.Vector3(0, 0.28, 0), rotations[5]));
     const object = link('grasp-object', { width: 0.18, height: 0.24, depth: 0.18 },
-        objectCenter, initialPickPose.rotation, objectMass, '#d64b4b', BABYLON.PhysicsShapeType.BOX);
+        objectCenter, rotations[5], objectMass, '#d64b4b', BABYLON.PhysicsShapeType.BOX);
 
     function joint(index, parent, child) {
         const spec = JOINT_SPECS[index];
@@ -420,6 +423,8 @@ function createScene() {
     createTargetVisualization(currentScene);
     pickPose = RobotKinematics.forward(PICK_JOINTS);
     placePose = RobotKinematics.forward(PLACE_JOINTS);
+    pickObjectPose = gripperObjectPose(pickPose);
+    placeObjectPose = gripperObjectPose(placePose);
     function station(name, pose, color) {
         const top = pose.position.y - 0.12;
         const base = BABYLON.MeshBuilder.CreateBox(name,
@@ -438,8 +443,21 @@ function createScene() {
         ring.isPickable = false;
         return aggregate;
     }
-    pickStation = station('pick-tray', pickPose, '#35a76f');
-    placeStation = station('place-tray', placePose, '#397fd1');
+    pickStation = station('pick-tray', pickObjectPose, '#35a76f');
+    placeStation = station('place-tray', placeObjectPose, '#397fd1');
+    robot.gripper.objectOnPlace = false;
+    robot.gripper.objectAggregate.body.setCollisionCallbackEnabled(true);
+    robot.gripper.objectAggregate.body.setCollisionEndedCallbackEnabled(true);
+    robot.gripper.objectAggregate.body.getCollisionObservable().add(function (event) {
+        if (event.collidedAgainst === placeStation.body) {
+            robot.gripper.objectOnPlace = true;
+        }
+    });
+    robot.gripper.objectAggregate.body.getCollisionEndedObservable().add(function (event) {
+        if (event.collidedAgainst === placeStation.body) {
+            robot.gripper.objectOnPlace = false;
+        }
+    });
     targetPose = RobotKinematics.forward(JOINT_SPECS.map(function (spec) { return spec.home; }));
     ikResult = null;
     physicsTicks = 0;
@@ -490,6 +508,16 @@ function getTaskContext() {
     const positionError = BABYLON.Vector3.Distance(targetPose.position, physicalPosition);
     const orientationError = quaternionAngle(targetPose.rotation, robot.tool.rotationQuaternion);
     const gripper = robot.gripper;
+    const objectVelocity = gripper.objectAggregate.body.getLinearVelocity();
+    gripper.object.computeWorldMatrix(true);
+    const placeTop = placeObjectPose.position.y - 0.12;
+    const objectBottom = gripper.object.getBoundingInfo().boundingBox.minimumWorld.y;
+    const objectAtPlace = gripper.objectOnPlace &&
+        BABYLON.Vector2.Distance(
+            new BABYLON.Vector2(gripper.object.position.x, gripper.object.position.z),
+            new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z)) < 0.28 &&
+        Math.abs(objectBottom - placeTop) < 0.06 &&
+        objectVelocity.length() < 0.12;
     return {
         positionError: positionError,
         orientationError: orientationError,
@@ -497,11 +525,8 @@ function getTaskContext() {
         graspState: graspState,
         leftContact: gripper.fingers[0].contact,
         rightContact: gripper.fingers[1].contact,
-        objectAbovePick: gripper.object.position.y > pickPose.position.y + 0.22,
-        objectAtPlace: BABYLON.Vector2.Distance(
-            new BABYLON.Vector2(gripper.object.position.x, gripper.object.position.z),
-            new BABYLON.Vector2(placePose.position.x, placePose.position.z)) < 0.18 &&
-            Math.abs(gripper.object.position.y - placePose.position.y) < 0.25
+        objectAbovePick: gripper.object.position.y > pickObjectPose.position.y + 0.22,
+        objectAtPlace: objectAtPlace
     };
 }
 
@@ -509,6 +534,13 @@ function taskPose(basePose, heightOffset) {
     return {
         position: basePose.position.add(new BABYLON.Vector3(0, heightOffset, 0)),
         rotation: basePose.rotation.clone()
+    };
+}
+
+function gripperObjectPose(toolPose) {
+    return {
+        position: toolPose.position.add(rotate(new BABYLON.Vector3(0, 0.22, 0), toolPose.rotation)),
+        rotation: toolPose.rotation.clone()
     };
 }
 
@@ -537,20 +569,23 @@ function enterTaskState(state) {
             gripForce = scenario === 'low-force' ? 2 : scenario === 'heavy' ? 8 : 35;
         }
     } else if (state === 'LIFT') {
-        setTaskTarget(taskPose(pickPose, 0.50));
+        setTargetFromAngles(CARRY_PICK_JOINTS);
+        solveTarget(true);
         gripperOpening = GRIPPER_MIN_OPENING;
     } else if (state === 'TRANSFER' || state === 'APPROACH_PLACE') {
-        setTaskTarget(taskPose(placePose, 0.50));
+        setTargetFromAngles(CARRY_PLACE_JOINTS);
+        solveTarget(true);
         gripperOpening = GRIPPER_MIN_OPENING;
     } else if (state === 'DESCEND_AND_PLACE') {
-        setTaskTarget(taskPose(placePose, 0.18));
+        setTaskTarget(placePose);
         gripperOpening = GRIPPER_MIN_OPENING;
-    } else if (state === 'RELEASE' || state === 'RETREAT' || state === 'SUCCESS') {
-        if (state === 'RELEASE') {
-            setTaskTarget(taskPose(placePose, 0.18));
-        } else {
-            setTaskTarget(taskPose(placePose, 0.42));
-        }
+    } else if (state === 'RELEASE') {
+        setTaskTarget(placePose);
+        gripperOpening = GRIPPER_MAX_OPENING;
+        gripForce = 15;
+    } else if (state === 'RETREAT' || state === 'SUCCESS') {
+        setTargetFromAngles(CARRY_PLACE_JOINTS);
+        solveTarget(true);
         gripperOpening = GRIPPER_MAX_OPENING;
         gripForce = 15;
     }
@@ -661,6 +696,8 @@ function updateGripperReadouts() {
         graspState = gripForce < Math.max(6, objectMass * 6.0) ? 'SLIPPING' : 'GRASPED';
     } else if (objectPoint.y < 0.25 && everGrasped) {
         graspState = 'DROPPED';
+    } else if (robot.gripper.objectOnPlace && !left.contact && !right.contact) {
+        graspState = 'PLACED';
     } else if (everGrasped && (!bothContacts || gripForce < 4)) {
         graspState = objectPoint.y < 1.2 ? 'DROPPED' : 'SLIPPING';
     } else {
@@ -672,7 +709,7 @@ function updateGripperReadouts() {
         (slipDistance * 1000).toFixed(0) + ' mm';
     const state = document.getElementById('grasp-state');
     state.textContent = graspState;
-    state.className = graspState === 'GRASPED' ? 'grasped' :
+    state.className = graspState === 'GRASPED' || graspState === 'PLACED' ? 'grasped' :
         (graspState === 'SLIPPING' ? 'slipping' : graspState === 'DROPPED' ? 'dropped' : '');
     robot.gripperState = {
         opening: opening,

@@ -67,6 +67,7 @@ class PickAndPlaceTask {
         const ready = context.positionError < 0.16 && context.orientationError < 12;
         const grasped = context.graspState === 'GRASPED';
         const contacts = context.leftContact && context.rightContact;
+        const released = !context.leftContact && !context.rightContact;
         switch (this.state) {
         case 'HOME':
             if (ready && this.stateElapsed > 1.5) {
@@ -130,14 +131,15 @@ class PickAndPlaceTask {
             }
             break;
         case 'RELEASE':
-            if (context.objectAtPlace && !contacts && this.stateElapsed > 1.5) {
+            if (context.objectAtPlace && released && context.opening > 0.42 &&
+                this.stateElapsed > 2) {
                 this.transition('RETREAT');
             } else if (this.stateElapsed > 8) {
                 this.fail('Release or placement failed');
             }
             break;
         case 'RETREAT':
-            if (ready && this.stateElapsed > 1.5) {
+            if (context.objectAtPlace && released && ready && this.stateElapsed > 1.5) {
                 this.transition('SUCCESS');
             } else if (this.stateElapsed > 8) {
                 this.fail('Retreat timeout');

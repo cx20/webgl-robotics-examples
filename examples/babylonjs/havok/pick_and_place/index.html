@@ -56,8 +56,8 @@
   <script src="../cdn-loader.js?v=20261128" defer></script>
   <script src="kinematics.js" defer></script>
   <script src="inverse_kinematics.js" defer></script>
-  <script src="task_state_machine.js" defer></script>
-  <script src="index.js?v=20261128" defer></script>
+  <script src="task_state_machine.js?v=20261128b" defer></script>
+  <script src="index.js?v=20261128c" defer></script>
 </head>
 <body>
   <main>
@@ -76,7 +76,7 @@
       <strong>What this demo shows</strong>
       <ol>
         <li>The state machine moves the gripper from the pick tray to the place tray.</li>
-        <li>It advances only after IK position, finger contact and object height conditions are satisfied.</li>
+        <li>It advances only after grasp, tray contact, full release and retreat conditions are satisfied.</li>
         <li>Low grip force and heavy-object modes intentionally fail and display the failed state.</li>
       </ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div>
