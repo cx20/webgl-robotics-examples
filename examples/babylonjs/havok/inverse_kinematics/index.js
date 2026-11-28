@@ -513,12 +513,13 @@ function syncTargetControls() {
 function syncControls() {
     document.getElementById('gravity').checked = true;
     document.getElementById('axes').checked = true;
-    document.getElementById('shapes').checked = false;
+    document.getElementById('shapes').checked = true;
     document.getElementById('target-axes').checked = true;
     document.getElementById('trail').checked = true;
     document.getElementById('pose').value = 'home';
     document.getElementById('continuous').checked = true;
-    setDemo(false);
+    setDemo(true);
+    setPhysicsShapes(true);
     setTargetFromAngles(JOINT_SPECS.map(function (spec) { return spec.home; }));
     for (const joint of robot.joints) {
         const name = joint.spec.name;

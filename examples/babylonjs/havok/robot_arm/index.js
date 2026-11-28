@@ -315,8 +315,9 @@ function resetSimulation() {
 function syncControls() {
     document.getElementById('gravity').checked = true;
     document.getElementById('axes').checked = true;
-    document.getElementById('shapes').checked = false;
-    setDemo(false);
+    document.getElementById('shapes').checked = true;
+    setDemo(true);
+    setPhysicsShapes(true);
     for (const joint of robot.joints) {
         const name = joint.spec.name;
         document.getElementById(name + '-target').value = joint.target;
