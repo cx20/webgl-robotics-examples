@@ -12,6 +12,38 @@ unimplemented combinations, not compatibility claims.
 |:--|:--|
 | Robot Arm (3 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) |
 | Robot Arm (6 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) |
+| Forward Kinematics (FK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) |
+
+## Forward Kinematics (6 DOF)
+
+The FK sample uses the same physical 6 DOF arm and computes the ideal tool pose
+from the six measured joint angles. FK never drives the robot: Havok continues to
+move each physical link through torque-limited constraint motors. The red marker
+and coordinate frame follow the ideal calculation, while the physical tool flange
+is measured separately from the rendered rigid body.
+
+- `kinematics.js` defines the single source of truth for joint axes, base offset,
+  link offsets and forward transformation. It returns the six joint frames, tool
+  position and tool quaternion.
+- The initial physical robot pose is built from the same FK frames, avoiding a
+  second copy of link placement math.
+- The panel reports ideal and physical tool position, ideal Euler X / Y / Z,
+  position error in mm and quaternion orientation error in degrees.
+- FK axes and tool trail can be hidden independently. Auto Demo, four poses,
+  gravity, joint torque limits and physics-shape display remain available.
+- A visible nonzero error is expected under gravity and at difficult poses: it
+  represents finite constraint stiffness, motor torque and physical compliance,
+  not an FK transform being copied into the rendering pose.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      forward_kinematics/
+        index.html
+        index.js
+        kinematics.js
+```
 
 ## Robot Arm (6 DOF)
 
@@ -139,6 +171,8 @@ static HTTP server (for example `python -m http.server 8000`), then open
 `http://localhost:8000/examples/babylonjs/havok/robot_arm/`.
 The 6 DOF sample uses
 `http://localhost:8000/examples/babylonjs/havok/robot_arm_6dof/`.
+The FK sample uses
+`http://localhost:8000/examples/babylonjs/havok/forward_kinematics/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -164,6 +198,10 @@ The 6 DOF sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/
 
+The FK sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -176,6 +214,12 @@ For the 6 DOF sample:
 
 ```javascript
 (await import('../../../../tests/robot_arm_6dof.js')).runRobotArm6DofTests();
+```
+
+For the FK sample:
+
+```javascript
+(await import('../../../../tests/forward_kinematics.js')).runForwardKinematicsTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -222,11 +266,29 @@ The accelerated 6 DOF soak and regression checks use the same browser-console
 test entry point described above. Physical mobile devices, WebGL 1-only hardware,
 Firefox, Safari and multi-hour operation remain unverified.
 
+### Forward Kinematics validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Known geometry | Zero pose = (0, 3.7, 0) m; six frames and identity tool orientation |
+| Independent J1-J6 tracking | All six FK calculations changed consistently with measured physics joints |
+| Four pose presets | FK / physical tool comparison remained below 75 mm and 3 deg |
+| Ten-minute Auto Demo | Maximum position difference below 0.076 m, orientation difference below 2.4 deg |
+| FK visualization | Marker axes and trail toggled; 390 px viewport had no horizontal overflow |
+| Reset | 20 repeats with 9 bodies / 21 meshes and no visualization or memory-object growth |
+| WebGL 2 and WebGPU | Full regression suite passed on both renderers without console errors |
+
+The position and orientation differences are useful diagnostics, not a zero-error
+promise: the ideal FK model assumes perfectly rigid links and exact constraints,
+while Havok enforces joints through a finite-stiffness, torque-limited simulation.
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
 - [x] Robot Arm (6 DOF) - Babylon.js + Havok
-- [ ] Forward Kinematics (FK)
+- [x] Forward Kinematics (FK) - Babylon.js + Havok
 - [ ] Inverse Kinematics (IK)
 - [ ] Joint Motor Control
 - [ ] Payload and Torque

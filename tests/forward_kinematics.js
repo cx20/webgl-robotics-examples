@@ -1,0 +1,134 @@
+// Run from the FK sample's browser console; no test framework or build is required.
+export function runForwardKinematicsTests() {
+    const results = [];
+    function check(condition, message) {
+        if (!condition) {
+            throw new Error(message);
+        }
+    }
+    function advance(seconds, inspect) {
+        for (let i = 0; i < Math.round(seconds / TIME_STEP); i++) {
+            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+            if (inspect) {
+                inspect();
+            }
+        }
+    }
+    function setTarget(index, value) {
+        const element = document.getElementById(JOINT_SPECS[index].name + '-target');
+        element.value = value;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function physicalToolPose() {
+        robot.tool.computeWorldMatrix(true);
+        return {
+            position: robot.tool.getAbsolutePosition().add(
+                rotate(new BABYLON.Vector3(0, 0.08, 0), robot.tool.rotationQuaternion)),
+            rotation: robot.tool.rotationQuaternion
+        };
+    }
+    function comparison() {
+        const angles = robot.joints.map(getJointAngle);
+        const fk = RobotKinematics.forward(angles);
+        const physical = physicalToolPose();
+        return {
+            fk: fk,
+            physical: physical,
+            positionError: BABYLON.Vector3.Distance(fk.position, physical.position),
+            orientationError: 2 * Math.acos(BABYLON.Scalar.Clamp(
+                Math.abs(BABYLON.Quaternion.Dot(fk.rotation, physical.rotation)), 0, 1)) / DEG
+        };
+    }
+    engine.stopRenderLoop();
+    try {
+        const zero = RobotKinematics.forward([0, 0, 0, 0, 0, 0]);
+        check(BABYLON.Vector3.Distance(zero.position, new BABYLON.Vector3(0, 3.7, 0)) < 1e-9,
+            'FK zero pose is not the known vertical tool position.');
+        check(Math.abs(BABYLON.Quaternion.Dot(zero.rotation, BABYLON.Quaternion.Identity())) > 0.999999,
+            'FK zero pose is not the identity orientation.');
+        check(zero.frames.length === 6, 'FK did not return all six joint frames.');
+        results.push({ test: 'Known zero pose', position: zero.position.asArray() });
+
+        const bent = RobotKinematics.forward([90, 0, 0, 0, 0, 0]);
+        const vertical = RobotKinematics.forward([0, 0, 0, 0, 0, 0]);
+        check(BABYLON.Vector3.Distance(bent.position, vertical.position) < 1e-9,
+            'Base yaw changed the vertical tool position.');
+        results.push({ test: 'Base yaw invariance', passed: true });
+
+        for (const [index, target] of [[0, 90], [1, 45], [2, -60], [3, 100], [4, -80], [5, 135]]) {
+            resetSimulation();
+            setTarget(index, target);
+            advance(10);
+            const result = comparison();
+            check(result.positionError < 0.075 && result.orientationError < 3,
+                'FK and physics tool poses differ beyond tolerance.');
+            results.push({
+                test: 'J' + (index + 1) + ' target ' + target,
+                positionErrorMeters: result.positionError,
+                orientationErrorDegrees: result.orientationError
+            });
+        }
+
+        for (const pose of Object.keys(POSES)) {
+            resetSimulation();
+            applyPose(pose);
+            advance(12);
+            const result = comparison();
+            check(result.positionError < 0.075 && result.orientationError < 3,
+                'FK and physics differ in pose ' + pose + '.');
+            results.push({
+                test: pose + ' pose',
+                positionErrorMeters: result.positionError,
+                orientationErrorDegrees: result.orientationError
+            });
+        }
+
+        resetSimulation();
+        setDemo(true);
+        let maxPositionError = 0;
+        let maxOrientationError = 0;
+        advance(600, function () {
+            const result = comparison();
+            maxPositionError = Math.max(maxPositionError, result.positionError);
+            maxOrientationError = Math.max(maxOrientationError, result.orientationError);
+            check(Number.isFinite(maxPositionError) && Number.isFinite(maxOrientationError),
+                'FK comparison became non-finite.');
+        });
+        check(maxPositionError < 0.1 && maxOrientationError < 4,
+            'FK comparison exceeded tolerance during the soak test.');
+        results.push({
+            test: 'Ten simulated minutes',
+            maxPositionErrorMeters: maxPositionError,
+            maxOrientationErrorDegrees: maxOrientationError
+        });
+
+        resetSimulation();
+        const sampleFK = RobotKinematics.forward([35, 0, 0, 0, 0, 0]);
+        const markerError = BABYLON.Vector3.Distance(fkMarker.position, sampleFK.position);
+        check(Number.isFinite(markerError), 'FK marker has no finite position.');
+        const initialMarker = fkMarker;
+        const initialAxes = fkAxes;
+        const initialTrail = fkTrail;
+        const axesToggle = document.getElementById('fk-axes');
+        axesToggle.checked = false;
+        axesToggle.dispatchEvent(new Event('change', { bubbles: true }));
+        const trailToggle = document.getElementById('trail');
+        trailToggle.checked = false;
+        trailToggle.dispatchEvent(new Event('change', { bubbles: true }));
+        check(!fkAxes.isEnabled() && !fkTrail.isEnabled(), 'FK visualization toggles failed.');
+        for (let i = 0; i < 20; i++) {
+            resetSimulation();
+        }
+        check(scene.getPhysicsEngine().getBodies().length === 9 && scene.meshes.length === 21,
+            'Reset leaked bodies, meshes or FK visualization objects.');
+        check(initialMarker !== fkMarker && initialAxes !== fkAxes && initialTrail !== fkTrail,
+            'Reset did not rebuild FK visualization.');
+        check(axesToggle.checked && trailToggle.checked, 'Reset did not restore FK display controls.');
+        results.push({ test: 'Twenty resets and FK controls', passed: true });
+        console.table(results);
+        return results;
+    } finally {
+        resetSimulation();
+        engine.runRenderLoop(function () { scene.render(); });
+    }
+}
