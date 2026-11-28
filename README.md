@@ -15,6 +15,37 @@ unimplemented combinations, not compatibility claims.
 | Forward Kinematics (FK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) |
 | Inverse Kinematics (IK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) |
 | Payload and Torque | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) |
+| Parallel Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
+
+## Parallel Gripper (6 DOF)
+
+The Parallel Gripper sample adds a two-finger physical hand to the 6 DOF IK arm.
+The palm is fixed to the wrist, while each finger is driven by a
+`Physics6DoFConstraint` **LINEAR_X velocity motor**. The opening is controlled by
+one symmetric target; left and right fingers move in opposite directions.
+
+- Yellow / cyan fingers are dynamic rigid bodies.
+- The red object is a separate dynamic body, initially centered between the fingers.
+- Finger force controls the `LINEAR_X` motor max force in N for each finger.
+- Finger friction is applied to both physical finger shapes and affects contact.
+- Object mass can be changed from 0.2 to 5 kg.
+- Collision start/end callbacks drive `GRASPED`, `SLIPPING`, `DROPPED`,
+  `SEARCHING` and `OPEN` status.
+- Slip distance is measured in the palm's local frame, so arm motion does not
+  inflate the reported object slip.
+- Auto Demo first grasps a 1 kg object, lifts with a strong grip, reduces force to
+  demonstrate slip/drop, attempts recovery and finally opens.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      parallel_gripper/
+        index.html
+        index.js
+        kinematics.js
+        inverse_kinematics.js
+```
 
 ## Payload and Torque (6 DOF)
 
@@ -242,6 +273,8 @@ The IK sample uses
 `http://localhost:8000/examples/babylonjs/havok/inverse_kinematics/`.
 The Payload and Torque sample uses
 `http://localhost:8000/examples/babylonjs/havok/payload_and_torque/`.
+The Parallel Gripper sample uses
+`http://localhost:8000/examples/babylonjs/havok/parallel_gripper/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -285,6 +318,10 @@ The Payload and Torque sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/
 
+The Parallel Gripper sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -315,6 +352,12 @@ For the Payload and Torque sample:
 
 ```javascript
 (await import('../../../../tests/payload_and_torque.js')).runPayloadAndTorqueTests();
+```
+
+For the Parallel Gripper sample:
+
+```javascript
+(await import('../../../../tests/parallel_gripper.js')).runParallelGripperTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -417,6 +460,25 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 The torque readout is an estimate of payload gravity torque. It does not claim
 to expose Havok's internal actuator torque.
 
+### Parallel Gripper validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Finger constraints | Two LINEAR_X velocity motors; initial 260 mm opening |
+| Symmetric open control | Left/right centers stayed symmetric within 15 mm |
+| Strong grasp | Both contacts active; 1 kg object held about 3.09 m high |
+| Force release | Zero finger force changed state from GRASPED to SLIPPING with 146 mm slip |
+| Friction and mass | Finger shape friction and 0.2-5 kg physical object mass update at runtime |
+| Ten-minute demo | Finite states; opening stayed within 0.20-0.50 m with small solver error |
+| Reset | 20 repeats restored 13 physics bodies / 29 meshes and default gripper settings |
+| WebGL 2 and WebGPU | Full regression passed without console errors |
+
+The grasp state is an educational contact classifier, not a certified industrial
+grasp-quality measure. Real grippers also require compliance, force sensing,
+surface geometry and calibrated contact models.
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -425,7 +487,7 @@ to expose Havok's internal actuator torque.
 - [x] Inverse Kinematics (IK) - Babylon.js + Havok
 - [ ] Joint Motor Control
 - [x] Payload and Torque - Babylon.js + Havok
-- [ ] Parallel Gripper
+- [x] Parallel Gripper - Babylon.js + Havok
 - [ ] Vacuum Gripper
 - [ ] Pick and Place
 - [ ] Delta Robot
