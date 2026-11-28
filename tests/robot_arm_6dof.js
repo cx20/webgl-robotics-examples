@@ -1,0 +1,141 @@
+// Run from the 6 DOF sample's browser console; no test framework or build is required.
+export function runRobotArm6DofTests() {
+    const results = [];
+    function check(condition, message) {
+        if (!condition) {
+            throw new Error(message);
+        }
+    }
+    function advance(seconds, inspect) {
+        for (let i = 0; i < Math.round(seconds / TIME_STEP); i++) {
+            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+            if (inspect) {
+                inspect();
+            }
+        }
+    }
+    function setTarget(index, value) {
+        const element = document.getElementById(JOINT_SPECS[index].name + '-target');
+        element.value = value;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    engine.stopRenderLoop();
+    try {
+        for (const [index, target] of [[0, 90], [1, 45], [2, -60], [3, 100], [4, -80], [5, 135]]) {
+            resetSimulation();
+            setTarget(index, target);
+            advance(10);
+            const error = Math.max(...robot.joints.map(function (joint) {
+                return Math.abs(getJointAngle(joint) - joint.target);
+            }));
+            check(error < 0.1, 'Independent joint tracking exceeded 0.1 deg.');
+            results.push({ test: JOINT_SPECS[index].name + ' target ' + target, errorDegrees: error });
+        }
+
+        let maxOvershoot = 0;
+        for (let index = 0; index < JOINT_SPECS.length; index++) {
+            for (const sign of [-1, 1]) {
+                resetSimulation();
+                robot.joints.forEach(function (joint) { joint.target = 0; });
+                advance(5);
+                const joint = robot.joints[index];
+                const observer = scene.onBeforePhysicsObservable.add(function () {
+                    joint.constraint.setAxisMotorTarget(joint.motorAxis, sign * 0.8);
+                });
+                advance(12, function () {
+                    const angle = getJointAngle(joint);
+                    maxOvershoot = Math.max(maxOvershoot, joint.spec.min - angle, angle - joint.spec.max);
+                });
+                scene.onBeforePhysicsObservable.remove(observer);
+                const limit = sign < 0 ? joint.spec.min : joint.spec.max;
+                check(Math.abs(getJointAngle(joint) - limit) < 1, 'Joint did not reach its physical stop.');
+            }
+        }
+        check(maxOvershoot < 1, 'Physical joint limit overshoot exceeded 1 deg.');
+        results.push({ test: 'Twelve physical stops', maxOvershootDegrees: maxOvershoot });
+
+        const poseErrors = [];
+        for (const pose of Object.keys(POSES)) {
+            resetSimulation();
+            applyPose(pose);
+            advance(12);
+            const error = Math.max(...robot.joints.map(function (joint) {
+                return Math.abs(getJointAngle(joint) - joint.target);
+            }));
+            check(error < 0.1, 'Pose ' + pose + ' did not settle within 0.1 deg.');
+            poseErrors.push({ pose: pose, errorDegrees: error });
+        }
+        results.push({ test: 'Four pose presets', poses: poseErrors });
+
+        const gravityErrors = [];
+        for (const [gravity, torque] of [[false, 0], [true, 0], [true, 90]]) {
+            resetSimulation();
+            const toggle = document.getElementById('gravity');
+            toggle.checked = gravity;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+            const torqueInput = document.getElementById('J3-torque');
+            torqueInput.value = torque;
+            torqueInput.dispatchEvent(new Event('input', { bubbles: true }));
+            advance(2);
+            gravityErrors.push(Math.abs(getJointAngle(robot.joints[2]) - JOINT_SPECS[2].home));
+        }
+        check(gravityErrors[0] < 0.1 && gravityErrors[1] > 10 && gravityErrors[2] < 0.1,
+            'Gravity or motor output cap has no effect.');
+        results.push({ test: 'Gravity and torque', errorsDegrees: gravityErrors });
+
+        const poses = [];
+        for (const fps of [30, 60, 144]) {
+            resetSimulation();
+            setDemo(true);
+            for (let frame = 0; frame < fps * 20; frame++) {
+                scene._advancePhysicsEngineStep(1000 / fps);
+            }
+            poses.push(robot.joints.map(getJointAngle));
+        }
+        const frameError = Math.max(...poses.flatMap(function (pose) {
+            return pose.map(function (angle, index) { return Math.abs(angle - poses[0][index]); });
+        }));
+        check(frameError < 0.1, 'Physics depends on the render frame rate.');
+        results.push({ test: '30 / 60 / 144 FPS', maxDifferenceDegrees: frameError });
+
+        resetSimulation();
+        setDemo(true);
+        let maxGap = 0;
+        advance(600, function () {
+            for (const joint of robot.joints) {
+                const angle = getJointAngle(joint);
+                check(Number.isFinite(angle) && angle >= joint.spec.min - 1 && angle <= joint.spec.max + 1,
+                    'Unstable or out-of-range joint.');
+                const a = joint.parent.position.add(rotate(joint.constraint.options.pivotA, joint.parent.rotationQuaternion));
+                const b = joint.child.position.add(rotate(joint.constraint.options.pivotB, joint.child.rotationQuaternion));
+                maxGap = Math.max(maxGap, BABYLON.Vector3.Distance(a, b));
+            }
+            for (const aggregate of robot.aggregates) {
+                const position = aggregate.transformNode.position.length();
+                const speed = aggregate.body.getAngularVelocity().length();
+                check(Number.isFinite(position) && position < 4 && Number.isFinite(speed) && speed < 10,
+                    'Unstable body position or angular velocity.');
+            }
+        });
+        check(maxGap < 0.01, 'Joint anchor separation exceeded 1 cm.');
+        results.push({ test: 'Ten simulated minutes', maxAnchorGapMeters: maxGap });
+
+        for (let i = 0; i < 20; i++) {
+            setPhysicsShapes(true);
+            resetSimulation();
+        }
+        check(scene.getPhysicsEngine().getBodies().length === 9 && scene.meshes.length === 16,
+            'Reset leaked bodies or meshes.');
+        check(!autoDemo && scene.getPhysicsEngine().gravity.y === -9.81 &&
+            robot.joints.every(function (joint) {
+                return Math.abs(getJointAngle(joint) - joint.spec.home) < 0.1 &&
+                    joint.target === joint.spec.home && joint.torque === joint.spec.torque;
+            }), 'Reset did not restore the initial state.');
+        results.push({ test: 'Twenty resets', passed: true });
+        console.table(results);
+        return results;
+    } finally {
+        resetSimulation();
+        engine.runRenderLoop(function () { scene.render(); });
+    }
+}

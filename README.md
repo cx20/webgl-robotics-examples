@@ -6,6 +6,43 @@ Compare the same robot simulations across rendering libraries and physics engine
 Only **Babylon.js + Havok** is implemented initially. Empty cells below are
 unimplemented combinations, not compatibility claims.
 
+## Implemented examples
+
+| Sample | Babylon.js + Havok |
+|:--|:--|
+| Robot Arm (3 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) |
+| Robot Arm (6 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) |
+
+## Robot Arm (6 DOF)
+
+The 6 DOF sample extends the 3 DOF chain with wrist yaw, pitch and roll. It uses
+the same primitives-only robot construction, 120 Hz Physics V2 simulation,
+torque-limited velocity motors, WebGPU preference and WebGL fallback.
+
+| Joint | Motion | Limits | Initial target | Default max torque |
+|:--|:--|:--|--:|--:|
+| J1 | Base yaw | -150 to +150 deg | 0 deg | 100 N m |
+| J2 | Shoulder pitch | -80 to +80 deg | -25 deg | 90 N m |
+| J3 | Elbow pitch | -135 to +135 deg | 60 deg | 60 N m |
+| J4 | Wrist yaw | -170 to +170 deg | 20 deg | 25 N m |
+| J5 | Wrist pitch | -120 to +120 deg | 25 deg | 20 N m |
+| J6 | Wrist roll | -170 to +170 deg | 0 deg | 12 N m |
+
+The GUI includes independent target/current angle and torque controls for every
+joint, Home / Ready / Horizontal Tool / Folded presets, gravity, auto demo, axis
+visualization, physics-shape visualization and reset. The seven physical bodies
+after the static base are modeled with descending masses from 3 kg to 0.3 kg.
+This keeps the root stronger than the wrist as the chain grows.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      robot_arm_6dof/
+        index.html
+        index.js
+```
+
 ## Robot Arm (3 DOF)
 
 | Library | [Ammo.js](https://github.com/kripken/ammo.js/) | [Cannon.js](https://github.com/schteppe/cannon.js) / [cannon-es](https://github.com/pmndrs/cannon-es) | [Havok](https://github.com/BabylonJS/havok) | [Oimo.js](https://github.com/lo-th/Oimo.js/) / [OimoPhysics](https://github.com/saharan/OimoPhysics) | [PhysX](https://github.com/fabmax/physx-js-webidl) | [Rapier](https://github.com/dimforge/rapier) |
@@ -100,6 +137,8 @@ only when needed.
 No build step or package installation is required. Serve the repository with any
 static HTTP server (for example `python -m http.server 8000`), then open
 `http://localhost:8000/examples/babylonjs/havok/robot_arm/`.
+The 6 DOF sample uses
+`http://localhost:8000/examples/babylonjs/havok/robot_arm_6dof/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -121,12 +160,22 @@ The sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/
 
+The 6 DOF sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
 
 ```javascript
 (await import('../../../../tests/robot_arm.js')).runRobotArmTests();
+```
+
+For the 6 DOF sample:
+
+```javascript
+(await import('../../../../tests/robot_arm_6dof.js')).runRobotArm6DofTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -153,10 +202,30 @@ rendering soak. Deliberately injected WebGPU failures produce diagnostic logs;
 normal WebGL / WebGPU runs do not. WebGL 1-only hardware, Firefox, Safari, physical mobile devices,
 multi-hour operation and real hardware accuracy have not been verified.
 
+### Robot Arm (6 DOF) validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Independent J1-J6 tracking | All six targets settled with error below 0.0001 deg |
+| Physical joint limits | All twelve stops; peak overshoot below 0.71 deg |
+| Pose presets | Home, Ready, Horizontal Tool and Folded each settled below 0.0001 deg |
+| Gravity and torque caps | Released J3 moved 75 deg; a 90 N m motor held its target |
+| Auto Demo stability | 10 simulated minutes; finite states, no limit violations, anchor gap about 1.1 mm |
+| Frame-rate independence | Identical final poses at simulated 30, 60 and 144 render FPS |
+| Reset | 20 repeats; 9 bodies / 16 meshes restored with no growth |
+| WebGL 2 and WebGPU | Full regression suite passed on both renderers |
+| Responsive GUI | Controls, physics shapes and demo checked at a 390 px viewport |
+
+The accelerated 6 DOF soak and regression checks use the same browser-console
+test entry point described above. Physical mobile devices, WebGL 1-only hardware,
+Firefox, Safari and multi-hour operation remain unverified.
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
-- [ ] Robot Arm (6 DOF)
+- [x] Robot Arm (6 DOF) - Babylon.js + Havok
 - [ ] Forward Kinematics (FK)
 - [ ] Inverse Kinematics (IK)
 - [ ] Joint Motor Control
