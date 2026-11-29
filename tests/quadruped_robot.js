@@ -22,6 +22,7 @@ export function runQuadrupedRobotTests() {
         let maximumMass = 0;
         let maximumContacts = 0;
         let minimumContacts = 4;
+        let maximumPitch = 0;
         const speedSamples = [];
         for (let i = 0; i < seconds / TIME_STEP && task.active; i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
@@ -30,6 +31,8 @@ export function runQuadrupedRobotTests() {
             minimumContacts = Math.min(minimumContacts, contacts);
             maximumMass = Math.max(maximumMass,
                 robot.chassisAggregate.body.getMassProperties().mass);
+            maximumPitch = Math.max(maximumPitch,
+                Math.abs(robot.chassis.rotationQuaternion.toEulerAngles().x));
             if (i > 5 / TIME_STEP && i % 12 === 0) {
                 speedSamples.push(robot.chassisAggregate.body.getLinearVelocity().length());
             }
@@ -45,6 +48,9 @@ export function runQuadrupedRobotTests() {
             elapsed: task.elapsed,
             successes: task.successes,
             forwardDistance: robot.chassis.position.z,
+            commandedDistance: gaitGenerator.state.commandedDistance,
+            slipDistance: slipDistance,
+            maximumPitch: maximumPitch,
             bodyHeight: robot.chassis.position.y,
             bodySpeed: robot.chassisAggregate.body.getLinearVelocity().length(),
             pitch: robot.chassis.rotationQuaternion.toEulerAngles().x,
@@ -78,10 +84,11 @@ export function runQuadrupedRobotTests() {
         gait = 'stand';
         advance(8);
         const standContacts = robot.legs.filter(function (leg) { return leg.contact; }).length;
-        check(standContacts >= 3 &&
-            Math.abs(robot.chassis.position.y - 1.05) < 0.08 &&
-            Math.abs(robot.chassis.rotationQuaternion.toEulerAngles().x) < 0.08 &&
-            robot.chassisAggregate.body.getLinearVelocity().length() < 0.12,
+        check(standContacts === 4 &&
+            Math.abs(robot.chassis.position.y - BODY_HEIGHT) < 0.02 &&
+            Math.abs(robot.chassis.position.z) < 0.02 &&
+            Math.abs(robot.chassis.rotationQuaternion.toEulerAngles().x) < 0.02 &&
+            robot.chassisAggregate.body.getLinearVelocity().length() < 0.02,
             'Four-foot stand did not settle with balanced contacts.');
         results.push({
             test: 'Stable stand',
@@ -92,23 +99,29 @@ export function runQuadrupedRobotTests() {
         });
 
         const normal = runScenario('normal', 45);
-        check(normal.state === 'SUCCESS' && normal.forwardDistance > 0.20 &&
-            normal.contacts >= 3 && Math.abs(normal.pitch) < 0.08 &&
-            normal.bodySpeed < 0.12 && normal.speedRms < 0.35,
-            'Normal Crawl/Trot sequence did not complete a stable forward walk.');
+        check(normal.state === 'SUCCESS' &&
+            normal.forwardDistance > 0.8 * normal.commandedDistance &&
+            normal.forwardDistance < 1.3 * normal.commandedDistance &&
+            normal.contacts === 4 && normal.maximumPitch < 0.03 &&
+            normal.slipDistance < 0.10 &&
+            normal.bodySpeed < 0.05 && normal.speedRms < 0.15,
+            'Normal Crawl/Trot sequence did not complete a stable forward walk. ' + JSON.stringify(normal));
         results.push({
             test: 'Crawl and Trot forward walk',
             cycleSeconds: normal.elapsed,
             forwardDistanceMeters: normal.forwardDistance,
+            commandedDistanceMeters: normal.commandedDistance,
+            stanceFootSlipMeters: normal.slipDistance,
             contacts: normal.contacts,
-            pitchRadians: normal.pitch,
+            maximumPitchRadians: normal.maximumPitch,
             settledBodySpeedMetersPerSecond: normal.bodySpeed,
             walkingSpeedRmsMetersPerSecond: normal.speedRms
         });
 
         const payload = runScenario('payload', 45);
-        check(payload.state === 'SUCCESS' && payload.maximumMass >= 9.5,
-            'Payload scenario did not use the 4 kg added mass.');
+        check(payload.state === 'SUCCESS' && payload.maximumMass >= 9.5 &&
+            payload.forwardDistance > 0.8 * payload.commandedDistance,
+            'Payload scenario did not walk with the 4 kg added mass. ' + JSON.stringify(payload));
         results.push({
             test: 'Payload gait',
             maximumMassKg: payload.maximumMass,
@@ -117,18 +130,21 @@ export function runQuadrupedRobotTests() {
 
         const lowFriction = runScenario('low-friction', 35);
         check(lowFriction.state === 'FAIL' &&
-            lowFriction.failure === 'Feet slipped during crawl',
-            'Low-friction scenario did not fail the crawl.');
+            lowFriction.failure === 'Feet slipped during crawl' &&
+            lowFriction.slipDistance > 0.3,
+            'Low-friction scenario did not fail the crawl. ' + JSON.stringify(lowFriction));
         results.push({
             test: 'Low-friction failure',
             failure: lowFriction.failure,
+            stanceFootSlipMeters: lowFriction.slipDistance,
             elapsedSeconds: lowFriction.elapsed
         });
 
         const lowTorque = runScenario('low-torque', 12);
         check(lowTorque.state === 'FAIL' &&
-            lowTorque.failure === 'Joint torque was insufficient to stand',
-            'Low-torque scenario did not fail standing.');
+            lowTorque.failure === 'Joint torque was insufficient to stand' &&
+            lowTorque.bodyHeight < BODY_HEIGHT - 0.15,
+            'Low-torque scenario did not fail standing. ' + JSON.stringify(lowTorque));
         results.push({
             test: 'Low-torque failure',
             failure: lowTorque.failure,
@@ -166,7 +182,7 @@ export function runQuadrupedRobotTests() {
             setDemo(false);
         }
         resetSimulation();
-        check(scene.getPhysicsEngine().getBodies().length === 19 && scene.meshes.length === 30,
+        check(scene.getPhysicsEngine().getBodies().length === 15 && scene.meshes.length === 26,
             'Reset leaked quadruped bodies or meshes.');
         check(task.state === 'STAND' && task.successes === 0 && task.failures === 0 &&
             document.getElementById('demo').checked &&

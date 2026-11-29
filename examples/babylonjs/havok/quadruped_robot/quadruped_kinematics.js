@@ -11,11 +11,12 @@ const QuadrupedKinematics = (function () {
         hipZ: 0.42
     };
 
+    // Forward is +Z and left is -X when looking along the walking direction.
     const legs = [
-        { name: 'Front Left', x: -1, z: -1, phase: 0.00 },
-        { name: 'Front Right', x: 1, z: -1, phase: 0.50 },
-        { name: 'Rear Left', x: -1, z: 1, phase: 0.50 },
-        { name: 'Rear Right', x: 1, z: 1, phase: 0.00 }
+        { name: 'Front Left', x: -1, z: 1 },
+        { name: 'Front Right', x: 1, z: 1 },
+        { name: 'Rear Left', x: -1, z: -1 },
+        { name: 'Rear Right', x: 1, z: -1 }
     ];
 
     function inverse(relativeZ, relativeHeight) {
