@@ -1,9 +1,9 @@
 // Run from the Mobile Robot sample's browser console; no test framework or build is required.
 export function runMobileRobotTests() {
     const results = [];
-    function check(condition, message) {
+    function check(condition, message, details) {
         if (!condition) {
-            throw new Error(message);
+            throw new Error(message + (details ? ' ' + JSON.stringify(details) : ''));
         }
     }
     function advance(seconds, inspect) {
@@ -15,10 +15,10 @@ export function runMobileRobotTests() {
         }
         updateReadouts();
     }
+    // Odometry and the physical pose both describe the midpoint of the drive axle.
     function odometryDistance() {
-        return Math.hypot(
-            robot.chassis.position.x - odometry.x,
-            robot.chassis.position.z - odometry.z);
+        const pose = getPhysicalPose();
+        return Math.hypot(pose.x - odometry.x, pose.z - odometry.z);
     }
     function runScenario(name, seconds) {
         scenario = name;
@@ -26,19 +26,28 @@ export function runMobileRobotTests() {
         setDemo(true);
         let maximumSlip = 0;
         let maximumOdometryError = 0;
+        let maximumWheelStep = 0;
+        let previous = robot.wheels.map(function (wheel) { return wheel.targetSpeed; });
         for (let i = 0; i < seconds / TIME_STEP && task.active; i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
             maximumSlip = Math.max(
                 maximumSlip, wheelSlip(robot.wheels[0]), wheelSlip(robot.wheels[1]));
             maximumOdometryError = Math.max(maximumOdometryError, odometryDistance());
+            robot.wheels.forEach(function (wheel, index) {
+                maximumWheelStep = Math.max(
+                    maximumWheelStep, Math.abs(wheel.targetSpeed - previous[index]));
+                previous[index] = wheel.targetSpeed;
+            });
         }
         updateReadouts();
+        const pose = getPhysicalPose();
         return {
+            maximumWheelStep: maximumWheelStep,
             state: task.state,
             failure: task.lastFailure,
             elapsed: task.elapsed,
             goalsReached: goalIndex,
-            position: robot.chassis.position.clone(),
+            position: new BABYLON.Vector3(pose.x, 0, pose.z),
             speed: robot.chassisAggregate.body.getLinearVelocity().length(),
             yaw: physicalYaw,
             odometryError: odometryDistance(),
@@ -66,11 +75,48 @@ export function runMobileRobotTests() {
             spinLeftRightRadPerSecond: [spinCommand.left, spinCommand.right]
         });
 
+        // Straight-line and spin calibration of the wheel encoders.
+        scenario = 'normal';
+        resetSimulation();
+        setDemo(false);
+        advance(1);
+        targetLinearSpeed = 0.4;
+        advance(6);
+        targetLinearSpeed = 0;
+        advance(2);
+        const straight = getPhysicalPose();
+        const straightRatio = Math.hypot(straight.x, straight.z) / odometry.distance;
+        resetSimulation();
+        setDemo(false);
+        advance(1);
+        let physicalTurn = 0;
+        let odometryTurn = 0;
+        let lastPhysical = physicalYaw;
+        let lastOdometry = odometry.yaw;
+        targetAngularSpeed = 0.6;
+        advance(8, function () {
+            physicalTurn += DifferentialDrive.wrapAngle(physicalYaw - lastPhysical);
+            odometryTurn += DifferentialDrive.wrapAngle(odometry.yaw - lastOdometry);
+            lastPhysical = physicalYaw;
+            lastOdometry = odometry.yaw;
+        });
+        check(Math.abs(straightRatio - 1) < 0.01 &&
+            Math.abs(odometryTurn / physicalTurn - 1) < 0.015,
+            'Wheel odometry is not calibrated against the physical motion.',
+            { straightRatio: straightRatio, turnRatio: odometryTurn / physicalTurn });
+        results.push({
+            test: 'Odometry calibration',
+            straightDistanceRatio: straightRatio,
+            turnAngleRatio: odometryTurn / physicalTurn
+        });
+
         const normal = runScenario('normal', 55);
         check(normal.state === 'SUCCESS' && normal.goalsReached === 4,
             'Normal mobile course did not complete successfully.');
-        check(Math.hypot(normal.position.x, normal.position.z) < 0.26 &&
-            normal.speed < 0.08, 'Mobile robot did not stop near the final goal.');
+        check(Math.hypot(normal.position.x, normal.position.z) < 0.06 &&
+            normal.speed < 0.08, 'Mobile robot did not stop at the final goal.', normal);
+        check(normal.maximumOdometryError < 0.25 && normal.maximumWheelStep < 0.15,
+            'Normal course odometry drifted or wheel commands were not smooth.', normal);
         results.push({
             test: 'Normal waypoint course',
             cycleSeconds: normal.elapsed,
@@ -81,8 +127,9 @@ export function runMobileRobotTests() {
 
         const lowFriction = runScenario('low-friction', 65);
         check(lowFriction.state === 'SUCCESS' &&
-            lowFriction.maximumOdometryError > normal.maximumOdometryError * 1.1,
-            'Low-friction mode did not expose increased wheel slip.');
+            lowFriction.maximumOdometryError > 0.5 &&
+            lowFriction.maximumOdometryError > normal.maximumOdometryError * 3,
+            'Low-friction mode did not expose increased wheel slip.', lowFriction);
         results.push({
             test: 'Low-friction slip',
             friction: 0.12,
@@ -102,8 +149,9 @@ export function runMobileRobotTests() {
 
         const obstacle = runScenario('obstacle', 15);
         check(obstacle.state === 'SUCCESS' && obstacle.obstacleStopped &&
-            obstacle.sensorDistance < 0.7 && obstacle.speed < 0.08,
-            'Obstacle scenario did not stop before the static obstacle.');
+            Math.abs(obstacle.sensorDistance - OBSTACLE_STOP_DISTANCE) < 0.05 &&
+            obstacle.speed < 0.08 && obstacle.maximumWheelStep < 0.15,
+            'Obstacle scenario did not brake to a stop before the static obstacle.', obstacle);
         results.push({
             test: 'Obstacle safety stop',
             sensorDistanceMeters: obstacle.sensorDistance,
@@ -112,9 +160,9 @@ export function runMobileRobotTests() {
 
         const spin = runScenario('spin', 15);
         check(spin.state === 'SUCCESS' &&
-            Math.abs(spin.yaw) > 1.15 && Math.abs(spin.yaw) < 1.55 &&
-            Math.hypot(spin.position.x, spin.position.z) < 0.45,
-            'Spin-in-place did not approach the target yaw.');
+            Math.abs(spin.yaw - SPIN_TARGET_YAW) < 0.03 &&
+            Math.hypot(spin.position.x, spin.position.z) < 0.03,
+            'Spin-in-place did not stop on the target yaw without translating.', spin);
         results.push({
             test: 'Spin in place',
             yawRadians: spin.yaw,
