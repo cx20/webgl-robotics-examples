@@ -20,6 +20,7 @@ unimplemented combinations, not compatibility claims.
 | Vacuum Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
 | Delta Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
 | Mobile Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
+| Quadruped Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) |
 
 ## Delta Robot (3 DOF)
 
@@ -72,6 +73,34 @@ examples/
         index.html
         index.js
         differential_drive.js
+        task_state_machine.js
+```
+
+## Quadruped Robot (8 DOF)
+
+Quadruped Robot uses four physical two-link legs, with Hip and Knee velocity
+motors on every leg. Analytic foot IK converts stance/swing targets into eight
+joint commands.
+
+- Crawl keeps at least three supporting feet where possible; Trot alternates
+  diagonal leg pairs.
+- Foot collision callbacks distinguish contact from planned swing.
+- A physical balance training guide constrains body height, pitch, roll and
+  lateral drift while leaving forward motion free.
+- All locomotion comes from joint motors and foot-ground contact; no body or leg
+  transform is animated directly.
+- Low-friction and low-torque scenarios fail when walking cannot produce stable
+  support.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      quadruped_robot/
+        index.html
+        index.js
+        quadruped_kinematics.js
+        gait_controller.js
         task_state_machine.js
 ```
 
@@ -400,6 +429,8 @@ The Delta Robot sample uses
 `http://localhost:8000/examples/babylonjs/havok/delta_robot/`.
 The Mobile Robot sample uses
 `http://localhost:8000/examples/babylonjs/havok/mobile_robot/`.
+The Quadruped Robot sample uses
+`http://localhost:8000/examples/babylonjs/havok/quadruped_robot/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -463,6 +494,10 @@ The Mobile Robot sample URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/
 
+The Quadruped Robot sample URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/
+
 ## Validation
 
 Open the sample, wait for the controls, then run this in the browser console:
@@ -523,6 +558,12 @@ For the Mobile Robot sample:
 
 ```javascript
 (await import('../../../../tests/mobile_robot.js')).runMobileRobotTests();
+```
+
+For the Quadruped Robot sample:
+
+```javascript
+(await import('../../../../tests/quadruped_robot.js')).runQuadrupedRobotTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -708,6 +749,22 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Reset | 20 repeats restored 5 physics bodies / 16 meshes and HOME state |
 | WebGL 2 and WebGPU | Full regression passed without console errors |
 
+### Quadruped Robot validation
+
+Initial validation on Windows / Chromium (VS Code integrated browser):
+
+| Check | Result |
+|:--|:--|
+| Leg IK | Home foot target round-tripped; unreachable target rejected |
+| Four-foot stand | All four contacts reached; body speed settled at 0 |
+| Crawl and Trot | Completed in about 27.8 s and advanced about 0.24 m with body-speed RMS below 0.20 m/s |
+| Payload | 10 kg total physical body mass completed the sequence |
+| Low friction | Foot slip caused an explicit crawl failure |
+| Low torque | Standing failed with insufficient joint torque |
+| Ten simulated minutes | Finite bodies and bounded positions after task completion |
+| Reset | 20 repeats restored 19 physics bodies / 30 meshes and STAND state |
+| WebGL 2 and WebGPU | Full regression passed without console errors |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -721,7 +778,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 - [x] Vacuum Gripper - Babylon.js + Havok
 - [x] Delta Robot - Babylon.js + Havok
 - [x] Mobile Robot - Babylon.js + Havok
-- [ ] Quadruped Robot
+- [x] Quadruped Robot - Babylon.js + Havok
 - [ ] Humanoid Robot
 - [ ] URDF Loader
 - [ ] glTF Physics Robot Arm

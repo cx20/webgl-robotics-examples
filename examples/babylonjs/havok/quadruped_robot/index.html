@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Babylon.js + Havok Quadruped Robot (8 DOF)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 350px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .leg { border-top: 1px solid #e3e8ef; padding: 13px 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    input[type="range"] { display: block; width: 100%; margin: 7px 0; accent-color: #2563a6; }
+    output { float: right; font-variant-numeric: tabular-nums; }
+    .kinematics { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 5px 0; }
+    .metric strong { color: #233247; }
+    .metric output { font-variant-numeric: tabular-nums; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    select, button { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; }
+    select, button { cursor: pointer; }
+    select { margin-bottom: 12px; }
+    button:hover, select:hover { background: #e8eff8; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0 0; padding-left: 18px; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/HavokPhysics_umd.js" defer></script>
+  <script src="../cdn-loader.js?v=20261128" defer></script>
+  <script src="quadruped_kinematics.js?v=20261129a" defer></script>
+  <script src="gait_controller.js?v=20261129a" defer></script>
+  <script src="task_state_machine.js?v=20261129a" defer></script>
+  <script src="index.js?v=20261129b" defer></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="Interactive 8 DOF quadruped robot. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>Quadruped Robot / 8 DOF</strong>
+      <span>Babylon.js + Havok Physics V2</span>
+      <span>Four legs &middot; Foot contact &middot; Crawl / Trot</span>
+    </div>
+  </main>
+  <aside aria-label="Quadruped controls">
+    <h1>Quadruped robot</h1>
+    <p id="status" role="status">Loading renderer and Havok...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li>Four physical 2-link legs are driven by eight Hip/Knee velocity motors.</li>
+        <li>Crawl and Trot phase targets create stance and swing foot trajectories.</li>
+        <li>Foot collisions, COM position and the support margin are compared live.</li>
+        <li>A physics guide rail stabilizes height, pitch, roll and lateral drift.</li>
+      </ol>
+      <div class="metric"><span>Task state</span><output id="task-state"></output></div>
+      <div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
+    </section>
+    <fieldset id="controls" disabled>
+      <label for="scenario">Scenario</label>
+      <select id="scenario">
+        <option value="normal">Normal: Crawl then Trot</option>
+        <option value="payload">Payload: 4 kg</option>
+        <option value="low-friction">Failure: low foot friction</option>
+        <option value="low-torque">Failure: low joint torque</option>
+      </select>
+      <label for="gait">Gait</label>
+      <select id="gait">
+        <option value="stand">Stand</option>
+        <option value="crawl">Crawl</option>
+        <option value="trot">Trot</option>
+      </select>
+      <section class="kinematics" aria-label="Gait controls">
+        <h2>Gait parameters</h2>
+        <label for="stride">Step length <output id="stride-value"></output></label>
+        <input id="stride" type="range" min="0.06" max="0.22" step="0.01" value="0.12">
+        <label for="step-height">Step height <output id="step-height-value"></output></label>
+        <input id="step-height" type="range" min="0.03" max="0.25" step="0.01" value="0.20">
+        <label for="gait-frequency">Gait frequency <output id="gait-frequency-value"></output></label>
+        <input id="gait-frequency" type="range" min="0.20" max="1.0" step="0.05" value="0.35">
+        <label for="hip-torque">Hip max torque <output id="hip-torque-value"></output></label>
+        <input id="hip-torque" type="range" min="0" max="140" step="1" value="90">
+        <label for="knee-torque">Knee max torque <output id="knee-torque-value"></output></label>
+        <input id="knee-torque" type="range" min="0" max="120" step="1" value="70">
+        <label for="payload">Payload mass <output id="payload-value"></output></label>
+        <input id="payload" type="range" min="0" max="6" step="0.5" value="0">
+      </section>
+      <div id="legs"></div>
+      <section class="kinematics" aria-label="Body diagnostics">
+        <h2>Balance diagnostics</h2>
+        <div class="metric"><span>Body X / Y / Z</span><output id="body-pose"></output></div>
+        <div class="metric"><span>Pitch / roll</span><output id="body-angles"></output></div>
+        <div class="metric"><span>Body speed</span><output id="body-speed"></output></div>
+        <div class="metric"><span>Foot contacts</span><output id="contact-count"></output></div>
+        <div class="metric"><span>Support margin</span><output id="support-margin"></output></div>
+        <div class="metric"><span>Gait phase</span><output id="gait-phase"></output></div>
+      </section>
+      <label class="toggle"><input id="gravity" type="checkbox" checked> Gravity ON / OFF</label>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <button id="start-task" type="button">Start / Resume Task</button>
+      <button id="pause-task" type="button">Pause Task</button>
+      <button id="step-task" type="button">Step Task</button>
+      <div class="metric"><span>Success / failure</span><output id="task-counts"></output></div>
+      <div class="metric"><span>Last failure</span><output id="task-failure"></output></div>
+      <label class="toggle"><input id="axes" type="checkbox" checked> Show Joint Axes</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <label class="toggle"><input id="targets" type="checkbox" checked> Show Foot Targets</label>
+      <label class="toggle"><input id="trail" type="checkbox" checked> Show Body Trail</label>
+      <button id="reset" type="button">Reset</button>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, rad, N&middot;m. Four 2-link legs run from analytic
+      foot IK through torque-limited Havok joint motors. The first walking sample
+      uses a physical balance guide while leaving forward motion free. Mesh
+      transforms are not used to animate walking.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>
