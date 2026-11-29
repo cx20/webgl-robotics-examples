@@ -50,9 +50,11 @@ const LAYOUT = {
 const SEAL = { lateral: 0.015, above: 0.008, below: 0.012 };
 // Fruit do not roll: a soft fruit settles on a flat spot. A sphere that is
 // free to spin would turn on the spot when the belt speed changes, instead
-// of travelling with the belt. This rotational inertia (kg m^2) is about
-// 5000 times that of the fruit, so friction moves it like a box.
-const FRUIT_INERTIA = 1;
+// of travelling with the belt. Havok takes the moment of inertia for a mass
+// of 1. With 1 m^2 a fruit has the inertia of its mass at a radius of 1 m:
+// 0.04 to 0.2 kg m^2, more than 1000 times its own, so friction moves it
+// like a box.
+const FRUIT_INERTIA_PER_MASS = 1;
 const DEFAULTS = { scenario: 'normal', pitch: 0.4, robotSpeed: 1.2, seed: 20261129 };
 const DEMO_STAGES = [
     { scenario: 'normal', seconds: 24,
@@ -608,7 +610,7 @@ function feedFruit(currentScene, x) {
     aggregate.body.setMassProperties({
         mass: spec.mass,
         centerOfMass: BABYLON.Vector3.Zero(),
-        inertia: new BABYLON.Vector3(FRUIT_INERTIA, FRUIT_INERTIA, FRUIT_INERTIA),
+        inertia: new BABYLON.Vector3(FRUIT_INERTIA_PER_MASS, FRUIT_INERTIA_PER_MASS, FRUIT_INERTIA_PER_MASS),
         inertiaOrientation: BABYLON.Quaternion.Identity()
     });
     aggregate.body.setLinearDamping(0.02);

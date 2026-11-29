@@ -166,6 +166,34 @@ export function runFruitSortingRobotTests() {
         results.push({ test: 'Derived CDN asset URLs', babylon: RoboticsCdn.babylonVersion,
             havok: RoboticsCdn.havokVersion });
 
+        // Fruit do not roll: an angular impulse turns a fruit as if its mass
+        // sat at a radius of 1 m, far more slowly than a solid sphere.
+        {
+            resetForTest();
+            advance(0.5);
+            const impulse = 0.01;
+            let smallest = Infinity;
+            let largest = 0;
+            let ratio = Infinity;
+            check(fruits.length >= 3, 'The belt does not start loaded.', fruits.length);
+            for (const fruit of fruits) {
+                const body = fruit.aggregate.body;
+                const before = body.getAngularVelocity().clone();
+                body.setAngularVelocity(BABYLON.Vector3.Zero());
+                body.applyAngularImpulse(new BABYLON.Vector3(0, 0, impulse));
+                const inertia = impulse / body.getAngularVelocity().z;
+                body.setAngularVelocity(before);
+                check(Math.abs(inertia / (fruit.mass * FRUIT_INERTIA_PER_MASS) - 1) < 0.01,
+                    'A fruit does not have the intended inertia.', [fruit.kind, fruit.mass, inertia]);
+                smallest = Math.min(smallest, inertia);
+                largest = Math.max(largest, inertia);
+                ratio = Math.min(ratio, inertia / (0.4 * fruit.mass * fruit.diameter * fruit.diameter / 4));
+            }
+            check(ratio > 1000, 'The inertia of a fruit is not far above that of a sphere.', ratio);
+            results.push({ test: 'Fruit inertia', fruits: fruits.length, smallestKgM2: smallest, largestKgM2: largest,
+                smallestTimesSolidSphere: ratio });
+        }
+
         // Normal scenario: every good fruit ends in the bin of its kind.
         {
             resetForTest('normal');

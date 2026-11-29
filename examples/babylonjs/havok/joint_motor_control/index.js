@@ -275,22 +275,32 @@ function createStand(currentScene, shadow, mode, x) {
         constraint: constraint, angle: 0, error: 0, torque: 0 };
 }
 
-// Mass properties of the arm bar with a cube of `loadMass` at its tip,
-// about their common centre of mass.
-function applyLoad(stand) {
+// Moments of inertia (kg m^2) of the arm bar with a cube of `loadMass` at its
+// tip, about their common centre of mass, and the place of that centre along
+// the bar.
+function armInertia() {
     const mass = ARM.mass + loadMass;
     const centre = loadMass * (ARM.length / 2) / mass;
     const tip = ARM.length / 2 - centre;
     const size = loadSize(loadMass);
     const cube = loadMass * size * size / 6;
     const across = ARM.mass * centre * centre + loadMass * tip * tip + cube;
+    return { mass: mass, centre: centre, moments: [
+        ARM.mass * (ARM.height * ARM.height + ARM.depth * ARM.depth) / 12 + cube,
+        ARM.mass * (ARM.length * ARM.length + ARM.depth * ARM.depth) / 12 + across,
+        ARM.mass * (ARM.length * ARM.length + ARM.height * ARM.height) / 12 + across] };
+}
+
+// Mass properties of the arm with its tip load. Havok takes the moments of
+// inertia for a mass of 1, so the moments in kg m^2 are divided by the mass.
+function applyLoad(stand) {
+    const body = armInertia();
+    const size = loadSize(loadMass);
     stand.arm.physicsBody.setMassProperties({
-        mass: mass,
-        centerOfMass: new BABYLON.Vector3(centre, 0, 0),
-        inertia: new BABYLON.Vector3(
-            ARM.mass * (ARM.height * ARM.height + ARM.depth * ARM.depth) / 12 + cube,
-            ARM.mass * (ARM.length * ARM.length + ARM.depth * ARM.depth) / 12 + across,
-            ARM.mass * (ARM.length * ARM.length + ARM.height * ARM.height) / 12 + across),
+        mass: body.mass,
+        centerOfMass: new BABYLON.Vector3(body.centre, 0, 0),
+        inertia: new BABYLON.Vector3(body.moments[0] / body.mass, body.moments[1] / body.mass,
+            body.moments[2] / body.mass),
         inertiaOrientation: BABYLON.Quaternion.Identity()
     });
     stand.load.setEnabled(loadMass > 0);
