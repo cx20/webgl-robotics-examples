@@ -31,6 +31,8 @@ let PhysX = null;
 let physics = null;
 let tolerances = null;
 let cookingParams = null;
+// Cooking without the plane tolerance keeps every side of a cylinder hull.
+let exactCookingParams = null;
 // One CPU dispatcher serves every scene of the page; the bindings cannot
 // release it.
 let dispatcher = null;
@@ -46,6 +48,8 @@ export async function loadPhysX() {
         physics = top.CreatePhysics(top.PHYSICS_VERSION, foundation, tolerances);
         top.InitExtensions(physics);
         cookingParams = new PhysX.PxCookingParams(tolerances);
+        exactCookingParams = new PhysX.PxCookingParams(tolerances);
+        exactCookingParams.planeTolerance = 0;
         dispatcher = top.DefaultCpuDispatcherCreate(0);
     }
     return { PhysX: PhysX, physics: physics };
@@ -102,8 +106,10 @@ export function setFriction(materialObject, friction) {
 }
 
 // PhysX has no cylinder primitive. A convex hull of two rings of points
-// stands in for it; its axis is Y, like a three.js cylinder.
-function cylinderGeometry(radius, height, segments) {
+// stands in for it; its axis is Y, like a three.js cylinder. By default the
+// cooking merges sides that lie within 0.7 mm of one plane, so a small hull
+// of many sides keeps fewer of them; `exact` keeps every side.
+function cylinderGeometry(radius, height, segments, exact) {
     const points = new PhysX.PxArray_PxVec3();
     const point = new PhysX.PxVec3(0, 0, 0);
     for (let i = 0; i < segments; i++) {
@@ -121,7 +127,7 @@ function cylinderGeometry(radius, height, segments) {
     description.points.data = points.begin();
     // PxConvexFlag::eCOMPUTE_CONVEX
     description.flags = new PhysX.PxConvexFlags(1 << 1);
-    const mesh = PhysX.PxTopLevelFunctions.prototype.CreateConvexMesh(cookingParams, description);
+    const mesh = PhysX.PxTopLevelFunctions.prototype.CreateConvexMesh(exact ? exactCookingParams : cookingParams, description);
     PhysX.destroy(description);
     PhysX.destroy(points);
     PhysX.destroy(point);
@@ -166,6 +172,7 @@ export class PhysicsWorld {
         this.materials = {};
         this.ownMaterials = [];
         this.bodies = [];
+        this.surfaces = [];
         this.before = [];
         this.after = [];
         this.ticks = 0;
@@ -190,7 +197,7 @@ export class PhysicsWorld {
     }
 
     // Adds a shape to an actor. spec: { type: 'box', size: [x, y, z] },
-    // { type: 'cylinder', radius, height, segments } or { type: 'capsule',
+    // { type: 'cylinder', radius, height, segments, exact } or { type: 'capsule',
     // radius, height } (axis Y, height without the caps), with an optional
     // offset (THREE.Vector3) and rotation (THREE.Quaternion), friction or
     // material, collision group and mask (bits; see ALL_GROUPS) and report
@@ -201,7 +208,7 @@ export class PhysicsWorld {
         if (spec.type === 'box') {
             geometry = new PhysX.PxBoxGeometry(spec.size[0] / 2, spec.size[1] / 2, spec.size[2] / 2);
         } else if (spec.type === 'cylinder') {
-            const cylinder = cylinderGeometry(spec.radius, spec.height, spec.segments || 32);
+            const cylinder = cylinderGeometry(spec.radius, spec.height, spec.segments || 32, spec.exact);
             geometry = cylinder.geometry;
             mesh = cylinder.mesh;
         } else if (spec.type === 'capsule') {
@@ -280,6 +287,23 @@ export class PhysicsWorld {
         return body;
     }
 
+    // A body that stays in place while its surface moves at body.velocity
+    // (THREE.Vector3, m/s), like a conveyor belt. It is a kinematic actor:
+    // before every step it is sent one step of that velocity on, so contacts
+    // carry free bodies along by friction, and after the step it is put back.
+    addMovingSurface(name, position, rotation, shapes) {
+        const actor = withTransform(position, rotation, function (pose) { return physics.createRigidDynamic(pose); });
+        actor.setRigidBodyFlag(PhysX.PxRigidBodyFlagEnum.eKINEMATIC, true);
+        const body = { name: name, actor: actor, shapes: [], dynamic: false, velocity: new THREE.Vector3(),
+            home: { position: position.clone(), rotation: (rotation || new THREE.Quaternion()).clone() } };
+        this.addShapes(body, shapes);
+        this.scene.addActor(actor);
+        this.owned.push(actor);
+        this.bodies.push(body);
+        this.surfaces.push(body);
+        return body;
+    }
+
     // A D6 joint of PhysX between two bodies (bodyA null: the world) through
     // `pivot` with the frame rotation `rotation` (world, at the current pose).
     // The axes named in `free` (of eX, eY, eZ, eTWIST, eSWING1, eSWING2) move
@@ -309,6 +333,28 @@ export class PhysicsWorld {
         }
         this.owned.push(joint);
         return joint;
+    }
+
+    // Releases a joint of addD6Joint before the world is released.
+    removeJoint(joint) {
+        joint.release();
+        this.owned.splice(this.owned.indexOf(joint), 1);
+    }
+
+    // Takes a finished articulation out of the scene and releases it with
+    // its links, before the world is released.
+    removeArticulation(record) {
+        record.release();
+        for (const link of record.links) {
+            for (const entry of link.shapes) {
+                this.shapeOwners.delete(entry.shape.ptr);
+            }
+            this.bodies.splice(this.bodies.indexOf(link), 1);
+        }
+        this.scene.removeArticulation(record.articulation);
+        record.articulation.release();
+        this.owned.splice(this.owned.indexOf(record.articulation), 1);
+        this.articulations.splice(this.articulations.indexOf(record), 1);
     }
 
     // Takes a static or free body out of the scene and releases it.
@@ -391,8 +437,16 @@ export class PhysicsWorld {
         for (const callback of this.before) {
             callback(this.timeStep);
         }
+        for (const surface of this.surfaces) {
+            const home = surface.home;
+            withTransform(home.position.clone().addScaledVector(surface.velocity, this.timeStep), home.rotation,
+                function (pose) { surface.actor.setKinematicTarget(pose); });
+        }
         this.scene.simulate(this.timeStep);
         this.scene.fetchResults(true);
+        for (const surface of this.surfaces) {
+            withTransform(surface.home.position, surface.home.rotation, function (pose) { surface.actor.setGlobalPose(pose); });
+        }
         this.ticks++;
         for (const callback of this.after) {
             callback(this.timeStep);
@@ -434,6 +488,7 @@ export class PhysicsWorld {
         this.shapeOwners.clear();
         this.contactListeners = [];
         this.bodies = [];
+        this.surfaces = [];
         this.before = [];
         this.after = [];
     }
@@ -458,14 +513,17 @@ export class Articulation {
 
     // Adds a link at a world pose. parent: a link record or null for the root.
     // shapes: shape specs (see PhysicsWorld.addShape). mass in kg; the
-    // inertia follows from the shapes.
+    // inertia follows from the shapes. mass null: the caller sets the mass
+    // properties (setMassFrame).
     addLink(name, parent, position, rotation, mass, shapes, damping) {
         const link = withTransform(position, rotation, (pose) =>
             this.articulation.createLink(parent ? parent.actor : null, pose));
         const record = { name: name, actor: link, shapes: [], dynamic: true, parent: parent,
             position: position.clone(), rotation: rotation.clone() };
         this.world.addShapes(record, shapes);
-        PhysX.PxRigidBodyExt.prototype.setMassAndUpdateInertia(link, mass);
+        if (mass !== null) {
+            PhysX.PxRigidBodyExt.prototype.setMassAndUpdateInertia(link, mass);
+        }
         link.setLinearDamping(damping ? damping[0] : 0.05);
         link.setAngularDamping(damping ? damping[1] : 0.15);
         this.links.push(record);
@@ -540,8 +598,6 @@ export class Articulation {
     // A joint with one limited axis, driven by a velocity motor with an effort
     // limit (N m or N). The joint position (rad or m) starts at `build`.
     drivenJoint(child, pivot, axis, type, motionAxis, min, max, effort, build, zeroAtBuild) {
-        const joint = child.actor.getInboundJoint();
-        joint.setJointType(type);
         const frames = zeroAtBuild ? Articulation.buildFrames(child, pivot, axis) : null;
         const parentFrame = frames ? frames.parent : Articulation.frame(child.parent, pivot, axis);
         const childFrame = frames ? frames.child : Articulation.frame(child, pivot, axis);
@@ -549,6 +605,17 @@ export class Articulation {
             // At position 0 the child sits `build` back along the axis.
             parentFrame.position.addScaledVector(parentFrame.axis, -build);
         }
+        return this.framedJoint(child, type, motionAxis, parentFrame, childFrame, min, max, effort, build);
+    }
+
+    // A joint of `type` between the frames `parentFrame` and `childFrame`
+    // ({ position, rotation } in the parent and in the child link) that moves
+    // along or about their X axis. min null: no limits. effort null: no
+    // motor, the joint moves freely. Otherwise a velocity motor with this
+    // effort limit (N m or N) drives it. The joint position starts at `build`.
+    framedJoint(child, type, motionAxis, parentFrame, childFrame, min, max, effort, build) {
+        const joint = child.actor.getInboundJoint();
+        joint.setJointType(type);
         withTransform(parentFrame.position, parentFrame.rotation, function (pose) { joint.setParentPose(pose); });
         withTransform(childFrame.position, childFrame.rotation, function (pose) { joint.setChildPose(pose); });
         // A joint without limits (min null), such as a wheel axle, turns freely.
@@ -559,6 +626,13 @@ export class Articulation {
             const limit = new PhysX.PxArticulationLimit(min, max);
             joint.setLimitParams(motionAxis, limit);
             PhysX.destroy(limit);
+        }
+        const record = { joint: joint, child: child, drive: null, envelope: null, axis: motionAxis, build: build,
+            prismatic: type === PhysX.PxArticulationJointTypeEnum.ePRISMATIC, parentPivot: parentFrame.position,
+            parentAxis: new THREE.Vector3(1, 0, 0).applyQuaternion(parentFrame.rotation), childPivot: childFrame.position };
+        this.joints.push(record);
+        if (effort === null) {
+            return record;
         }
         const drive = new PhysX.PxArticulationDrive();
         drive.stiffness = 0;
@@ -571,10 +645,8 @@ export class Articulation {
         envelope.speedEffortGradient = 0;
         drive.envelope = envelope;
         joint.setDriveParams(motionAxis, drive);
-        const record = { joint: joint, child: child, drive: drive, envelope: envelope, axis: motionAxis, build: build,
-            prismatic: type === PhysX.PxArticulationJointTypeEnum.ePRISMATIC,
-            parentPivot: parentFrame.position, parentAxis: parentFrame.axis, childPivot: childFrame.position };
-        this.joints.push(record);
+        record.drive = drive;
+        record.envelope = envelope;
         return record;
     }
 
@@ -709,6 +781,17 @@ export function setMassProperties(body, mass, inertia) {
     withTransform(new THREE.Vector3(), new THREE.Quaternion(), function (pose) { body.actor.setCMassLocalPose(pose); });
 }
 
+// Mass (kg), centre of mass (THREE.Vector3 in the frame of the body), the
+// rotation from the principal axes of inertia to the frame of the body
+// (THREE.Quaternion) and the principal moments (kg m^2, THREE.Vector3).
+export function setMassFrame(body, mass, center, rotation, moments) {
+    body.actor.setMass(mass);
+    const vector = new PhysX.PxVec3(moments.x, moments.y, moments.z);
+    body.actor.setMassSpaceInertiaTensor(vector);
+    PhysX.destroy(vector);
+    withTransform(center, rotation, function (pose) { body.actor.setCMassLocalPose(pose); });
+}
+
 // Moves a free body by `offset` (THREE.Vector3) at once.
 export function shiftBody(body, offset) {
     const pose = bodyPose(body);
@@ -744,6 +827,12 @@ export function applyForce(body, force, point) {
     PhysX.PxRigidBodyExt.prototype.addForceAtPos(body.actor, f, p, PhysX.PxForceModeEnum.eFORCE, true);
     PhysX.destroy(f);
     PhysX.destroy(p);
+}
+
+export function setBodyVelocity(body, velocity) {
+    const v = new PhysX.PxVec3(velocity.x, velocity.y, velocity.z);
+    body.actor.setLinearVelocity(v);
+    PhysX.destroy(v);
 }
 
 export function bodyVelocity(body) {
@@ -877,7 +966,10 @@ export class ShapeViewer {
                 ? new THREE.BoxGeometry(spec.size[0], spec.size[1], spec.size[2])
                 : spec.type === 'capsule' ? new THREE.CapsuleGeometry(spec.radius, spec.height, 4, 16)
                     : spec.type === 'sphere' ? new THREE.SphereGeometry(spec.radius, 16, 12)
-                    : new THREE.CylinderGeometry(spec.radius, spec.radius, spec.height, spec.segments || 32);
+                    // A hull of many sides may be drawn with fewer (wireSegments),
+                    // so that its wireframe does not hide the mesh.
+                    : new THREE.CylinderGeometry(spec.radius, spec.radius, spec.height,
+                        spec.wireSegments || spec.segments || 32);
             const mesh = new THREE.Mesh(geometry, this.material);
             if (spec.offset) {
                 mesh.position.copy(spec.offset);
