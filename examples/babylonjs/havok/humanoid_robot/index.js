@@ -3,6 +3,13 @@ const ANKLE_HEIGHT = 0.045;
 const HIP_HEIGHT = HIP_TO_ANKLE + ANKLE_HEIGHT;
 const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 const SOLE_LENGTH = 0.40;
+// The sole is light compared with the body it carries, and the contact solver
+// yields under ankle torque when its rotational inertia is that small. A geared
+// ankle drive adds reflected inertia; this factor stands in for it.
+const SOLE_INERTIA_SCALE = 10;
+// Joint position gain (1/s). The commanded joint rate does the tracking; a
+// stiff position loop makes the legs fight each other while both feet are down.
+const JOINT_GAIN = 3;
 const A = BABYLON.PhysicsConstraintAxis;
 const V = BABYLON.Vector3;
 const el = id => document.getElementById(id);
@@ -131,6 +138,13 @@ function createLeg(name, x, mat, floor) {
     foot.position.copyFrom(shin.end);
     foot.rotationQuaternion = BABYLON.Quaternion.Identity();
     const body = rigid(foot, 0.55, 4, 8, scenario === 'low-friction' ? 0.003 : 0.95);
+    const properties = body.getMassProperties();
+    body.setMassProperties({
+        mass: properties.mass,
+        centerOfMass: properties.centerOfMass,
+        inertia: properties.inertia.scale(SOLE_INERTIA_SCALE),
+        inertiaOrientation: properties.inertiaOrientation
+    });
     const leg = { name, foot, mat, contact: false, lastContact: -100, joints: [
         joint(torso, thigh.mesh, hip, home[0], [-1.55, 0.8], 90),
         joint(thigh.mesh, shin.mesh, thigh.end, home[1], [0, 2.5], 80),
@@ -240,7 +254,7 @@ function control() {
         leg.joints.forEach((motor, j) => {
             const measured = motor.child.rotationQuaternion.toEulerAngles().x -
                 motor.parent.rotationQuaternion.toEulerAngles().x;
-            let rate = (angles[j] - motor.previous) / DT + 5 * (angles[j] - measured);
+            let rate = (angles[j] - motor.previous) / DT + JOINT_GAIN * (angles[j] - measured);
             // Against a planted sole, increasing ankle rotation pitches the torso back.
             if (j === 2 && leg.contact) rate += 3 * pitch + 0.7 * pitchRate;
             motor.previous = angles[j];
