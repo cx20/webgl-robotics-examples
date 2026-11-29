@@ -1,10 +1,33 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const HIP_TORQUE_DEFAULT = 90;
 const KNEE_TORQUE_DEFAULT = 70;
+const HIP_TORQUE_LOW = 4;
+const KNEE_TORQUE_LOW = 3;
 const BODY_MASS = 6;
-const LINK_MASS = 0.32;
-const FOOT_MASS = 0.18;
+const UPPER_MASS = 0.6;
+const LOWER_MASS = 0.4;
+const FOOT_MASS = 0.2;
+const FRICTION_DEFAULT = 0.95;
+// Slow walking on level ground needs very little traction, so the failure
+// scenario uses a nearly frictionless floor.
+const FRICTION_LOW = 0.01;
+const BODY_HEIGHT = 1.05;
+const FOOT_RADIUS = 0.06;
+const STRIDE_DEFAULT = 0.12;
+const STEP_HEIGHT_DEFAULT = 0.10;
+const GAIT_FREQUENCY_DEFAULT = 0.35;
+// Joint servo: velocity command = target rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The target rate (feed-forward)
+// does the tracking; the gain only removes drift. A high gain makes the body
+// resonate on the compliant leg constraints, so it is kept low on purpose.
+const JOINT_GAIN = 2;
+const JOINT_MAX_SPEED = 8;
+// The constraint's positive ANGULAR_X rotation is opposite to the joint angle
+// convention used by QuadrupedKinematics.
+const MOTOR_SIGN = -1;
+const CONTACT_HOLD_TICKS = 4;
+const SLIP_SPEED_THRESHOLD = 0.03;
 const COLOR = ['#387ace', '#e89538', '#20a69a', '#d14f7f'];
 let canvas = document.getElementById('c');
 let engine;
@@ -13,11 +36,13 @@ let havok;
 let robot;
 let physicsViewer;
 let task;
+let camera;
 let gait = 'stand';
-let gaitTime = 0;
-let stride = 0.12;
-let stepHeight = 0.20;
-let gaitFrequency = 0.35;
+const gaitGenerator = QuadrupedGait.create();
+let stride = STRIDE_DEFAULT;
+let stepHeight = STEP_HEIGHT_DEFAULT;
+let gaitFrequency = GAIT_FREQUENCY_DEFAULT;
+let slipDistance = 0;
 let payloadMass = 0;
 let scenario = 'normal';
 let autoDemo = true;
@@ -54,7 +79,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -75,7 +100,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -131,7 +156,10 @@ function createCylinderLink(name, start, end, diameter, mass, color, currentScen
 }
 
 function createMotorConstraint(
-    parent, child, pivot, minAngle, maxAngle, maxForce, currentScene) {
+    parent, child, pivot, minAngle, maxAngle, homeAngle, maxForce, currentScene) {
+    // The constraint angle is zero in the home pose it is created in.
+    const limitA = MOTOR_SIGN * (minAngle - homeAngle) * DEG;
+    const limitB = MOTOR_SIGN * (maxAngle - homeAngle) * DEG;
     const A = BABYLON.PhysicsConstraintAxis;
     const axisWorld = BABYLON.Axis.X;
     const constraint = new BABYLON.Physics6DoFConstraint({
@@ -146,6 +174,11 @@ function createMotorConstraint(
         { axis: A.LINEAR_X, minLimit: 0, maxLimit: 0 },
         { axis: A.LINEAR_Y, minLimit: 0, maxLimit: 0 },
         { axis: A.LINEAR_Z, minLimit: 0, maxLimit: 0 },
+        {
+            axis: A.ANGULAR_X,
+            minLimit: Math.min(limitA, limitB),
+            maxLimit: Math.max(limitA, limitB)
+        },
         { axis: A.ANGULAR_Y, minLimit: 0, maxLimit: 0 },
         { axis: A.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
     ], currentScene);
@@ -159,7 +192,8 @@ function createMotorConstraint(
         motorAxis: A.ANGULAR_X,
         torque: maxForce,
         minAngle: minAngle,
-        maxAngle: maxAngle
+        maxAngle: maxAngle,
+        lastTarget: homeAngle
     };
 }
 
@@ -171,7 +205,7 @@ function createQuadruped(currentScene, shadow, groundBody) {
     const chassis = BABYLON.MeshBuilder.CreateBox('quadruped-body', {
         width: 0.86, height: 0.24, depth: 1.10
     }, currentScene);
-    chassis.position.y = 1.05;
+    chassis.position.y = BODY_HEIGHT;
     chassis.rotationQuaternion = BABYLON.Quaternion.Identity();
     chassis.material = material('quadruped-body-material', '#48576b', currentScene);
     chassis.receiveShadows = true;
@@ -197,33 +231,36 @@ function createQuadruped(currentScene, shadow, groundBody) {
         const footPoint = hipPoint.add(homePose.foot);
         const upper = createCylinderLink(
             spec.name.toLowerCase().replace(' ', '-') + '-upper',
-            hipPoint, kneePoint, 0.11, LINK_MASS, COLOR[index], currentScene, shadow);
+            hipPoint, kneePoint, 0.11, UPPER_MASS, COLOR[index], currentScene, shadow);
         const lower = createCylinderLink(
             spec.name.toLowerCase().replace(' ', '-') + '-lower',
-            kneePoint, footPoint, 0.09, LINK_MASS, COLOR[index], currentScene, shadow);
+            kneePoint, footPoint, 0.09, LOWER_MASS, COLOR[index], currentScene, shadow);
         aggregates.push(upper.aggregate, lower.aggregate);
         const hip = createMotorConstraint(
-            chassis, upper.mesh, hipPoint, -75, 35,
-            scenario === 'low-torque' ? 18 : HIP_TORQUE_DEFAULT, currentScene);
+            chassis, upper.mesh, hipPoint, -75, 35, home.hip,
+            scenario === 'low-torque' ? HIP_TORQUE_LOW : HIP_TORQUE_DEFAULT, currentScene);
         const knee = createMotorConstraint(
-            upper.mesh, lower.mesh, kneePoint, 10, 145,
-            scenario === 'low-torque' ? 12 : KNEE_TORQUE_DEFAULT, currentScene);
+            upper.mesh, lower.mesh, kneePoint, 10, 145, home.knee,
+            scenario === 'low-torque' ? KNEE_TORQUE_LOW : KNEE_TORQUE_DEFAULT, currentScene);
         hip.type = 'hip';
         knee.type = 'knee';
         constraints.push(hip.constraint, knee.constraint);
-        const foot = BABYLON.MeshBuilder.CreateBox(spec.name.toLowerCase().replace(' ', '-') + '-foot', {
-            width: 0.22, height: 0.12, depth: 0.28
+        // A ball foot keeps the contact point independent of the shank angle.
+        const foot = BABYLON.MeshBuilder.CreateSphere(spec.name.toLowerCase().replace(' ', '-') + '-foot', {
+            diameter: FOOT_RADIUS * 2, segments: 16
         }, currentScene);
         foot.position.copyFrom(footPoint);
-        foot.rotationQuaternion = BABYLON.Quaternion.Identity();
+        // Same orientation as the shank, so the lock constraint frames of
+        // both bodies coincide and the lock starts without any error.
+        foot.rotationQuaternion = lower.mesh.rotationQuaternion.clone();
         foot.material = material('foot-material-' + index, '#f2c94c', currentScene);
         foot.receiveShadows = true;
         shadow.addShadowCaster(foot);
         const footAggregate = new BABYLON.PhysicsAggregate(
-            foot, BABYLON.PhysicsShapeType.BOX,
+            foot, BABYLON.PhysicsShapeType.SPHERE,
             {
                 mass: FOOT_MASS,
-                friction: scenario === 'low-friction' ? 0.18 : 0.95,
+                friction: scenario === 'low-friction' ? FRICTION_LOW : FRICTION_DEFAULT,
                 restitution: 0
             }, currentScene);
         footAggregate.shape.filterMembershipMask = 8;
@@ -240,17 +277,13 @@ function createQuadruped(currentScene, shadow, groundBody) {
         lower.mesh.physicsBody.addConstraint(foot.physicsBody, footLock);
         footLock.isCollisionsEnabled = false;
         constraints.push(footLock);
+        // Started and continued contact events refresh a tick stamp; the
+        // contact flag is derived from it with a short hold so that solver
+        // noise cannot make the flag chatter.
         footAggregate.body.setCollisionCallbackEnabled(true);
-        footAggregate.body.setCollisionEndedCallbackEnabled(true);
         footAggregate.body.getCollisionObservable().add(function (event) {
             if (event.collidedAgainst === groundBody) {
-                legs[index].contact = true;
                 legs[index].lastContactTick = physicsTicks;
-            }
-        });
-        footAggregate.body.getCollisionEndedObservable().add(function (event) {
-            if (event.collidedAgainst === groundBody) {
-                legs[index].contact = false;
             }
         });
         const hipAxis = BABYLON.MeshBuilder.CreateLines('hip-axis-' + index, {
@@ -259,7 +292,8 @@ function createQuadruped(currentScene, shadow, groundBody) {
                 new BABYLON.Vector3(0.16, 0, 0)
             ]
         }, currentScene);
-        hipAxis.position.copyFrom(hipPoint);
+        hipAxis.parent = chassis;
+        hipAxis.position.copyFrom(hipPoint.subtract(chassis.position));
         hipAxis.color = BABYLON.Color3.FromHexString(COLOR[index]);
         hipAxis.isPickable = false;
         const targetMarker = BABYLON.MeshBuilder.CreateSphere('foot-target-' + index, {
@@ -283,7 +317,11 @@ function createQuadruped(currentScene, shadow, groundBody) {
             contact: false,
             lastContactTick: -10000,
             targetMarker: targetMarker,
-            targetFoot: footPoint.clone()
+            targetFoot: footPoint.clone(),
+            targetHip: home.hip,
+            targetKnee: home.knee,
+            phase: 0,
+            contactExpected: true
         });
     });
     return {
@@ -298,8 +336,8 @@ function createScene() {
         new BABYLON.HavokPlugin(false, havok));
     currentScene.getPhysicsEngine().setTimeStep(TIME_STEP);
     currentScene.getPhysicsEngine().setSubTimeStep(TIME_STEP * 1000);
-    const camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 2.4, Math.PI / 3,
-        4.8, new BABYLON.Vector3(0, 0.7, 0), currentScene);
+    camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 5, Math.PI / 2.6,
+        4.4, new BABYLON.Vector3(0, 0.6, 0), currentScene);
     camera.attachControl(canvas, true);
     camera.lowerRadiusLimit = 2.5;
     camera.upperRadiusLimit = 12;
@@ -314,14 +352,16 @@ function createScene() {
     const shadow = new BABYLON.ShadowGenerator(1024, sun);
     shadow.useBlurExponentialShadowMap = true;
     shadow.blurKernel = 16;
-    const ground = BABYLON.MeshBuilder.CreateGround('ground', {
-        width: 16, height: 16, subdivisions: 2
+    // A thick box gives the feet a well-defined surface at y = 0.
+    const ground = BABYLON.MeshBuilder.CreateBox('ground', {
+        width: 16, height: 0.5, depth: 16
     }, currentScene);
+    ground.position.y = -0.25;
     ground.material = material('ground-material', '#e2e8f0', currentScene);
     ground.receiveShadows = true;
     const groundAggregate = new BABYLON.PhysicsAggregate(
         ground, BABYLON.PhysicsShapeType.BOX,
-        { mass: 0, friction: scenario === 'low-friction' ? 0.18 : 0.95, restitution: 0 },
+        { mass: 0, friction: scenario === 'low-friction' ? FRICTION_LOW : FRICTION_DEFAULT, restitution: 0 },
         currentScene);
     groundAggregate.shape.filterMembershipMask = 16;
     groundAggregate.shape.filterCollideMask = 1 | 8;
@@ -335,6 +375,9 @@ function createScene() {
     grid.isPickable = false;
     robot = createQuadruped(currentScene, shadow, groundAggregate.body);
     robot.aggregates.push(groundAggregate);
+    // Planar training rail: a static anchor keeps the body in the sagittal
+    // plane (no lateral drift, roll or yaw). Height, pitch and forward motion
+    // stay free, so the legs carry the full body weight.
     const balanceGuide = BABYLON.MeshBuilder.CreateBox('balance-guide', {
         width: 0.02, height: 0.02, depth: 0.02
     }, currentScene);
@@ -356,44 +399,14 @@ function createScene() {
         collision: false
     }, [
         { axis: balanceAxis.LINEAR_X, minLimit: 0, maxLimit: 0 },
-        { axis: balanceAxis.LINEAR_Y, minLimit: 0, maxLimit: 0 },
-        { axis: balanceAxis.ANGULAR_X, minLimit: 0, maxLimit: 0 },
+        { axis: balanceAxis.ANGULAR_Y, minLimit: 0, maxLimit: 0 },
         { axis: balanceAxis.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
     ], currentScene);
     balanceGuide.physicsBody.addConstraint(robot.chassis.physicsBody, balanceConstraint);
-    balanceConstraint.setAxisMotorType(balanceAxis.LINEAR_Z,
-        BABYLON.PhysicsConstraintMotorType.VELOCITY);
-    balanceConstraint.setAxisMotorMaxForce(balanceAxis.LINEAR_Z, 80);
-    balanceConstraint.setAxisMotorTarget(balanceAxis.LINEAR_Z, 0);
     robot.balanceGuide = balanceGuideAggregate;
     robot.balanceConstraint = balanceConstraint;
     robot.constraints.push(balanceConstraint);
     robot.aggregates.push(balanceGuideAggregate);
-    robot.legs.forEach(function (leg) {
-        const lateralGuide = BABYLON.MeshBuilder.CreateBox(
-            'lateral-guide-' + leg.index, { width: 0.02, height: 0.02, depth: 0.02 }, currentScene);
-        lateralGuide.position.set(leg.spec.x * QuadrupedKinematics.geometry.hipX, 0, 0);
-        lateralGuide.isVisible = false;
-        const lateralGuideAggregate = new BABYLON.PhysicsAggregate(
-            lateralGuide, BABYLON.PhysicsShapeType.BOX,
-            { mass: 0, friction: 0, restitution: 0 }, currentScene);
-        lateralGuideAggregate.shape.filterMembershipMask = 0;
-        lateralGuideAggregate.shape.filterCollideMask = 0;
-        const lateralConstraint = new BABYLON.Physics6DoFConstraint({
-            pivotA: BABYLON.Vector3.Zero(),
-            pivotB: localPoint(leg.foot, lateralGuide.position),
-            axisA: BABYLON.Axis.X,
-            axisB: BABYLON.Axis.X,
-            perpAxisA: BABYLON.Axis.Y,
-            perpAxisB: BABYLON.Axis.Y,
-            collision: false
-        }, [
-            { axis: balanceAxis.LINEAR_X, minLimit: 0, maxLimit: 0 }
-        ], currentScene);
-        lateralGuide.physicsBody.addConstraint(leg.foot.physicsBody, lateralConstraint);
-        robot.aggregates.push(lateralGuideAggregate);
-        robot.constraints.push(lateralConstraint);
-    });
     footTargets = robot.legs.map(function (leg) {
         return leg.targetFoot.clone();
     });
@@ -413,54 +426,49 @@ function createScene() {
     return currentScene;
 }
 
+function linkAngle(mesh, reference) {
+    const direction = rotate(rotate(BABYLON.Axis.Y, mesh.rotationQuaternion),
+        reference.rotationQuaternion.conjugate());
+    return Math.atan2(direction.z, -direction.y) / DEG;
+}
+
+// Hip angle is measured against the body and knee angle against the upper
+// link, which are the same pairs of bodies the motors act between.
 function getJointAngle(leg, type) {
-    const upperDirection = rotate(BABYLON.Axis.Y, leg.upper.rotationQuaternion).normalize();
-    const hip = Math.atan2(upperDirection.z, -upperDirection.y) / DEG;
+    const hip = linkAngle(leg.upper, robot.chassis);
     if (type === 'hip') {
         return hip;
     }
-    const lowerDirection = rotate(BABYLON.Axis.Y, leg.lower.rotationQuaternion).normalize();
-    const globalLower = Math.atan2(lowerDirection.z, -lowerDirection.y) / DEG;
-    return wrapAngle(globalLower - hip);
+    return wrapAngle(linkAngle(leg.lower, robot.chassis) - hip);
 }
 
 function wrapAngle(value) {
     return Math.atan2(Math.sin(value * DEG), Math.cos(value * DEG)) / DEG;
 }
 
-function setJointTarget(joint, measured, target) {
-    if (gait === 'stand' && robot.legs.every(function (leg) { return leg.contact; })) {
-        joint.constraint.setAxisMotorTarget(joint.motorAxis, 0);
-        return;
-    }
+function setJointTarget(joint, measured, target, dt) {
     const clamped = BABYLON.Scalar.Clamp(target, joint.minAngle, joint.maxAngle);
-    const error = wrapAngle(clamped - measured);
-    const deadband = 0.7;
-    const magnitude = gait === 'stand'
-        ? (joint.type === 'hip' ? 0.08 : 0.12)
-        : (joint.type === 'hip' ? 0.45 : 0.55);
-    const velocity = error > deadband ? -magnitude : error < -deadband ? magnitude : 0;
+    const feedForward = wrapAngle(clamped - joint.lastTarget) * DEG / dt;
+    joint.lastTarget = clamped;
+    const error = wrapAngle(clamped - measured) * DEG;
+    const velocity = BABYLON.Scalar.Clamp(
+        feedForward + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
     joint.constraint.setAxisMotorMaxForce(joint.motorAxis, joint.torque);
-    joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
+    joint.constraint.setAxisMotorTarget(joint.motorAxis, MOTOR_SIGN * velocity);
 }
 
-function updateFootTargets() {
+function updateFootTargets(dt) {
+    const targets = gaitGenerator.update(dt, {
+        gait: gait,
+        stride: stride,
+        lift: stepHeight,
+        frequency: gaitFrequency
+    });
+    const geometry = QuadrupedKinematics.geometry;
     robot.legs.forEach(function (leg, index) {
-        const target = gait === 'stand'
-            ? {
-                relativeZ: 0,
-                relativeY: QuadrupedKinematics.geometry.footHeight -
-                    QuadrupedKinematics.geometry.hipHeight,
-                phase: 0,
-                contactExpected: true
-            }
-            : QuadrupedGait.footTarget(index, gaitTime, {
-                gait: gait,
-                stride: stride,
-                lift: stepHeight,
-                frequency: gaitFrequency
-            });
-        const ik = QuadrupedKinematics.inverse(target.relativeZ, target.relativeY);
+        const target = targets[index];
+        const relativeY = geometry.footHeight - geometry.hipHeight + target.lift;
+        const ik = QuadrupedKinematics.inverse(target.relativeZ, relativeY);
         if (ik.reachable) {
             leg.targetHip = ik.hip;
             leg.targetKnee = ik.knee;
@@ -468,72 +476,78 @@ function updateFootTargets() {
         leg.phase = target.phase;
         leg.contactExpected = target.contactExpected;
         const hipWorld = robot.chassis.position.add(rotate(new BABYLON.Vector3(
-            leg.spec.x * QuadrupedKinematics.geometry.hipX,
-            QuadrupedKinematics.geometry.hipHeight - 1.05,
-            leg.spec.z * QuadrupedKinematics.geometry.hipZ),
+            leg.spec.x * geometry.hipX,
+            geometry.hipHeight - BODY_HEIGHT,
+            leg.spec.z * geometry.hipZ),
         robot.chassis.rotationQuaternion));
         footTargets[index] = hipWorld.add(rotate(new BABYLON.Vector3(
-            0, target.relativeY, target.relativeZ), robot.chassis.rotationQuaternion));
+            0, relativeY, target.relativeZ), robot.chassis.rotationQuaternion));
         leg.targetFoot = footTargets[index].clone();
         leg.targetMarker.position.copyFrom(leg.targetFoot);
     });
 }
 
 function updatePhysics(dt) {
-    if (autoDemo && task && task.active) {
-        gaitTime += dt;
-    }
-    updateFootTargets();
     for (const leg of robot.legs) {
-        const hipAngle = getJointAngle(leg, 'hip');
-        const kneeAngle = getJointAngle(leg, 'knee');
-        setJointTarget(leg.hipMotor, hipAngle, leg.targetHip);
-        setJointTarget(leg.kneeMotor, kneeAngle, leg.targetKnee);
+        leg.contact = physicsTicks - leg.lastContactTick <= CONTACT_HOLD_TICKS;
     }
-    if (task && (autoDemo || !task.paused)) {
+    updateFootTargets(dt);
+    for (const leg of robot.legs) {
+        setJointTarget(leg.hipMotor, getJointAngle(leg, 'hip'), leg.targetHip, dt);
+        setJointTarget(leg.kneeMotor, getJointAngle(leg, 'knee'), leg.targetKnee, dt);
+        if (leg.contact && leg.contactExpected) {
+            const velocity = leg.footAggregate.body.getLinearVelocity();
+            const speed = Math.hypot(velocity.x, velocity.z);
+            if (speed > SLIP_SPEED_THRESHOLD) {
+                slipDistance += speed * dt;
+            }
+        }
+    }
+    if (task) {
+        const bodySpeed = robot.chassisAggregate.body.getLinearVelocity().length();
+        const height = robot.chassis.position.y;
         task.update(dt, {
             contacts: robot.legs.filter(function (leg) { return leg.contact; }).length,
-            bodySpeed: robot.chassisAggregate.body.getLinearVelocity().length(),
+            bodySpeed: bodySpeed,
             forwardDistance: robot.chassis.position.z,
+            commandedDistance: gaitGenerator.state.commandedDistance,
+            slipDistance: slipDistance,
+            gaitSettled: gaitGenerator.state.gait === 'stand' && gaitGenerator.state.settled,
+            standing: Math.abs(height - BODY_HEIGHT) < 0.05 && bodySpeed < 0.02,
+            collapsed: height < BODY_HEIGHT - 0.20,
             finite: robot.chassis.position.asArray().every(Number.isFinite)
         });
     }
     physicsTicks++;
 }
 
+// The task state only requests a gait; the gait generator slows down, brings
+// every foot home and then switches, so no transition makes a target jump.
 function enterTaskState(state) {
-    if (state === 'STAND') {
-        gait = 'stand';
-    } else if (state === 'CRAWL') {
-        gait = 'crawl';
-        gaitTime = 0;
-    } else if (state === 'TROT') {
-        gait = 'trot';
-        gaitTime = 0;
-        payloadMass = scenario === 'payload' ? 4 : 0;
-    } else if (state === 'STOP' || state === 'SUCCESS') {
-        gait = 'stand';
-        payloadMass = 0;
-    }
-    robot.chassisAggregate.body.setMassProperties({ mass: BODY_MASS + payloadMass });
-    if (scenario === 'low-torque') {
-        robot.legs.forEach(function (leg) {
-            leg.hipMotor.torque = 24;
-            leg.kneeMotor.torque = 16;
-        });
-    }
+    gait = state === 'CRAWL' ? 'crawl' : state === 'TROT' ? 'trot' : 'stand';
     document.getElementById('task-state').textContent = state;
     if (document.getElementById('gait')) {
         document.getElementById('gait').value = gait;
     }
 }
 
+// Signed distance from the body centre to the edge of the support polygon:
+// positive inside, negative outside. With two feet it is the (negative)
+// distance to the support line.
 function supportMargin() {
     const feet = robot.legs.filter(function (leg) { return leg.contact; }).map(function (leg) {
         return { x: leg.foot.position.x, z: leg.foot.position.z };
     });
-    if (feet.length < 3) {
-        return -1;
+    if (feet.length < 2) {
+        return NaN;
+    }
+    const px = robot.chassis.position.x;
+    const pz = robot.chassis.position.z;
+    if (feet.length === 2) {
+        const edgeX = feet[1].x - feet[0].x;
+        const edgeZ = feet[1].z - feet[0].z;
+        const cross = edgeX * (pz - feet[0].z) - edgeZ * (px - feet[0].x);
+        return -Math.abs(cross) / Math.max(0.01, Math.hypot(edgeX, edgeZ));
     }
     const center = feet.reduce(function (value, foot) {
         return { x: value.x + foot.x / feet.length, z: value.z + foot.z / feet.length };
@@ -548,17 +562,15 @@ function supportMargin() {
         const b = feet[(index + 1) % feet.length];
         const edgeX = b.x - a.x;
         const edgeZ = b.z - a.z;
-        const px = robot.chassis.position.x - a.x;
-        const pz = robot.chassis.position.z - a.z;
-        const cross = edgeX * pz - edgeZ * px;
-        const length = Math.hypot(edgeX, edgeZ);
-        margin = Math.min(margin, Math.abs(cross) / Math.max(0.01, length));
+        const cross = edgeX * (pz - a.z) - edgeZ * (px - a.x);
+        margin = Math.min(margin, cross / Math.max(0.01, Math.hypot(edgeX, edgeZ)));
     }
     return margin;
 }
 
 function updateReadouts() {
     bodyMarker.position.set(robot.chassis.position.x, 0.03, robot.chassis.position.z);
+    camera.target.z += (robot.chassis.position.z - camera.target.z) * 0.05;
     const euler = robot.chassis.rotationQuaternion.toEulerAngles();
     const contacts = robot.legs.filter(function (leg) { return leg.contact; }).length;
     document.getElementById('body-pose').textContent =
@@ -569,8 +581,10 @@ function updateReadouts() {
     document.getElementById('body-speed').textContent =
         robot.chassisAggregate.body.getLinearVelocity().length().toFixed(2) + ' m/s';
     document.getElementById('contact-count').textContent = contacts + ' / 4';
+    const margin = supportMargin();
     document.getElementById('support-margin').textContent =
-        (supportMargin() * 1000).toFixed(0) + ' mm';
+        Number.isFinite(margin) ? (margin * 1000).toFixed(0) + ' mm' : '--';
+    document.getElementById('foot-slip').textContent = (slipDistance * 1000).toFixed(0) + ' mm';
     document.getElementById('payload-value').textContent = payloadMass.toFixed(1) + ' kg';
     document.getElementById('hip-torque').value = robot.legs[0].hipMotor.torque;
     document.getElementById('hip-torque-value').textContent =
@@ -578,12 +592,12 @@ function updateReadouts() {
     document.getElementById('knee-torque').value = robot.legs[0].kneeMotor.torque;
     document.getElementById('knee-torque-value').textContent =
         robot.legs[0].kneeMotor.torque.toFixed(0) + ' N m';
-    document.getElementById('gait-phase').textContent = (gaitTime * gaitFrequency * 360 % 360).toFixed(0) + ' deg';
+    document.getElementById('gait-phase').textContent = (gaitGenerator.state.cycle * 360 % 360).toFixed(0) + ' deg';
     robot.legs.forEach(function (leg) {
         const name = 'leg-' + leg.index;
         document.getElementById(name + '-phase').textContent =
             (leg.phase * 100).toFixed(0) + ' % / ' +
-            (leg.contactExpected ? 'swing planned' : 'swing');
+            (leg.contactExpected ? 'stance' : 'swing');
         document.getElementById(name + '-contact').textContent =
             leg.contact ? 'STANCE' : leg.contactExpected ? 'NO CONTACT' : 'SWING';
         document.getElementById(name + '-angles').textContent =
@@ -606,6 +620,7 @@ function setDemo(enabled) {
     if (task) {
         if (enabled) {
             task.start();
+            enterTaskState(task.active ? task.state : 'STOP');
         } else {
             task.pause();
         }
@@ -629,11 +644,12 @@ function resetSimulation() {
     robot.aggregates.forEach(function (aggregate) { aggregate.dispose(); });
     scene.dispose();
     gait = 'stand';
-    gaitTime = 0;
-    stride = 0.12;
-    stepHeight = 0.20;
-    gaitFrequency = 0.35;
+    gaitGenerator.reset();
+    stride = STRIDE_DEFAULT;
+    stepHeight = STEP_HEIGHT_DEFAULT;
+    gaitFrequency = GAIT_FREQUENCY_DEFAULT;
     payloadMass = scenario === 'payload' ? 4 : 0;
+    slipDistance = 0;
     physicsTicks = 0;
     scene = createScene();
     syncControls();
@@ -675,7 +691,6 @@ function setupControls() {
     });
     document.getElementById('gait').addEventListener('change', function (event) {
         gait = event.target.value;
-        gaitTime = 0;
     });
     document.getElementById('stride').addEventListener('input', function (event) {
         stride = Number(event.target.value);
@@ -742,7 +757,8 @@ function setupControls() {
     });
     document.getElementById('pause-task').addEventListener('click', function () {
         setDemo(false);
-        task.pause();
+        gait = 'stand';
+        document.getElementById('gait').value = gait;
     });
     document.getElementById('step-task').addEventListener('click', function () {
         task.step();

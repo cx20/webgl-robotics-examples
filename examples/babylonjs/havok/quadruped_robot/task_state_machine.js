@@ -8,8 +8,12 @@ class QuadrupedTask {
         this.stateElapsed = 0;
         this.successes = 0;
         this.failures = 0;
+        this.lastFailure = '';
         this.scenario = 'normal';
         this.stepRequested = false;
+        this.entryDistance = 0;
+        this.entryCommanded = 0;
+        this.entrySlip = 0;
     }
 
     reset(scenario) {
@@ -21,6 +25,9 @@ class QuadrupedTask {
         this.lastFailure = '';
         this.scenario = scenario || this.scenario || 'normal';
         this.stepRequested = false;
+        this.entryDistance = 0;
+        this.entryCommanded = 0;
+        this.entrySlip = 0;
         this.handlers.enter(this.state);
     }
 
@@ -38,9 +45,14 @@ class QuadrupedTask {
         this.paused = false;
     }
 
-    transition(next) {
+    transition(next, context) {
         this.state = next;
         this.stateElapsed = 0;
+        if (context) {
+            this.entryDistance = context.forwardDistance;
+            this.entryCommanded = context.commandedDistance;
+            this.entrySlip = context.slipDistance;
+        }
         this.handlers.enter(this.state);
         if (next === 'SUCCESS') {
             this.successes++;
@@ -56,6 +68,22 @@ class QuadrupedTask {
         this.transition('FAIL');
     }
 
+    // A walking phase passes when the body covered most of the distance the
+    // gait generator commanded. Otherwise the measured foot slip decides
+    // whether the cause is reported as slipping or as missing progress.
+    finishWalk(name, next, context) {
+        const commanded = context.commandedDistance - this.entryCommanded;
+        const travelled = context.forwardDistance - this.entryDistance;
+        const slipped = context.slipDistance - this.entrySlip;
+        if (commanded > 0.05 && travelled >= 0.7 * commanded) {
+            this.transition(next, context);
+        } else if (slipped > 0.3 * commanded) {
+            this.fail('Feet slipped during ' + name.toLowerCase());
+        } else {
+            this.fail(name + ' did not make forward progress');
+        }
+    }
+
     update(dt, context) {
         if (!this.active || this.paused && !this.stepRequested) {
             return;
@@ -67,35 +95,33 @@ class QuadrupedTask {
         }
         switch (this.state) {
         case 'STAND':
-            if (context.contacts >= 4 && this.stateElapsed > 2.5) {
-                this.transition('CRAWL');
+            if (context.collapsed) {
+                this.fail('Joint torque was insufficient to stand');
+            } else if (context.contacts >= 4 && context.standing && this.stateElapsed > 2) {
+                this.transition('CRAWL', context);
             } else if (this.stateElapsed > 8) {
-                this.fail(this.scenario === 'low-torque'
-                    ? 'Joint torque was insufficient to stand'
-                    : 'Stable four-foot stance was not reached');
+                this.fail('Stable four-foot stance was not reached');
             }
             break;
         case 'CRAWL':
-            if (this.stateElapsed > 12 && context.forwardDistance > 0.03 &&
-                context.contacts >= 2) {
-                this.transition('TROT');
-            } else if (this.stateElapsed > 20) {
-                this.fail(this.scenario === 'low-friction'
-                    ? 'Feet slipped during crawl'
-                    : 'Crawl did not make forward progress');
+            if (context.collapsed) {
+                this.fail('Body collapsed during crawl');
+            } else if (this.stateElapsed > 12) {
+                this.finishWalk('Crawl', 'TROT', context);
             }
             break;
         case 'TROT':
-            if (this.stateElapsed > 8 && context.forwardDistance > 0.06) {
-                this.transition('STOP');
-            } else if (this.stateElapsed > 16) {
-                this.fail('Trot did not make forward progress');
+            if (context.collapsed) {
+                this.fail('Body collapsed during trot');
+            } else if (this.stateElapsed > 12) {
+                this.finishWalk('Trot', 'STOP', context);
             }
             break;
         case 'STOP':
-            if (context.bodySpeed < 0.10 && context.contacts >= 3 && this.stateElapsed > 2) {
-                this.transition('SUCCESS');
-            } else if (this.stateElapsed > 8) {
+            if (context.gaitSettled && context.standing && context.contacts >= 4 &&
+                this.stateElapsed > 1) {
+                this.transition('SUCCESS', context);
+            } else if (this.stateElapsed > 10) {
                 this.fail('Quadruped did not settle after walking');
             }
             break;

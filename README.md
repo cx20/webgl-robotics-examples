@@ -80,17 +80,27 @@ examples/
 
 Quadruped Robot uses four physical two-link legs, with Hip and Knee velocity
 motors on every leg. Analytic foot IK converts stance/swing targets into eight
-joint commands.
+joint commands. The robot walks toward +Z.
 
-- Crawl keeps at least three supporting feet where possible; Trot alternates
-  diagonal leg pairs.
-- Foot collision callbacks distinguish contact from planned swing.
-- A physical balance training guide constrains body height, pitch, roll and
-  lateral drift while leaving forward motion free.
+- A stateful gait generator moves every stance foot with one shared
+  body-relative velocity and gives swing feet a C1-continuous path that meets
+  the ground with the stance velocity and zero vertical speed. Speed ramps
+  smoothly, and a gait change (Stand / Crawl / Trot) is applied only after the
+  feet have returned home, so no transition makes a foot target jump.
+- Crawl lifts one foot at a time (RL, FL, RR, FR); Trot alternates diagonal leg
+  pairs with a short four-foot overlap.
+- Each joint is driven by feed-forward target rate plus a low position gain.
+  A high gain makes the heavy body resonate on the light leg links, so the
+  gain only removes drift. This sample steps physics at **240 Hz**.
+- Ball feet and debounced collision events distinguish contact from planned
+  swing; stance-foot slip is measured and shown.
+- A planar balance guide removes only roll, yaw and lateral drift. Body height,
+  pitch and forward motion are free, so the legs carry the full body weight.
 - All locomotion comes from joint motors and foot-ground contact; no body or leg
   transform is animated directly.
-- Low-friction and low-torque scenarios fail when walking cannot produce stable
-  support.
+- The task passes a walking phase when the body covers at least 70 % of the
+  commanded distance. A nearly frictionless floor (friction 0.01) fails by
+  measured foot slip, and 4 / 3 N m joint torque limits fail to hold the stand.
 
 ```text
 examples/
@@ -751,19 +761,20 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 
 ### Quadruped Robot validation
 
-Initial validation on Windows / Chromium (VS Code integrated browser):
+Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 | Check | Result |
 |:--|:--|
 | Leg IK | Home foot target round-tripped; unreachable target rejected |
-| Four-foot stand | All four contacts reached; body speed settled at 0 |
-| Crawl and Trot | Completed in about 27.8 s and advanced about 0.24 m with body-speed RMS below 0.20 m/s |
+| Four-foot stand | All four contacts held; body speed settled below 0.001 m/s |
+| Crawl and Trot | Completed in about 29.1 s and advanced about 1.31 m for 1.21 m commanded; stance-foot slip about 16 mm, pitch within 0.2 deg |
 | Payload | 10 kg total physical body mass completed the sequence |
-| Low friction | Foot slip caused an explicit crawl failure |
-| Low torque | Standing failed with insufficient joint torque |
+| Low friction | About 1.3 m of stance-foot slip caused an explicit crawl failure |
+| Low torque | Body collapsed and standing failed with insufficient joint torque |
+| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
-| Reset | 20 repeats restored 19 physics bodies / 30 meshes and STAND state |
-| WebGL 2 and WebGPU | Full regression passed without console errors |
+| Reset | 20 repeats restored 15 physics bodies / 26 meshes and STAND state |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the gait rework |
 
 ## Roadmap
 
