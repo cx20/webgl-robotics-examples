@@ -1,10 +1,25 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const JOINT_TORQUE_DEFAULT = 180;
 const BASE_MASS = 0;
 const UPPER_MASS = 0.45;
 const ROD_MASS = 0.09;
 const PLATFORM_MASS = 0.9;
+// Shoulder servo: velocity command = target rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The target rate (feed-forward)
+// does the tracking; the gain only removes the remaining error. A high gain
+// makes the closed chain oscillate, so it is kept low on purpose.
+const JOINT_GAIN = 3;
+const JOINT_MAX_SPEED = 6;
+// The constraint's positive ANGULAR_X rotation is opposite to the shoulder
+// angle convention used by DeltaKinematics.
+const MOTOR_SIGN = -1;
+// Point-to-point moves: peak platform speed and shortest move time.
+const MOVE_PEAK_SPEED = 0.25;
+const MOVE_MIN_SECONDS = 0.6;
+// Time to accelerate along / stop on a demo path when it is resumed / paused.
+const TRACE_RAMP_SECONDS = 0.4;
+const SPEED_SMOOTHING_SECONDS = 0.3;
 const HOME_ANGLES = [
     DeltaKinematics.geometry.homeAngle,
     DeltaKinematics.geometry.homeAngle,
@@ -18,13 +33,25 @@ let havok;
 let robot;
 let physicsViewer;
 let task;
+// targetPosition is the goal shown in the X / Y / Z fields. commandPosition is
+// the smooth reference that moves toward it and is what the joints follow.
 let targetPosition = DeltaKinematics.homePosition.clone();
+let commandPosition = DeltaKinematics.homePosition.clone();
+let commandVelocity = BABYLON.Vector3.Zero();
+let motion = null;
+let activePattern = 'HOME';
+let demoPhase = 'done';
+let patternTime = 0;
+let traceRate = 0;
 let targetAngles = HOME_ANGLES.slice();
 let previousTargetAngles = HOME_ANGLES.slice();
+let goalReachable = true;
+let commandReachable = true;
 let targetReachable = true;
 let autoDemo = true;
 let demoPattern = 'circle';
 let demoSpeed = 1;
+let demoSpeedSmoothed = 1;
 let payloadMass = 0;
 let idealMarker;
 let physicalMarker;
@@ -63,7 +90,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -84,7 +111,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -203,6 +230,10 @@ function createDeltaRobot(currentScene, shadow) {
         aggregates.push(upper.aggregate);
         const axisWorld = DeltaKinematics.tangent(index);
         const A = BABYLON.PhysicsConstraintAxis;
+        const limitA = MOTOR_SIGN *
+            (DeltaKinematics.geometry.minAngle - HOME_ANGLES[index]) * DEG;
+        const limitB = MOTOR_SIGN *
+            (DeltaKinematics.geometry.maxAngle - HOME_ANGLES[index]) * DEG;
         const shoulderConstraint = new BABYLON.Physics6DoFConstraint({
             pivotA: localPoint(base, shoulderPoint),
             pivotB: localPoint(upper.mesh, shoulderPoint),
@@ -217,9 +248,11 @@ function createDeltaRobot(currentScene, shadow) {
             { axis: A.LINEAR_Y, minLimit: 0, maxLimit: 0 },
             { axis: A.LINEAR_Z, minLimit: 0, maxLimit: 0 },
             {
+                // The constraint angle is zero in the home pose it is created
+                // in, so the joint limits are expressed relative to it.
                 axis: A.ANGULAR_X,
-                minLimit: DeltaKinematics.geometry.minAngle * DEG,
-                maxLimit: DeltaKinematics.geometry.maxAngle * DEG
+                minLimit: Math.min(limitA, limitB),
+                maxLimit: Math.max(limitA, limitB)
             },
             { axis: A.ANGULAR_Y, minLimit: 0, maxLimit: 0 },
             { axis: A.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
@@ -406,91 +439,111 @@ function createScene() {
     return currentScene;
 }
 
+// Shoulder angle from the upper arm orientation (its +Y axis points from the
+// shoulder to the elbow).
 function getJointAngle(joint) {
-    const radial = DeltaKinematics.radial(joint.index);
-    const direction = joint.child.position.subtract(joint.shoulder);
-    const horizontal = direction.dot(radial);
-    return Math.atan2(-direction.y, horizontal) / DEG;
+    const direction = rotate(BABYLON.Axis.Y, joint.child.rotationQuaternion);
+    return Math.atan2(-direction.y, direction.dot(DeltaKinematics.radial(joint.index))) / DEG;
 }
 
 function getContext() {
     robot.platform.computeWorldMatrix(true);
-    const physicalPosition = robot.platform.position.clone();
     const orientationError = quaternionAngle(
         BABYLON.Quaternion.Identity(), robot.platform.rotationQuaternion);
     return {
         positionError: targetReachable
-            ? BABYLON.Vector3.Distance(targetPosition, physicalPosition) : Infinity,
+            ? BABYLON.Vector3.Distance(commandPosition, robot.platform.position) : Infinity,
         orientationError: orientationError,
-        reachable: targetReachable
+        reachable: targetReachable,
+        trajectoryDone: demoPhase === 'done'
     };
 }
 
-function updatePhysics(dt) {
-    if (autoDemo && task && task.active) {
-        setDemoTarget();
-        solveTarget(false);
-        task.update(dt, getContext());
-    } else if (task && !task.paused) {
-        task.update(dt, getContext());
-    }
-    physicsTicks++;
-    for (const joint of robot.joints) {
-        joint.target = BABYLON.Scalar.Clamp(
-            joint.target, DeltaKinematics.geometry.minAngle, DeltaKinematics.geometry.maxAngle);
-        joint.command = joint.target;
-        const error = joint.target - getJointAngle(joint);
-        const deadband = 0.5;
-        const motorVelocity = error > deadband ? -0.07 : error < -deadband ? 0.07 : 0;
-        joint.constraint.setAxisMotorTarget(joint.motorAxis, motorVelocity);
-    }
+// Starts a point-to-point move of the command to `goal`. The move blends out
+// the current command velocity, so it can be started at any time.
+function startMove(goal) {
+    const distance = BABYLON.Vector3.Distance(commandPosition, goal);
+    motion = {
+        from: commandPosition.clone(),
+        velocity: commandVelocity.clone(),
+        goal: goal.clone(),
+        duration: Math.max(MOVE_MIN_SECONDS, 1.5 * distance / MOVE_PEAK_SPEED),
+        elapsed: 0
+    };
 }
 
-function demoTargetForState(state, elapsed) {
-    const home = DeltaKinematics.homePosition;
-    const phase = elapsed * demoSpeed;
+// Begins the reference path of a task state: move to its start point, then
+// trace it. States without a path only move home.
+function beginStage(state) {
+    activePattern = state;
     if (state === 'CIRCLE' && demoPattern === 'polygon') {
-        return demoTargetForState('POLYGON', elapsed);
+        activePattern = 'POLYGON';
+    } else if (state === 'CIRCLE' && demoPattern === 'z-sweep') {
+        activePattern = 'Z_SWEEP';
     }
-    if (state === 'CIRCLE' && demoPattern === 'z-sweep') {
-        return demoTargetForState('Z_SWEEP', elapsed);
-    }
-    if (state === 'CIRCLE' || state === 'PAYLOAD') {
-        const radius = state === 'PAYLOAD' ? 0.05 : 0.07;
-        const angle = phase * 0.50;
-        return new BABYLON.Vector3(
-            home.x + radius * Math.cos(angle),
-            home.y,
-            home.z + radius * Math.sin(angle));
-    }
-    if (state === 'POLYGON') {
-        const points = [
-            new BABYLON.Vector3(-0.06, home.y, -0.05),
-            new BABYLON.Vector3(0.06, home.y, -0.05),
-            new BABYLON.Vector3(0.06, home.y, 0.05),
-            new BABYLON.Vector3(-0.06, home.y, 0.05)
-        ];
-        const progress = (phase * 0.25) % points.length;
-        const index = Math.floor(progress);
-        const amount = progress - index;
-        return BABYLON.Vector3.Lerp(points[index], points[(index + 1) % points.length], amount);
-    }
-    if (state === 'Z_SWEEP') {
-        return new BABYLON.Vector3(
-            home.x, home.y + 0.05 * Math.sin(phase * 0.7), home.z);
-    }
-    return home.clone();
+    patternTime = 0;
+    demoPhase = 'approach';
+    startMove(DeltaTrajectory.position(activePattern, DeltaKinematics.homePosition, 0));
 }
 
-function setDemoTarget() {
-    targetPosition.copyFrom(demoTargetForState(task.state, task.stateElapsed));
+// Returns to the paused point of the reference path before tracing continues.
+function resumeStage() {
+    const point = DeltaTrajectory.position(
+        activePattern, DeltaKinematics.homePosition, patternTime);
+    if (demoPhase === 'done' || demoPhase === 'trace' && !motion &&
+        BABYLON.Vector3.Distance(commandPosition, point) < 0.0001) {
+        return;
+    }
+    demoPhase = 'approach';
+    startMove(point);
 }
 
-function solveTarget(force) {
-    const previous = robot.joints.map(getJointAngle);
-    const result = DeltaKinematics.inverse(targetPosition, previousTargetAngles);
-    targetReachable = result.reachable && result.positionError < 0.025;
-    if (targetReachable) {
+function updateCommand(dt) {
+    const previous = commandPosition.clone();
+    const running = autoDemo && task.active && !task.paused;
+    demoSpeedSmoothed += (demoSpeed - demoSpeedSmoothed) *
+        Math.min(1, dt / SPEED_SMOOTHING_SECONDS);
+    if (motion) {
+        motion.elapsed = Math.min(motion.duration, motion.elapsed + dt);
+        const progress = motion.elapsed / motion.duration;
+        // The initial velocity decays linearly to zero over the move.
+        const coast = motion.elapsed * (1 - progress / 2);
+        BABYLON.Vector3.LerpToRef(
+            motion.from.add(motion.velocity.scale(coast)), motion.goal,
+            DeltaTrajectory.smoothstep(progress), commandPosition);
+        if (progress >= 1) {
+            motion = null;
+        }
+    } else if (demoPhase === 'approach') {
+        if (running) {
+            demoPhase = 'trace';
+        }
+    } else if (demoPhase === 'trace') {
+        // Pausing lets the path speed ramp down instead of stopping dead.
+        traceRate = BABYLON.Scalar.Clamp(
+            traceRate + (running ? dt : -dt) / TRACE_RAMP_SECONDS, 0, 1);
+        const duration = DeltaTrajectory.duration(activePattern);
+        patternTime = Math.min(duration, patternTime + dt * demoSpeedSmoothed * traceRate);
+        commandPosition.copyFrom(DeltaTrajectory.position(
+            activePattern, DeltaKinematics.homePosition, patternTime));
+        if (patternTime >= duration && running) {
+            demoPhase = 'done';
+        }
+    }
+    if (demoPhase !== 'trace') {
+        traceRate = 0;
+    }
+    commandVelocity = commandPosition.subtract(previous).scale(1 / dt);
+    if (autoDemo) {
+        targetPosition.copyFrom(commandPosition);
+    }
+}
+
+// Converts the command position into shoulder targets with the analytic IK.
+function applyCommand() {
+    const result = DeltaKinematics.inverse(commandPosition, previousTargetAngles);
+    commandReachable = result.reachable && result.positionError < 0.025;
+    if (commandReachable) {
         targetAngles = result.angles;
         previousTargetAngles = result.angles.slice();
         robot.joints.forEach(function (joint, index) {
@@ -499,25 +552,59 @@ function solveTarget(force) {
         idealMarker.position.copyFrom(result.position);
         idealAxes.position.copyFrom(result.position);
     }
-    if (force || physicsTicks % 10 === 0) {
+    targetReachable = goalReachable && commandReachable;
+}
+
+function updatePhysics(dt) {
+    updateCommand(dt);
+    applyCommand();
+    if (task) {
+        task.update(dt, getContext());
+    }
+    physicsTicks++;
+    if (autoDemo && physicsTicks % 10 === 0) {
+        syncTargetControls();
+    }
+    for (const joint of robot.joints) {
+        const command = BABYLON.Scalar.Clamp(
+            joint.target, DeltaKinematics.geometry.minAngle, DeltaKinematics.geometry.maxAngle);
+        const feedForward = (command - joint.command) * DEG / dt;
+        joint.command = command;
+        const error = (command - getJointAngle(joint)) * DEG;
+        const velocity = BABYLON.Scalar.Clamp(
+            feedForward + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
+        joint.constraint.setAxisMotorTarget(joint.motorAxis, MOTOR_SIGN * velocity);
+    }
+}
+
+// Checks the goal in targetPosition and, if it is reachable, starts a smooth
+// move of the command toward it.
+function solveTarget(force) {
+    const result = DeltaKinematics.inverse(targetPosition, previousTargetAngles);
+    goalReachable = result.reachable && result.positionError < 0.025;
+    if (goalReachable) {
+        // A manual move leaves the demo path; it is re-approached on resume.
+        if (demoPhase === 'trace') {
+            demoPhase = 'approach';
+        }
+        startMove(targetPosition);
+    }
+    targetReachable = goalReachable && commandReachable;
+    if (force) {
         syncTargetControls();
     }
     return result;
 }
 
 function enterTaskState(state) {
-    targetPosition.copyFrom(demoTargetForState(state, 0));
-    if (state === 'PAYLOAD') {
-        payloadMass = 1.5;
-    } else {
-        payloadMass = 0;
-    }
+    payloadMass = state === 'PAYLOAD' ? 1.5 : 0;
     robot.platformAggregate.body.setMassProperties({ mass: PLATFORM_MASS + payloadMass });
+    goalReachable = true;
+    beginStage(state);
     document.getElementById('task-state').textContent = state;
     if (document.getElementById('J1-current')) {
         document.getElementById('payload').value = payloadMass;
         document.getElementById('payload-value').textContent = payloadMass.toFixed(1) + ' kg';
-        solveTarget(true);
     }
 }
 
@@ -558,10 +645,10 @@ function updateReadouts() {
     }
     const physicalPosition = robot.platform.position;
     const positionError = targetReachable
-        ? BABYLON.Vector3.Distance(targetPosition, physicalPosition) : Infinity;
+        ? BABYLON.Vector3.Distance(commandPosition, physicalPosition) : Infinity;
     const orientationError = quaternionAngle(
         BABYLON.Quaternion.Identity(), robot.platform.rotationQuaternion);
-    targetMarker.position.copyFrom(targetPosition);
+    targetMarker.position.copyFrom(commandPosition);
     physicalMarker.position.copyFrom(physicalPosition);
     physicalAxes.position.copyFrom(physicalPosition);
     physicalAxes.rotationQuaternion.copyFrom(robot.platform.rotationQuaternion);
@@ -630,6 +717,8 @@ function setDemo(enabled) {
     if (task) {
         if (enabled) {
             task.start();
+            goalReachable = true;
+            resumeStage();
         } else {
             task.pause();
         }
@@ -655,8 +744,15 @@ function resetSimulation() {
     scene.dispose();
     payloadMass = 0;
     targetPosition = DeltaKinematics.homePosition.clone();
+    commandPosition = DeltaKinematics.homePosition.clone();
+    commandVelocity = BABYLON.Vector3.Zero();
+    motion = null;
+    traceRate = 0;
+    demoSpeedSmoothed = demoSpeed;
     targetAngles = HOME_ANGLES.slice();
     previousTargetAngles = HOME_ANGLES.slice();
+    goalReachable = true;
+    commandReachable = true;
     targetReachable = true;
     physicsTicks = 0;
     scene = createScene();
@@ -683,8 +779,8 @@ function syncControls() {
     }
     setDemo(true);
     setPhysicsShapes(true);
+    applyCommand();
     syncTargetControls();
-    solveTarget(true);
     updateReadouts();
 }
 
@@ -750,6 +846,9 @@ function setupControls() {
     }
     document.getElementById('pattern').addEventListener('change', function (event) {
         demoPattern = event.target.value;
+        if (task.state === 'CIRCLE') {
+            beginStage(task.state);
+        }
     });
     document.getElementById('demo-speed').addEventListener('input', function (event) {
         demoSpeed = Number(event.target.value);
