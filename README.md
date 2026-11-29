@@ -197,13 +197,25 @@ Vacuum Gripper reuses the 6 DOF IK arm and Pick and Place task flow, replacing
 the mechanical fingers with a primitive suction cup and bellows.
 
 - Suction capacity is `pressure * cup area * seal efficiency` in N.
-- Havok applies the bounded suction force to the payload body; no lock constraint
+- Havok applies the bounded suction force to the payload body and the opposite
+  force to the cup, so the arm carries the payload weight; no lock constraint
   is used to fake attachment.
+- The cup points straight down in every task pose. Lift, descent and retreat
+  are straight vertical tool lines tracked by the IK; the transfer is a joint
+  move that swings the base, so the payload stays level under the cup.
+- Every move follows a quintic time law that starts and stops at rest, and each
+  joint is driven by the command rate (feed-forward) plus a low position gain.
+  This sample steps physics at **240 Hz**.
+- A motion state ends when its move has finished and the tool has settled
+  within 15 mm and 2 deg of the target.
+- Pausing slows the arm to a stop over 0.8 s, gently enough that the payload
+  does not swing on the small cup.
 - A valid seal requires cup/object contact, a small gap and near-parallel faces.
 - Once attached, a limited retention window lets the cup reacquire contact while
   the arm moves, without allowing unlimited distance.
 - Vacuum OFF, low pressure, excess mass, growing leakage and off-angle contact
-  release or prevent attachment physically.
+  release or prevent attachment physically. In the off-angle scenario the arm
+  starts with the cup tilted 12 deg and its lower rim resting on the payload.
 - The seal ring, force arrow and `SEARCHING / SEALED / LEAKING / PLACED` readout
   explain the current vacuum state.
 
@@ -770,20 +782,23 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 ### Vacuum Gripper validation
 
-Initial validation on Windows / Chromium (VS Code integrated browser):
+Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 | Check | Result |
 |:--|:--|
-| Normal task | Completed in about 13.3 s with the object resting on the Place tray |
+| Task poses | Pick, carry and place poses hold the cup vertical, at least 5 deg inside the joint limits; the off-angle pose tilts it 12 deg |
+| Normal task | Completed in about 11.5 s with the object resting on the Place tray, within 3 mm of the target |
+| Motion quality | Tool stayed within 7 mm of its command; the payload slipped less than 0.1 mm under the cup and tilted about 0.3 deg |
 | Suction model | 5.0 kPa, 80 mm cup and 95% seal produced about 23.9 N maximum force |
 | Low pressure | FAILED with insufficient suction force |
 | Heavy object | 4 kg case FAILED at the holding-capacity check |
 | Developing leak | Sealed first, then released the payload during lift |
-| Off-angle approach | FAILED seal validation without entering the lift state |
-| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Off-angle approach | FAILED seal validation without entering the lift state; the tilted cup rested on the payload without moving it |
+| Pause / Step / Resume | Paused clock remained fixed and the arm stopped mid-transfer with the payload still attached; the task resumed and completed |
+| Manual pose preset | Ready pose reached with a smooth joint move |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
 | Reset | 20 repeats restored 13 physics bodies / 34 meshes and HOME state |
-| WebGL 2 and WebGPU | Full regression passed without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 ### Delta Robot validation
 

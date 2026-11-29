@@ -53,10 +53,10 @@
   <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/HavokPhysics_umd.js" defer></script>
   <script src="../cdn-loader.js?v=20261128" defer></script>
-  <script src="kinematics.js" defer></script>
-  <script src="inverse_kinematics.js" defer></script>
-  <script src="task_state_machine.js?v=20261129a" defer></script>
-  <script src="index.js?v=20261129a" defer></script>
+  <script src="kinematics.js?v=20261129b" defer></script>
+  <script src="inverse_kinematics.js?v=20261129b" defer></script>
+  <script src="task_state_machine.js?v=20261129b" defer></script>
+  <script src="index.js?v=20261129b" defer></script>
 </head>
 <body>
   <main>
@@ -76,6 +76,7 @@
       <ol>
         <li>The arm presses a suction cup onto the red payload and evaluates the seal.</li>
         <li>Havok applies a force limited by pressure, cup area and seal efficiency.</li>
+        <li>The cup stays vertical: it lifts and lowers in a straight line and swings between the trays.</li>
         <li>Low pressure, excess mass, leakage and poor alignment intentionally fail.</li>
       </ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div>
@@ -153,10 +154,13 @@
       <label class="toggle"><input id="force-arrow" type="checkbox" checked> Show Suction Force</label>
       <button id="reset" type="button">Reset</button>
     </fieldset>
-    <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 120 Hz.
-      The DLS solver uses a numerical 6x6 Jacobian, joint limits and bounded steps.
-      Suction force is F = pressure &times; cup area &times; seal efficiency and is
-      physically applied to the payload without a lock constraint.</p>
+    <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 240 Hz.
+      Moves follow quintic time laws that start and stop at rest: joint moves keep
+      all joints in step, and straight tool lines are tracked by the IK. The DLS
+      solver uses a numerical 6x6 Jacobian, joint limits and bounded steps.
+      Suction force is F = pressure &times; cup area &times; seal efficiency. It is
+      physically applied to the payload, with the opposite force on the cup, and
+      without a lock constraint.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>
