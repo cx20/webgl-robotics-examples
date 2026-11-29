@@ -19,6 +19,7 @@ unimplemented combinations, not compatibility claims.
 | Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
 | Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
 | Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
+| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) |
 | Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
 | Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
 | Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) |
@@ -26,6 +27,68 @@ unimplemented combinations, not compatibility claims.
 | URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) |
 | Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) |
 | Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) |
+
+## Tower of Hanoi (6 DOF)
+
+The six-axis arm of the Pick and Place sample solves the Tower of Hanoi. A
+solver plans the moves, and the arm carries them out with a parallel gripper: it
+grips a disk by friction, lifts it off its peg and threads it onto another peg.
+
+- **Puzzle.** Three to five disks start on peg A and go to peg C, one at a time,
+  and never a larger disk on a smaller one. `hanoi_solver.js` holds this rule and
+  a solver that finds the shortest way from any position: 2^n - 1 moves from the
+  start.
+- **Disks and pegs.** A disk is a ring with a hole of 130 mm, and a peg is 60 mm
+  thick. The collision shape of a disk is a ring of 24 boxes, so the hole is open
+  and the peg passes through it. The disks weigh 0.16 to 1.0 kg.
+- **Grip.** Two fingers slide toward each other and hold the rim of a disk by
+  friction; nothing is attached to the gripper. Each finger pushes with 35 N. The
+  fingertips grip the upper 45 mm of the rim and stay 15 mm above the disk
+  underneath.
+- **A move.** `hanoi_task.js` runs the phases of a move: to the source peg, down,
+  close, lift, transfer, align, lower, place, release, retreat. Every motion is a
+  straight line of the tool point with a quintic time law, and the inverse
+  kinematics follows it.
+- **Looking at the disk.** The fingers centre a disk across the row of pegs, but
+  not along it, and the arm yields by some millimetres. The robot therefore uses
+  the position of the disk as a camera would give it. It comes down around a disk
+  where it lies, and before it lowers a disk it moves the tool until the disk is
+  over the axis of the peg. Without this the errors add up from move to move:
+  after 31 moves the smallest disk lay 20 mm off its peg. With it, every disk
+  lands within 2.2 mm of the axis.
+- **Failures.** A move fails when the fingers do not reach the disk, when the
+  disk leaves the gripper, or when it does not come to rest on its peg. In the
+  "Weak grip" scenario each finger pushes with 1.5 N: the fingers carry the
+  smallest disk, and the second one slips out and falls back onto its peg.
+- **By hand.** With Auto Demo off, **Move Disk** moves the top disk from one peg
+  to another if the rule allows it, **Next Move** makes one move of the solver,
+  and **Solve** finishes the puzzle from the present position.
+- `hanoi_solver.js` and `hanoi_task.js` do not depend on Babylon.js or Havok.
+  `kinematics.js` and `inverse_kinematics.js` are copies from the Pick and Place
+  sample.
+
+| Disks | Moves | Time to solve |
+|--:|--:|--:|
+| 3 | 7 | 73 s |
+| 4 | 15 | 153 s |
+| 5 | 31 | 312 s |
+
+Auto Demo solves three disks, shows the tower for 3 s and starts again. **Pause**
+freezes physics, **Step** advances one 1/240 s tick, and **Reset** restores the
+initial state.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      tower_of_hanoi/
+        index.html
+        index.js
+        hanoi_solver.js
+        hanoi_task.js
+        kinematics.js
+        inverse_kinematics.js
+```
 
 ## URDF Loader
 
@@ -812,6 +875,8 @@ The Fruit Sorting Robot sample uses
 `http://localhost:8000/examples/babylonjs/havok/fruit_sorting_robot/`.
 The URDF Loader sample uses
 `http://localhost:8000/examples/babylonjs/havok/urdf_loader/`.
+The Tower of Hanoi sample uses
+`http://localhost:8000/examples/babylonjs/havok/tower_of_hanoi/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -976,6 +1041,12 @@ For the URDF Loader sample:
 
 ```javascript
 (await import('../../../../tests/urdf_loader.js')).runUrdfLoaderTests();
+```
+
+For the Tower of Hanoi sample:
+
+```javascript
+(await import('../../../../tests/tower_of_hanoi.js')).runTowerOfHanoiTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -1303,6 +1374,28 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 | WebGL 2 | Full regression passed without console errors; WebGPU not validated |
 
+### Tower of Hanoi validation
+
+| Check | Result |
+|:--|:--|
+| Puzzle rule and solver | Moves against the rule are refused. From the start the solver needs 2^n - 1 moves for 1 to 8 disks. From each of the 81 positions of four disks it takes as many moves as a search over all positions finds to be the fewest |
+| Phases of a move | The twelve phases follow in order; a lift needs both fingers on the disk, and the gripper leaves only a disk that rests. Six kinds of failure are reported |
+| Tool poses and clearances | The closed-form joint angles put the tool point on its target within 0.0001 mm, with the gripper pointing down and its fingers across the row of pegs. Pegs, disks and fingers leave the planned gaps |
+| Disks and pegs in the physics | Five disks of 0.16 to 1.0 kg. An angular impulse turns each one as a ring of its size and mass does, within 1%. A ray through the hole of the tower ends on the table, and rays find the rim, the peg top and the peg side where they belong |
+| Three disks | Solved in 7 moves and 73 s without a failure. Disks land within 1.8 mm of the peg axis and slip 0.5 mm between the fingers; the tool stays within 10.6 mm of its command |
+| Five disks | Solved in 31 moves and 312 s without a failure. Disks land within 2.2 mm of the peg axis and slip 0.8 mm; the tool stays within 12.0 mm of its command; the finished tower is within 1.6 mm of the axis |
+| Looking at the disk | A disk that lay 25 mm off its peg axis was put down 1.1 mm off the axis of the next peg |
+| Manual moves | A move by hand is carried out; a larger disk onto a smaller one and a move from an empty peg are refused. Next Move makes the move of the solver, and Solve finishes the puzzle: together the 7 moves that the position was away from the goal |
+| Weak grip | With 1.5 N the first disk is moved; the second slips out during the lift and falls back onto its peg. The move is reported as failed, and Restart Puzzle builds the tower again |
+| Auto Demo loop | Three disks solved after 73.9 s; the next loop starts 3 s later with the same number of objects |
+| Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
+| Pause / Step / Resume | Paused physics did not advance; Step advanced one tick |
+| Ten simulated minutes | The puzzle was solved seven times without a failure; disks within 1.9 mm of the peg axis; no object was left behind |
+| Reset | 20 repeats restored the same object counts and the default settings |
+| Real-time run | One loop with the render loop solved the puzzle at the same time as the stepped test, without console errors |
+| Responsive layout | No horizontal overflow in a 390 px wide viewport |
+| WebGL 2 | Full regression passed without console errors; WebGPU not validated |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -1314,6 +1407,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 - [x] Parallel Gripper - Babylon.js + Havok
 - [x] Pick and Place - Babylon.js + Havok
 - [x] Vacuum Gripper - Babylon.js + Havok
+- [x] Tower of Hanoi - Babylon.js + Havok
 - [x] Delta Robot - Babylon.js + Havok
 - [x] Mobile Robot - Babylon.js + Havok
 - [x] Quadruped Robot - Babylon.js + Havok
