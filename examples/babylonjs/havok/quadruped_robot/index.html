@@ -50,7 +50,7 @@
   <script src="quadruped_kinematics.js?v=20261129c" defer></script>
   <script src="gait_controller.js?v=20261129c" defer></script>
   <script src="task_state_machine.js?v=20261129c" defer></script>
-  <script src="index.js?v=20261129c" defer></script>
+  <script src="index.js?v=20261129d" defer></script>
 </head>
 <body>
   <main>
@@ -93,11 +93,11 @@
       <section class="kinematics" aria-label="Gait controls">
         <h2>Gait parameters</h2>
         <label for="stride">Step length <output id="stride-value"></output></label>
-        <input id="stride" type="range" min="0.06" max="0.22" step="0.01" value="0.12">
+        <input id="stride" type="range" min="0.06" max="0.22" step="0.01" value="0.18">
         <label for="step-height">Step height <output id="step-height-value"></output></label>
         <input id="step-height" type="range" min="0.03" max="0.25" step="0.01" value="0.10">
         <label for="gait-frequency">Gait frequency <output id="gait-frequency-value"></output></label>
-        <input id="gait-frequency" type="range" min="0.20" max="1.0" step="0.05" value="0.35">
+        <input id="gait-frequency" type="range" min="0.20" max="1.0" step="0.05" value="0.50">
         <label for="hip-torque">Hip max torque <output id="hip-torque-value"></output></label>
         <input id="hip-torque" type="range" min="0" max="140" step="1" value="90">
         <label for="knee-torque">Knee max torque <output id="knee-torque-value"></output></label>

@@ -100,6 +100,7 @@ export function runQuadrupedRobotTests() {
 
         const normal = runScenario('normal', 45);
         check(normal.state === 'SUCCESS' &&
+            normal.forwardDistance > 2.5 &&
             normal.forwardDistance > 0.8 * normal.commandedDistance &&
             normal.forwardDistance < 1.3 * normal.commandedDistance &&
             normal.contacts === 4 && normal.maximumPitch < 0.03 &&

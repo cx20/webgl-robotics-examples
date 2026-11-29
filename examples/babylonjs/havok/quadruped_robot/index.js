@@ -14,9 +14,9 @@ const FRICTION_DEFAULT = 0.95;
 const FRICTION_LOW = 0.01;
 const BODY_HEIGHT = 1.05;
 const FOOT_RADIUS = 0.06;
-const STRIDE_DEFAULT = 0.12;
+const NORMAL_GAIT = { stride: 0.18, frequency: 0.50 };
+const SLOW_GAIT = { stride: 0.12, frequency: 0.35 };
 const STEP_HEIGHT_DEFAULT = 0.10;
-const GAIT_FREQUENCY_DEFAULT = 0.35;
 // Joint servo: velocity command = target rate + gain * angle error, executed
 // by the torque-limited Havok velocity motor. The target rate (feed-forward)
 // does the tracking; the gain only removes drift. A high gain makes the body
@@ -39,9 +39,9 @@ let task;
 let camera;
 let gait = 'stand';
 const gaitGenerator = QuadrupedGait.create();
-let stride = STRIDE_DEFAULT;
+let stride = NORMAL_GAIT.stride;
 let stepHeight = STEP_HEIGHT_DEFAULT;
-let gaitFrequency = GAIT_FREQUENCY_DEFAULT;
+let gaitFrequency = NORMAL_GAIT.frequency;
 let slipDistance = 0;
 let payloadMass = 0;
 let scenario = 'normal';
@@ -645,9 +645,10 @@ function resetSimulation() {
     scene.dispose();
     gait = 'stand';
     gaitGenerator.reset();
-    stride = STRIDE_DEFAULT;
+    const defaults = scenario === 'normal' ? NORMAL_GAIT : SLOW_GAIT;
+    stride = defaults.stride;
     stepHeight = STEP_HEIGHT_DEFAULT;
-    gaitFrequency = GAIT_FREQUENCY_DEFAULT;
+    gaitFrequency = defaults.frequency;
     payloadMass = scenario === 'payload' ? 4 : 0;
     slipDistance = 0;
     physicsTicks = 0;
@@ -664,7 +665,7 @@ function syncControls() {
     document.getElementById('targets').checked = true;
     document.getElementById('trail').checked = true;
     document.getElementById('stride').value = stride;
-    document.getElementById('stride-value').textContent = (stride * 100).toFixed(0) + ' mm';
+    document.getElementById('stride-value').textContent = (stride * 1000).toFixed(0) + ' mm';
     document.getElementById('step-height').value = stepHeight;
     document.getElementById('step-height-value').textContent =
         (stepHeight * 1000).toFixed(0) + ' mm';
@@ -694,7 +695,7 @@ function setupControls() {
     });
     document.getElementById('stride').addEventListener('input', function (event) {
         stride = Number(event.target.value);
-        document.getElementById('stride-value').textContent = (stride * 100).toFixed(0) + ' mm';
+        document.getElementById('stride-value').textContent = (stride * 1000).toFixed(0) + ' mm';
     });
     document.getElementById('step-height').addEventListener('input', function (event) {
         stepHeight = Number(event.target.value);
