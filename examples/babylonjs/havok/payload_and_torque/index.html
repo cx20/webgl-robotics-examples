@@ -57,7 +57,7 @@
   <script src="../cdn-loader.js?v=20261128" defer></script>
   <script src="kinematics.js" defer></script>
   <script src="inverse_kinematics.js" defer></script>
-  <script src="index.js?v=20261128" defer></script>
+  <script src="index.js?v=20261129a" defer></script>
 </head>
 <body>
   <main>
@@ -75,9 +75,9 @@
     <section class="guide" aria-label="What this demo shows">
       <strong>What this demo shows</strong>
       <ol>
-        <li>The same IK target pose is commanded while the physical payload mass changes.</li>
+        <li>The arm follows the same path while the physical payload mass changes.</li>
         <li>Compare <strong>Load state</strong> and each joint's <strong>Payload torque / capacity</strong>.</li>
-        <li>At more than 100%, the motor cannot support the payload. Sagging, limit overshoot or collapse is expected.</li>
+        <li>At more than 100%, the motor cannot support the payload. Sagging, limit overshoot or collapse is expected. The motors also carry the arm itself, so a joint can give way a little below 100%.</li>
       </ol>
       <div class="metric"><span>Auto Demo stage</span><output id="demo-stage" class="stage"></output></div>
     </section>
@@ -131,7 +131,7 @@
       <label class="toggle"><input id="trail" type="checkbox" checked> Show Tool Trail</label>
       <button id="reset" type="button">Reset</button>
     </fieldset>
-    <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 120 Hz.
+    <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 240 Hz.
       The DLS solver uses a numerical 6x6 Jacobian, joint limits and bounded steps.
       Joint load is the axis-projected gravity torque caused by the physical payload:
       |axis &middot; (r &times; m g)|. It is an estimate, not internal Havok actuator torque.</p>
