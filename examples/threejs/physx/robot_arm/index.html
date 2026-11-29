@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>three.js + PhysX Robot Arm (3 DOF)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 310px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 12px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .joint { border-top: 1px solid #e3e8ef; padding: 16px 0; }
+    .joint:nth-child(1) h2 { color: #2563a6; }
+    .joint:nth-child(2) h2 { color: #b65e08; }
+    .joint:nth-child(3) h2 { color: #087f7b; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    input[type="range"] { display: block; width: 100%; margin: 8px 0; accent-color: #2563a6; }
+    output { float: right; font-variant-numeric: tabular-nums; }
+    .reading { font-size: 12px; color: #52647b; margin: 8px 0 14px; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    button { width: 100%; padding: 10px; border: 1px solid #bac8d9; border-radius: 5px; background: #f3f6fa; color: inherit; cursor: pointer; }
+    button:hover { background: #e8eff8; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+        "physx": "https://cdn.jsdelivr.net/npm/physx-js-webidl@2.9.1/physx-js-webidl.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="index.js?v=20261130a"></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="Interactive 3D robot arm. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>Robot Arm / 3 DOF</strong>
+      <span>three.js + PhysX 5</span>
+      <span>Blue: J1 &middot; Orange: J2 &middot; Teal: J3</span>
+    </div>
+  </main>
+  <aside aria-label="Robot controls">
+    <h1>Joint motor control</h1>
+    <p id="status" role="status">Loading renderer and PhysX...</p>
+    <p id="error" role="alert" hidden></p>
+    <fieldset id="controls" disabled>
+      <div id="joints"></div>
+      <label class="toggle"><input id="gravity" type="checkbox" checked> Gravity ON / OFF</label>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="axes" type="checkbox" checked> Show Joint Axes</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <button id="reset" type="button">Reset</button>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 240 Hz.
+      Set a torque cap to zero to release that joint. Contacts and insufficient
+      torque can prevent reaching a target.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>

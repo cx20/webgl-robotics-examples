@@ -3,30 +3,31 @@
 Robotics examples using WebGL, WebGPU, and various physics engines.
 
 Compare the same robot simulations across rendering libraries and physics engines.
-Only **Babylon.js + Havok** is implemented initially. Empty cells below are
-unimplemented combinations, not compatibility claims.
+Every sample exists for **Babylon.js + Havok**. The **three.js + PhysX** versions
+are being added one group at a time. Empty cells below are unimplemented
+combinations, not compatibility claims.
 
 ## Implemented examples
 
-| Sample | Screenshot | Babylon.js + Havok |
-|:--|:--|:--|
-| Robot Arm (3 DOF) | [<img src="assets/screenshot/robot_arm.jpg" width="240" alt="Robot Arm (3 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) |
-| Robot Arm (6 DOF) | [<img src="assets/screenshot/robot_arm_6dof.jpg" width="240" alt="Robot Arm (6 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) |
-| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) |
-| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) |
-| Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) |
-| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) |
-| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
-| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
-| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
-| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) |
-| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
-| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
-| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) |
-| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) |
-| URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) |
-| Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) |
-| Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) |
+| Sample | Screenshot | Babylon.js + Havok | three.js + PhysX |
+|:--|:--|:--|:--|
+| Robot Arm (3 DOF) | [<img src="assets/screenshot/robot_arm.jpg" width="240" alt="Robot Arm (3 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm/) |
+| Robot Arm (6 DOF) | [<img src="assets/screenshot/robot_arm_6dof.jpg" width="240" alt="Robot Arm (6 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm_6dof/) |
+| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | |
+| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | |
+| Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | |
+| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | |
+| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | |
+| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | |
+| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | |
+| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | |
+| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | |
+| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | |
+| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | |
+| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | |
+| URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | |
+| Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | |
+| Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | |
 
 ## Tower of Hanoi (6 DOF)
 
@@ -833,6 +834,12 @@ examples/
       robot_arm/
         index.html
         index.js
+  threejs/
+    physx/
+      physx-common.js
+      robot_arm/
+        index.html
+        index.js
 ```
 
 The layout follows [webgl-physics-examples](https://github.com/cx20/webgl-physics-examples):
@@ -877,6 +884,9 @@ The URDF Loader sample uses
 `http://localhost:8000/examples/babylonjs/havok/urdf_loader/`.
 The Tower of Hanoi sample uses
 `http://localhost:8000/examples/babylonjs/havok/tower_of_hanoi/`.
+The three.js + PhysX samples use
+`http://localhost:8000/examples/threejs/physx/robot_arm/` and
+`http://localhost:8000/examples/threejs/physx/robot_arm_6dof/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -891,6 +901,42 @@ The HTML script URLs are the single source of truth for dependency versions.
 Havok WASM URL and Babylon shader-translator URLs from the actually loaded script
 URLs. Versioned query strings on that loader and each sample entry point prevent
 an older cached entry script from pairing assets from a different release.
+
+### three.js + PhysX
+
+The three.js + PhysX samples keep the robot dimensions, joint limits, torques,
+controls and Auto Demo of the Babylon.js + Havok samples. They differ in these
+points:
+
+- **Modules.** three.js and the PhysX WASM build are published only as ES
+  modules, so these pages load them through an import map and
+  `<script type="module">`. There is still no build step. The pinned versions
+  are three.js **0.187.0** and `physx-js-webidl` **2.9.1**, a WASM build of
+  NVIDIA PhysX **5.12** under the MIT license.
+- **Robot arms are articulations.** PhysX solves a chain of links as one
+  reduced-coordinate articulation. Its joint positions are exact: the links do
+  not drift apart, and a joint angle is read without a measurement error. Each
+  joint has a velocity drive with a torque limit, the same servo as the Havok
+  motor. On the 6-DOF arm in Auto Demo, a chain of PhysX D6 joints lagged its
+  command by up to 1.9 deg and opened its joints by 0.6 mm at the tool; the
+  articulation lagged by 0.3 deg and kept its joints closed.
+- **Mirrored Z.** Babylon.js is left-handed and three.js right-handed. The
+  three.js scenes mirror Z, and a turn about +Y there is a turn about -Y here,
+  so a robot takes the same pose at the same joint angles and the camera sees
+  it from the same side.
+- **Cylinders.** PhysX has no cylinder primitive. A convex hull of two rings of
+  points stands in for it.
+- **Shared module.** `examples/threejs/physx/physx-common.js` loads PhysX, steps
+  a scene at 240 Hz with an accumulator, sets up the three.js stage, draws the
+  physics shapes and builds articulations. PhysX objects are not garbage
+  collected, so a world releases everything it created when the sample resets.
+- **WebGL only.** The three.js WebGPU renderer uses another material system and
+  is not used yet.
+
+Units of PhysX that the samples rely on, measured in the browser: an inertia is
+in kg m^2 (Havok takes it for a mass of 1); the force limit of a joint drive is
+an impulse per step unless the constraint flag `eDRIVE_LIMITS_ARE_FORCES` is set;
+and a D6 drive turns the opposite way to the sign of its target velocity.
 
 Unlike the reference's development-library URLs, these URLs are versioned for
 reproducibility. The GUI is plain HTML; there are no external models, textures,
@@ -1047,6 +1093,13 @@ For the Tower of Hanoi sample:
 
 ```javascript
 (await import('../../../../tests/tower_of_hanoi.js')).runTowerOfHanoiTests();
+```
+
+For the three.js + PhysX samples, from their pages:
+
+```javascript
+(await import('../../../../tests/threejs-physx/robot_arm.js')).runRobotArmTests();
+(await import('../../../../tests/threejs-physx/robot_arm_6dof.js')).runRobotArm6DofTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -1395,6 +1448,25 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Real-time run | One loop with the render loop solved the puzzle at the same time as the stepped test, without console errors |
 | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 | WebGL 2 | Full regression passed without console errors; WebGPU not validated |
+
+### three.js + PhysX validation
+
+Headless Chrome with WebGL 2, PhysX 5.12.0.
+
+| Check | Robot Arm (3 DOF) | Robot Arm (6 DOF) |
+|:--|:--|:--|
+| Smooth commands and Auto Demo | Command speed changed by at most 2.4 deg/s per step; Auto Demo lag 0.41 deg | 4.1 deg/s per step; Auto Demo lag 1.26 deg |
+| Independent targets | Four targets; error at most 0.016 deg after settling | Six targets; error at most 0.060 deg |
+| Pose presets | | Four presets; error at most 0.044 deg |
+| Physical joint stops (controller overridden) | Six stops; overshoot 0.011 deg | Twelve stops; overshoot 0.013 deg |
+| Gravity and torque caps | Released shoulder falls 55 deg with gravity and stays without it; 90 N m holds within 0.01 deg | Released elbow falls 75 deg with gravity and stays without it; 60 N m holds within 0.04 deg |
+| Frame-rate independence | Identical poses at simulated 30, 60 and 144 render FPS | Identical poses |
+| Ten simulated minutes | Joints within their limits; joint anchors at most 0.0009 mm apart | At most 0.0008 mm apart |
+| Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes | The same counts |
+| Responsive layout | No horizontal overflow in a 390 px wide viewport | No overflow |
+
+WebGPU, Firefox, Safari and mobile devices have not been validated with these
+samples.
 
 ## Roadmap
 
