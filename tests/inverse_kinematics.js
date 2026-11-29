@@ -37,6 +37,47 @@ export function runInverseKinematicsTests() {
     }
     engine.stopRenderLoop();
     try {
+        // The Auto Demo target is followed by the IK without a jump in the joint
+        // solution, and manual moves start and stop at rest.
+        {
+            resetSimulation();
+            const rates = robot.joints.map(function () { return 0; });
+            let maximumRateStep = 0;
+            const watch = function () {
+                robot.joints.forEach(function (joint, index) {
+                    maximumRateStep = Math.max(
+                        maximumRateStep, Math.abs(joint.commandRate - rates[index]));
+                    rates[index] = joint.commandRate;
+                });
+            };
+            let unconverged = 0;
+            let maximumLag = 0;
+            advance(40, function () {
+                watch();
+                if (demoTracing) {
+                    if (!ikResult.converged) {
+                        unconverged++;
+                    }
+                    for (const joint of robot.joints) {
+                        maximumLag = Math.max(
+                            maximumLag, Math.abs(joint.command - getJointAngle(joint)));
+                    }
+                }
+            });
+            setDemo(false);
+            advance(1, watch);
+            applyPose('folded');
+            advance(8, watch);
+            check(maximumRateStep < 2 && unconverged === 0 && maximumLag < 1,
+                'IK Auto Demo or manual move was not smooth.');
+            results.push({
+                test: 'Smooth IK tracking',
+                maximumRateStepDegreesPerSecond: maximumRateStep,
+                maximumServoLagDegrees: maximumLag,
+                unconvergedSteps: unconverged
+            });
+        }
+
         const solverResults = [];
         for (const poseName of Object.keys(POSES)) {
             const target = RobotKinematics.forward(POSES[poseName]);
@@ -123,15 +164,18 @@ export function runInverseKinematicsTests() {
                     angle >= joint.spec.min - 1 && angle <= joint.spec.max + 1,
                 'Auto Demo violated a joint limit or became non-finite.');
             }
-            const error = physicalTargetError();
-            maxPositionError = Math.max(maxPositionError, error.position);
-            maxOrientationError = Math.max(maxOrientationError, error.orientation);
+            // The error is measured once the arm has reached the demo path.
+            if (demoTracing) {
+                const error = physicalTargetError();
+                maxPositionError = Math.max(maxPositionError, error.position);
+                maxOrientationError = Math.max(maxOrientationError, error.orientation);
+            }
         });
-        check(Number.isFinite(maxPositionError) && maxPositionError < 0.25,
+        check(Number.isFinite(maxPositionError) && maxPositionError < 0.03,
             'Physical IK Auto Demo position error diverged.');
-        check(Number.isFinite(maxOrientationError) && maxOrientationError < 15,
+        check(Number.isFinite(maxOrientationError) && maxOrientationError < 2,
             'Physical IK Auto Demo orientation error diverged.');
-        check(unconverged < 1000, 'IK Auto Demo had too many unconverged updates.');
+        check(unconverged === 0, 'IK Auto Demo had unconverged updates.');
         results.push({
             test: 'Ten simulated minutes',
             maxPositionErrorMeters: maxPositionError,
