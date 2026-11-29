@@ -47,6 +47,10 @@ const LeftHanded = (function () {
             return Math.hypot(this.x, this.y, this.z);
         }
 
+        dot(other) {
+            return this.x * other.x + this.y * other.y + this.z * other.z;
+        }
+
         normalize() {
             const size = this.length();
             if (size > 0) {
