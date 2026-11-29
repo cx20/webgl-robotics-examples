@@ -69,12 +69,18 @@ Mobile Robot is a differential-drive chassis whose pose is produced by Havok
 wheel-ground contact rather than direct chassis transform updates.
 
 - Two independent wheel velocity motors drive a dynamic chassis.
-- `v / omega` commands are converted to left/right wheel speeds by differential
-  drive kinematics.
-- Wheel-angle encoders provide odometry for comparison with the physical pose.
+- `v / omega` commands are limited in acceleration and converted to left/right
+  wheel speeds by differential drive kinematics, so the wheels never get a step
+  in speed.
+- The robot pose is the midpoint of the drive axle. Wheel encoders measure the
+  spin of each wheel relative to the chassis and provide odometry for that
+  point. The rolling radius and track width used for it are calibrated against
+  the simulated wheel contact.
+- The waypoint controller keeps its speed through the intermediate waypoints
+  and brakes to a stop on the final goal.
 - Normal, low-friction, payload, obstacle and spin-in-place scenarios are
   available.
-- Three distance rays stop the robot before a static obstacle.
+- Three distance rays brake the robot to rest 0.55 m before a static obstacle.
 - Wheel slip, wheel speed, position/yaw error, goal progress and safety state are
   visible in the control panel.
 
@@ -134,9 +140,19 @@ constrains lateral motion, roll and yaw. The hip and knee motors track a
 two-link inverse kinematics solution for each ankle. The ankle motors level
 the soles and correct torso pitch while the feet are in contact.
 
-- **Six-step walk** alternates the swing foot. A step counts after the foot
-  leaves the floor, moves forward at least 80 mm and regains double support.
-  The demo ends after six landings and one second at rest on both feet.
+- **Six-step walk** carries the torso forward at a steady 0.2 m/s. Each 0.20 m
+  step has a 0.6 s single-support swing and a 0.4 s double-support shift. The
+  stance feet move backward under the hips at the walking speed, and the swing
+  foot rises, travels and descends so that it lands at rest on the floor. The
+  torso speeds up during the first step and slows to rest during the last one.
+  A step counts after the foot leaves the floor, moves forward at least 80 mm
+  and regains double support. The demo ends after six landings and one second
+  at rest on both feet.
+- The joints follow the commanded joint rates with a low position gain, which
+  keeps the two legs from fighting each other in double support. The rotational
+  inertia of the light soles is scaled by ten, standing in for the reflected
+  inertia of a geared ankle drive; without it the contact solver yields under
+  ankle torque and the torso rocks on the stance foot.
 - **Stand and single-leg holds** begins with five seconds of quiet standing.
   The robot then lifts and lowers each foot, holding the opposite foot in
   single support for at least half a second.
@@ -289,8 +305,12 @@ the tool flange by a fixed Havok constraint. Payload mass can be changed from
   `abs(axis dot (radius cross (mass * gravity)))`.
 - Torque usage compares that estimate with the configured motor cap and classifies
   the state as within capacity, near saturation or over capacity.
-- Auto Demo starts visibly with 2 kg, then cycles 5 / 10 / 5 / 2 / 0 kg while following reachable joint-space
-  targets, intentionally exposing tracking loss and contact-limit overshoot.
+- Auto Demo swings the joints around a compact pose and cycles the payload through
+  2 / 5 / 10 / 5 / 2 / 0 kg. The arm follows its path with 2 kg. With 5 and 10 kg
+  the wrist and the elbow give way and drop onto their joint stops, intentionally
+  exposing tracking loss and contact-limit overshoot; the arm recovers when the
+  payload is removed. The estimate counts the payload only, while the motors also
+  carry the arm itself, so a joint can give way a little below 100%.
 - The first panel explains the experiment and identifies the current demo stage.
   Load states are color-coded: green within capacity, amber near saturation and
   red when the estimated required payload torque exceeds a motor limit.
@@ -317,14 +337,18 @@ multi-start retries escape common local minima without adding randomness.
 
 - Target position: X / Y / Z in metres.
 - Target orientation: Roll / Pitch / Yaw, converted to a quaternion.
-- Solve IK performs an immediate solve; continuous tracking repeats at 12 Hz.
+- Solve IK performs an immediate solve; continuous tracking repeats at 24 Hz.
+- Each solve starts from the previous joint targets, and the arm moves to a
+  new solution with one smooth joint-space move.
 - Ideal solver pose, physical Havok tool pose and residuals remain separate.
 - The UI reports iterations, manipulability, position/orientation residuals,
   convergence state and physical tracking error.
 - Solved angles are only motor targets. The sample never writes a solved pose
   directly to a robot mesh.
 - Unreachable targets keep finite, bounded best-effort angles and are labeled
-  as not converged. Auto Demo generates reachable FK path targets.
+  as not converged. Auto Demo generates reachable FK path targets around a
+  pose away from the shoulder and wrist singularities, so the joint solution
+  follows the target without jumps.
 
 ```text
 examples/
@@ -371,7 +395,7 @@ examples/
 ## Robot Arm (6 DOF)
 
 The 6 DOF sample extends the 3 DOF chain with wrist yaw, pitch and roll. It uses
-the same primitives-only robot construction, 120 Hz Physics V2 simulation,
+the same primitives-only robot construction, 240 Hz Physics V2 simulation,
 torque-limited velocity motors, WebGPU preference and WebGL fallback.
 
 | Joint | Motion | Limits | Initial target | Default max torque |
@@ -450,8 +474,9 @@ Angles are displayed in degrees and converted to radians for Havok.
 - Babylon.js **Physics V2** `PhysicsAggregate` bodies and three
   `Physics6DoFConstraint` joints. Each joint locks translation and two angular axes,
   limits the remaining axis, and uses a torque-limited Havok **VELOCITY** motor
-  inside a closed-loop **position controller**. The outer loop converts measured
-  angle error to target angular velocity (gain 6 /s, capped at 1.5 rad/s).
+  inside a closed-loop **position controller**. The outer loop commands the
+  rate of the joint command plus the measured angle error times a gain
+  (6 /s, capped at 2.5 rad/s).
   This avoids the rotated-frame position-target limitations of the pinned native
   position motor while still moving every link through actual constraint motors.
 - The end effector is a separate rigid body attached by a fixed constraint, not a
@@ -461,7 +486,9 @@ Angles are displayed in degrees and converted to radians for Havok.
 - Collisions are disabled only between directly constrained neighbors.
   Non-neighbor and floor collisions remain enabled and can prevent a target
   from being reached.
-- Fixed **120 Hz** physics substeps, with motor setpoints slewed at **45 deg/s**.
+- Fixed **240 Hz** physics substeps. Slider and Auto Demo targets pass through a
+  critically damped follower limited to **45 deg/s**, so the commanded joint
+  speed never jumps.
   Auto Demo uses simulation time, not render-frame counts. Rendering and GUI
   updates are separate from the physics-step controller.
 - Mesh transforms are set only when constructing the initial bodies. During
@@ -666,12 +693,13 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Check | Result |
 |:--|:--|
 | Independent targets and stationary tracking | All three joints; error below 0.1 deg after settling |
-| Physical joint limits (controller overridden) | All six stops; peak overshoot below 0.32 deg |
+| Smooth commands | Commanded joint speed changed by at most 2.5 deg/s per physics step; Auto Demo lag below 0.5 deg |
+| Physical joint limits (controller overridden) | All six stops; peak overshoot below 0.15 deg |
 | Gravity and torque caps | Released shoulder falls with gravity, stays still without it; 90 N m holds its target |
 | Auto Demo stability | 10 simulated minutes; finite states, no limit violations, anchor gap below 1 mm |
 | Frame-rate independence | Identical final poses at simulated 30, 60 and 144 render FPS |
 | Reset | 20 repeats, including physics-shape display; initial pose restored, no body/mesh count growth |
-| WebGL 2 and WebGPU | Both rendered and operated without console errors in normal use |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 | WebGPU fallback | Simulated unavailable API and device-initialization failure both select WebGL |
 | GUI and responsive layout | Toggles, sliders, debug shapes and a 390 px viewport checked |
 
@@ -686,14 +714,15 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 
 | Check | Result |
 |:--|:--|
-| Independent J1-J6 tracking | All six targets settled with error below 0.0001 deg |
-| Physical joint limits | All twelve stops; peak overshoot below 0.71 deg |
+| Independent J1-J6 tracking | All six targets settled with error below 0.0002 deg |
+| Smooth commands | Commanded joint speed changed by at most 4.1 deg/s per physics step; Auto Demo lag below 1.3 deg |
+| Physical joint limits | All twelve stops; peak overshoot below 0.3 deg |
 | Pose presets | Home, Ready, Horizontal Tool and Folded each settled below 0.0001 deg |
 | Gravity and torque caps | Released J3 moved 75 deg; a 90 N m motor held its target |
-| Auto Demo stability | 10 simulated minutes; finite states, no limit violations, anchor gap about 1.1 mm |
+| Auto Demo stability | 10 simulated minutes; finite states, no limit violations, anchor gap about 0.3 mm |
 | Frame-rate independence | Identical final poses at simulated 30, 60 and 144 render FPS |
 | Reset | 20 repeats; 9 bodies / 16 meshes restored with no growth |
-| WebGL 2 and WebGPU | Full regression suite passed on both renderers |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 | Responsive GUI | Controls, physics shapes and demo checked at a 390 px viewport |
 
 The accelerated 6 DOF soak and regression checks use the same browser-console
@@ -708,11 +737,12 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 |:--|:--|
 | Known geometry | Zero pose = (0, 3.7, 0) m; six frames and identity tool orientation |
 | Independent J1-J6 tracking | All six FK calculations changed consistently with measured physics joints |
-| Four pose presets | FK / physical tool comparison remained below 75 mm and 3 deg |
-| Ten-minute Auto Demo | Maximum position difference below 0.076 m, orientation difference below 2.4 deg |
+| Four pose presets | FK / physical tool comparison remained below 5 mm and 0.4 deg |
+| Smooth commands | Commanded joint speed changed by at most 4.1 deg/s per physics step; Auto Demo lag below 1.3 deg |
+| Ten-minute Auto Demo | Maximum position difference below 0.019 m, orientation difference below 0.7 deg |
 | FK visualization | Marker axes and trail toggled; 390 px viewport had no horizontal overflow |
 | Reset | 20 repeats with 9 bodies / 21 meshes and no visualization or memory-object growth |
-| WebGL 2 and WebGPU | Full regression suite passed on both renderers without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 The position and orientation differences are useful diagnostics, not a zero-error
 promise: the ideal FK model assumes perfectly rigid links and exact constraints,
@@ -727,12 +757,12 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Reachable targets | Home, Ready, Horizontal and Folded solved below 5 mm / 0.3 deg |
 | Multi-start recovery | Folded target converged from a different basin within joint limits |
 | Unreachable target | Finite bounded best solution; non-converged status and residual retained |
-| Havok tracking | All four target presets settled below 20 mm / 1.5 deg |
-| Torque cap | Releasing J3 changed physical tracking from about 8 mm to 1.45 m |
-| Ten-minute Auto Demo | All joint values finite/in-range; max physical pose lag below 0.16 m / 13 deg |
-| Continuous tracking | Fewer than 0.2% of accelerated updates remained unconverged |
+| Havok tracking | All four target presets settled below 5 mm / 0.4 deg |
+| Torque cap | Releasing J3 changed physical tracking from about 2 mm to 1.44 m |
+| Ten-minute Auto Demo | All joint values finite/in-range; max physical pose lag below 0.015 m / 0.7 deg |
+| Continuous tracking | Every update converged; the joint solution never jumped (commanded joint speed changed by at most 0.4 deg/s per physics step) |
 | Reset and UI | 20 resets, 9 bodies / 25 meshes, target axes and trail restored; 390 px layout has no overflow |
-| WebGL 2 and WebGPU | Both renderers run the solver and Auto Demo without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 The physical error includes motor slew, torque, gravity and constraint compliance,
 so it is intentionally larger than the ideal solver residual. Physical mobile
@@ -747,11 +777,12 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 |:--|:--|
 | Mass-to-torque relationship | 5 kg produced exactly 2.5x the estimated 2 kg joint torques |
 | Gravity and payload OFF | Estimated torque became zero; effective physical mass became 0.001 kg |
-| Motor saturation | 5 kg at Home exceeded capacity; physical tracking error reached about 1.87 m |
-| Torque cap | Reducing J2 from 90 to 0.1 N m increased tracking error from about 0.021 to 3.44 m |
-| Ten-minute load demo | Visited 0 / 2 / 5 / 10 kg; finite states, bounded positions, max contact overshoot below 6 deg |
+| Motor saturation | 5 kg at Home exceeded capacity; physical tracking error reached about 1.81 m |
+| Torque cap | Reducing J2 from 90 to 0.1 N m increased tracking error from about 0.005 to 3.26 m |
+| Auto Demo stages | 2 kg was tracked within 0.2 deg; 10 kg pulled the elbow about 120 deg off its command; the arm was back within 0.1 deg after the payload was removed |
+| Ten-minute load demo | Visited 0 / 2 / 5 / 10 kg; finite states, bounded positions, max contact overshoot below 4.4 deg |
 | Reset | 20 repeats restored 10 bodies / 26 meshes, 2 kg and demo / shapes ON |
-| WebGL 2 and WebGPU | Both use Babylon.js 9.38.0 / Havok 1.3.14 without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 The torque readout is an estimate of payload gravity torque. It does not claim
 to expose Havok's internal actuator torque.
@@ -842,15 +873,17 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Check | Result |
 |:--|:--|
 | Differential drive | Straight and spin-in-place wheel-speed conversions round-tripped |
-| Normal course | Four waypoints completed in about 28.6 s and stopped near the final goal |
-| Low-friction mode | Wheel slip increased odometry drift above the normal course |
-| Payload mode | 7 kg total chassis mass completed the waypoint course |
-| Obstacle mode | Front sensor stopped the robot about 0.53 m before the obstacle |
-| Spin in place | Reached about 73.5 deg before braking |
+| Odometry calibration | Odometry matched the physical motion within 0.1% over a straight run and 0.5% over a spin in place |
+| Normal course | Four waypoints completed in about 20.0 s; the robot stopped 11 mm from the final goal and odometry stayed within 0.11 m of the physical pose |
+| Smooth commands | Wheel speed commands changed by less than 0.15 rad/s per physics step |
+| Low-friction mode | Wheel slip let odometry drift about 2.2 m from the physical pose |
+| Payload mode | 7 kg total chassis mass completed the waypoint course in about 20.1 s |
+| Obstacle mode | Front sensor braked the robot to rest 0.55 m before the obstacle |
+| Spin in place | Stopped within 0.1 deg of the 77.3 deg target, with 5 mm of translation |
 | Pause / Step | Paused clock remained fixed; Step advanced the state machine |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
 | Reset | 20 repeats restored 5 physics bodies / 16 meshes and HOME state |
-| WebGL 2 and WebGPU | Full regression passed without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 ### Quadruped Robot validation
 
@@ -873,12 +906,13 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 | Check | Result |
 |:--|:--|
-| Six-step walk | With 400 × 150 mm soles, the robot traveled 0.93 m in six alternating steps and completed its stop in 7.80 s, with 67 mm cumulative foot slip. |
-| Standing and balance | Held both feet down for 5 s, then supported the torso on each foot for about 1.4 s. |
-| Low friction | Detected 160 mm of foot slip after about 1.35 s. |
+| Six-step walk | With 400 × 150 mm soles, the robot traveled 1.01 m in six alternating steps and completed its stop in 7.12 s, with 1 mm cumulative foot slip. |
+| Walk quality | Forward torso speed stayed between -0.02 and 0.25 m/s for a 0.2 m/s command; torso pitch stayed within 0.3 deg. |
+| Standing and balance | Held both feet down for 5 s, then supported the torso on each foot for about 1.46 s, with torso pitch within 0.1 deg. |
+| Low friction | Detected 160 mm of foot slip after about 1.59 s. |
 | Low torque | Detected loss of upright posture during the initial stand after about 0.25 s. |
-| Missing touchdown | Disabling floor contact for the airborne foot prevented the first step from counting. |
-| Controls and endurance | Pause and single-step checks, ten simulated minutes and twenty resets passed in headless Chrome with both WebGL 2 and WebGPU. |
+| Missing touchdown | Letting the airborne sole pass through the floor prevented the first step from counting. |
+| Controls and endurance | Pause and single-step checks, ten simulated minutes and twenty resets passed in headless Chrome with WebGL 2; WebGPU not re-validated after the gait rework. |
 
 ## Roadmap
 
