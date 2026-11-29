@@ -131,10 +131,11 @@ function cylinderGeometry(radius, height, segments) {
     return { geometry: new PhysX.PxConvexMeshGeometry(mesh), mesh: mesh };
 }
 
-// One PhysX scene, stepped at 240 Hz. Everything it creates is released with
-// it.
+// One PhysX scene, stepped at 240 Hz (or at 1 / timeStep). Everything it
+// creates is released with it.
 export class PhysicsWorld {
-    constructor(gravity) {
+    constructor(gravity, timeStep) {
+        this.timeStep = timeStep || TIME_STEP;
         const description = new PhysX.PxSceneDesc(tolerances);
         const g = new PhysX.PxVec3(0, gravity, 0);
         description.gravity = g;
@@ -205,6 +206,8 @@ export class PhysicsWorld {
             mesh = cylinder.mesh;
         } else if (spec.type === 'capsule') {
             geometry = new PhysX.PxCapsuleGeometry(spec.radius, spec.height / 2);
+        } else if (spec.type === 'sphere') {
+            geometry = new PhysX.PxSphereGeometry(spec.radius);
         } else {
             throw new Error('Unknown shape type ' + spec.type + '.');
         }
@@ -277,6 +280,37 @@ export class PhysicsWorld {
         return body;
     }
 
+    // A D6 joint of PhysX between two bodies (bodyA null: the world) through
+    // `pivot` with the frame rotation `rotation` (world, at the current pose).
+    // The axes named in `free` (of eX, eY, eZ, eTWIST, eSWING1, eSWING2) move
+    // freely, the others are locked. It closes loops that an articulation,
+    // which is a tree, cannot hold.
+    addD6Joint(bodyA, bodyB, pivot, rotation, free) {
+        const frame = function (body) {
+            if (!body) {
+                return { position: pivot.clone(), rotation: rotation.clone() };
+            }
+            const pose = bodyPose(body);
+            const inverse = pose.rotation.clone().invert();
+            return { position: pivot.clone().sub(pose.position).applyQuaternion(inverse),
+                rotation: inverse.multiply(rotation) };
+        };
+        const a = frame(bodyA);
+        const b = frame(bodyB);
+        const joint = withTransform(a.position, a.rotation, function (poseA) {
+            return withTransform(b.position, b.rotation, function (poseB) {
+                return PhysX.PxTopLevelFunctions.prototype.D6JointCreate(physics, bodyA ? bodyA.actor : null, poseA,
+                    bodyB.actor, poseB);
+            });
+        });
+        for (const name of ['eX', 'eY', 'eZ', 'eTWIST', 'eSWING1', 'eSWING2']) {
+            joint.setMotion(PhysX.PxD6AxisEnum[name],
+                free.includes(name) ? PhysX.PxD6MotionEnum.eFREE : PhysX.PxD6MotionEnum.eLOCKED);
+        }
+        this.owned.push(joint);
+        return joint;
+    }
+
     // Takes a static or free body out of the scene and releases it.
     removeBody(body) {
         for (const record of body.shapes) {
@@ -289,8 +323,8 @@ export class PhysicsWorld {
     }
 
     // The closest shape hit by the segment from `from` to `to` (THREE.Vector3):
-    // { point, body }, or null.
-    raycast(from, to) {
+    // { point, body, distance }, or null. `accept(body)` may skip bodies.
+    raycast(from, to, accept) {
         const direction = to.clone().sub(from);
         const distance = direction.length();
         direction.normalize();
@@ -303,10 +337,11 @@ export class PhysicsWorld {
             let nearest = Infinity;
             for (let i = 0; i < hits.getNbAnyHits(); i++) {
                 const hit = hits.getAnyHit(i);
-                if (hit.distance < nearest) {
+                const body = this.shapeOwners.get(hit.shape.ptr);
+                if (hit.distance < nearest && (!accept || accept(body))) {
                     nearest = hit.distance;
                     result = { point: new THREE.Vector3(hit.position.x, hit.position.y, hit.position.z),
-                        body: this.shapeOwners.get(hit.shape.ptr) };
+                        body: body, distance: hit.distance };
                 }
             }
         }
@@ -354,13 +389,13 @@ export class PhysicsWorld {
     // One 1/240 s step, with the callbacks before and after it.
     step() {
         for (const callback of this.before) {
-            callback(TIME_STEP);
+            callback(this.timeStep);
         }
-        this.scene.simulate(TIME_STEP);
+        this.scene.simulate(this.timeStep);
         this.scene.fetchResults(true);
         this.ticks++;
         for (const callback of this.after) {
-            callback(TIME_STEP);
+            callback(this.timeStep);
         }
     }
 
@@ -369,8 +404,8 @@ export class PhysicsWorld {
     // the frame rate.
     advance(milliseconds) {
         this.accumulator = Math.min(this.accumulator + milliseconds / 1000, MAX_FRAME_SECONDS);
-        while (this.accumulator >= TIME_STEP - 1e-9) {
-            this.accumulator -= TIME_STEP;
+        while (this.accumulator >= this.timeStep - 1e-9) {
+            this.accumulator -= this.timeStep;
             if (this.enabled) {
                 this.step();
             }
@@ -409,10 +444,12 @@ export class PhysicsWorld {
 // Joint positions are exact in an articulation, so the links never drift
 // apart and the joint angle is read without a measurement error.
 export class Articulation {
-    constructor(world, iterations) {
+    constructor(world, iterations, floating) {
         this.world = world;
         this.articulation = physics.createArticulationReducedCoordinate();
-        this.articulation.setArticulationFlag(PhysX.PxArticulationFlagEnum.eFIX_BASE, true);
+        // A robot arm stands on a fixed base; a vehicle (floating) moves with
+        // its root link.
+        this.articulation.setArticulationFlag(PhysX.PxArticulationFlagEnum.eFIX_BASE, !floating);
         this.articulation.setSolverIterationCounts(iterations ? iterations[0] : 4, iterations ? iterations[1] : 1);
         this.articulation.setSleepThreshold(0);
         this.links = [];
@@ -457,6 +494,40 @@ export class Articulation {
             PhysX.PxArticulationAxisEnum.eTWIST, spec.min * DEG, spec.max * DEG, spec.torque, (buildAngle || 0) * DEG);
     }
 
+    // A revolute joint whose position is 0 where the child was built, for
+    // links that are not built from a pose at joint angle 0. spec.min and
+    // spec.max (deg) are relative to the build pose.
+    revoluteFromBuild(child, pivot, axis, spec) {
+        const free = spec.min === null;
+        return this.drivenJoint(child, pivot, axis, PhysX.PxArticulationJointTypeEnum.eREVOLUTE,
+            PhysX.PxArticulationAxisEnum.eTWIST, free ? null : spec.min * DEG, free ? null : spec.max * DEG,
+            spec.torque, 0, true);
+    }
+
+    // Makes the inbound joint of `child` a ball joint through `pivot` (world,
+    // at the build pose) that turns freely about every axis.
+    spherical(child, pivot) {
+        const joint = child.actor.getInboundJoint();
+        joint.setJointType(PhysX.PxArticulationJointTypeEnum.eSPHERICAL);
+        const frames = Articulation.buildFrames(child, pivot, new THREE.Vector3(0, 1, 0));
+        withTransform(frames.parent.position, frames.parent.rotation, function (pose) { joint.setParentPose(pose); });
+        withTransform(frames.child.position, frames.child.rotation, function (pose) { joint.setChildPose(pose); });
+        for (const axis of [PhysX.PxArticulationAxisEnum.eTWIST, PhysX.PxArticulationAxisEnum.eSWING1,
+            PhysX.PxArticulationAxisEnum.eSWING2]) {
+            joint.setMotion(axis, PhysX.PxArticulationMotionEnum.eFREE);
+        }
+    }
+
+    // Joint frames of `child` and its parent that are the same frame in the
+    // world at the build pose: through `pivot`, with X along `axis`.
+    static buildFrames(child, pivot, axis) {
+        const parentFrame = Articulation.frame(child.parent, pivot, axis);
+        const childFrame = Articulation.frame(child, pivot, axis);
+        const world = child.parent.rotation.clone().multiply(parentFrame.rotation);
+        childFrame.rotation = child.rotation.clone().invert().multiply(world);
+        return { parent: parentFrame, child: childFrame };
+    }
+
     // Makes the inbound joint of `child` prismatic along `axis` (world, at the
     // build pose); the frames sit at the centre of the child. The child was
     // built `buildOffset` (m) along the axis from where the joint position is
@@ -468,21 +539,27 @@ export class Articulation {
 
     // A joint with one limited axis, driven by a velocity motor with an effort
     // limit (N m or N). The joint position (rad or m) starts at `build`.
-    drivenJoint(child, pivot, axis, type, motionAxis, min, max, effort, build) {
+    drivenJoint(child, pivot, axis, type, motionAxis, min, max, effort, build, zeroAtBuild) {
         const joint = child.actor.getInboundJoint();
         joint.setJointType(type);
-        const parentFrame = Articulation.frame(child.parent, pivot, axis);
-        const childFrame = Articulation.frame(child, pivot, axis);
+        const frames = zeroAtBuild ? Articulation.buildFrames(child, pivot, axis) : null;
+        const parentFrame = frames ? frames.parent : Articulation.frame(child.parent, pivot, axis);
+        const childFrame = frames ? frames.child : Articulation.frame(child, pivot, axis);
         if (type === PhysX.PxArticulationJointTypeEnum.ePRISMATIC) {
             // At position 0 the child sits `build` back along the axis.
             parentFrame.position.addScaledVector(parentFrame.axis, -build);
         }
         withTransform(parentFrame.position, parentFrame.rotation, function (pose) { joint.setParentPose(pose); });
         withTransform(childFrame.position, childFrame.rotation, function (pose) { joint.setChildPose(pose); });
-        joint.setMotion(motionAxis, PhysX.PxArticulationMotionEnum.eLIMITED);
-        const limit = new PhysX.PxArticulationLimit(min, max);
-        joint.setLimitParams(motionAxis, limit);
-        PhysX.destroy(limit);
+        // A joint without limits (min null), such as a wheel axle, turns freely.
+        if (min === null) {
+            joint.setMotion(motionAxis, PhysX.PxArticulationMotionEnum.eFREE);
+        } else {
+            joint.setMotion(motionAxis, PhysX.PxArticulationMotionEnum.eLIMITED);
+            const limit = new PhysX.PxArticulationLimit(min, max);
+            joint.setLimitParams(motionAxis, limit);
+            PhysX.destroy(limit);
+        }
         const drive = new PhysX.PxArticulationDrive();
         drive.stiffness = 0;
         drive.damping = VELOCITY_DRIVE_DAMPING;
@@ -646,7 +723,8 @@ export function bodyBottom(body) {
     for (const record of body.shapes) {
         const spec = record.spec;
         const half = spec.type === 'box' ? spec.size.map(function (value) { return value / 2; })
-            : [spec.radius, spec.height / 2 + (spec.type === 'capsule' ? spec.radius : 0), spec.radius];
+            : spec.type === 'sphere' ? [spec.radius, spec.radius, spec.radius]
+                : [spec.radius, spec.height / 2 + (spec.type === 'capsule' ? spec.radius : 0), spec.radius];
         const rotation = pose.rotation.clone().multiply(spec.rotation || new THREE.Quaternion());
         const center = (spec.offset || new THREE.Vector3()).clone().applyQuaternion(pose.rotation).add(pose.position);
         for (let corner = 0; corner < 8; corner++) {
@@ -798,6 +876,7 @@ export class ShapeViewer {
             const geometry = spec.type === 'box'
                 ? new THREE.BoxGeometry(spec.size[0], spec.size[1], spec.size[2])
                 : spec.type === 'capsule' ? new THREE.CapsuleGeometry(spec.radius, spec.height, 4, 16)
+                    : spec.type === 'sphere' ? new THREE.SphereGeometry(spec.radius, 16, 12)
                     : new THREE.CylinderGeometry(spec.radius, spec.radius, spec.height, spec.segments || 32);
             const mesh = new THREE.Mesh(geometry, this.material);
             if (spec.offset) {
