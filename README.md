@@ -17,10 +17,10 @@ combinations, not compatibility claims.
 | Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/inverse_kinematics/) |
 | Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/joint_motor_control/) |
 | Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/payload_and_torque/) |
-| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | |
-| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | |
-| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | |
-| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | |
+| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/parallel_gripper/) |
+| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/pick_and_place/) |
+| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/vacuum_gripper/) |
+| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/tower_of_hanoi/) |
 | Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | |
 | Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | |
 | Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | |
@@ -888,7 +888,8 @@ The Tower of Hanoi sample uses
 The three.js + PhysX samples use the same directory names under
 `http://localhost:8000/examples/threejs/physx/`: `robot_arm/`,
 `robot_arm_6dof/`, `forward_kinematics/`, `inverse_kinematics/`,
-`joint_motor_control/` and `payload_and_torque/`.
+`joint_motor_control/`, `payload_and_torque/`, `parallel_gripper/`,
+`pick_and_place/`, `vacuum_gripper/` and `tower_of_hanoi/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -945,6 +946,29 @@ points:
 - **Payload.** The payload of Payload and Torque is a link of the arm's
   articulation. With the payload off it keeps a mass of 0.001 kg and does not
   feel gravity, because an articulation link cannot be removed while it runs.
+- **Contacts.** The filter shader of `physx-js-webidl` lets two shapes collide
+  only when the group of each is in the collision mask of the other, which is
+  also the rule of Havok, and a shape without filter data collides with
+  nothing. Every shape therefore gets a group and a mask; by default it is in
+  every group and collides with every group, like a Babylon.js shape. Contact
+  events come from a simulation event callback. A touch is reported within the
+  sum of the contact offsets of two shapes (2 cm each by default), so the
+  fingers, cups, objects and trays use 2 mm.
+- **Friction.** PhysX combines two frictions by their average and Havok by the
+  smaller one; the materials use the smaller one. By default the PGS solver of
+  PhysX applies friction only in its last iterations: an object that slid down
+  between two fingers drifted sideways by up to half its fall, and with
+  friction in every iteration it slides straight. The TGS solver also removed
+  the drift, but it made the joint servos of the arms track less closely.
+- **Grippers.** A finger is a link of the arm's articulation on a prismatic
+  joint whose velocity drive pushes with at most the grip force, and the joint
+  position is the finger offset. A gripped object or disk gets 32 position
+  iterations; with the default 4 it jittered in the grasp, and the grasp state
+  flickered between `GRASPED` and `SLIPPING`. The suction of the Vacuum Gripper
+  is a pair of opposite forces on the object and the cup, as in the Babylon.js
+  sample.
+- **Disks.** A Hanoi disk is one body with 24 box shapes around its hole, and
+  its mass and moments of inertia are those of a solid ring.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -1121,6 +1145,10 @@ For the three.js + PhysX samples, from their pages:
 (await import('../../../../tests/threejs-physx/inverse_kinematics.js')).runInverseKinematicsTests();
 (await import('../../../../tests/threejs-physx/joint_motor_control.js')).runJointMotorControlTests();
 (await import('../../../../tests/threejs-physx/payload_and_torque.js')).runPayloadAndTorqueTests();
+(await import('../../../../tests/threejs-physx/parallel_gripper.js')).runParallelGripperTests();
+(await import('../../../../tests/threejs-physx/pick_and_place.js')).runPickAndPlaceTests();
+(await import('../../../../tests/threejs-physx/vacuum_gripper.js')).runVacuumGripperTests();
+(await import('../../../../tests/threejs-physx/tower_of_hanoi.js')).runTowerOfHanoiTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -1502,11 +1530,37 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | | Physical joint stops | Four stops; overshoot 0.0001 deg |
 | Payload and Torque | Gravity torque | 5 kg gave 2.5 times the torque of 2 kg on every joint |
 | | Motor saturation | 5 kg at Home asked for 1.64 times the capacity; the tool sagged 1.77 m |
-| | Auto Demo stages | 2 kg lagged 0.25 deg; 10 kg pulled a joint 112 deg off its command; back within 0.13 deg after the payload was removed |
-| | Ten simulated minutes | Finite states; joints at most 0.011 deg past their stops |
+| | Auto Demo stages | 2 kg lagged 0.25 deg; 10 kg pulled a joint 120 deg off its command (Havok: 120 deg); back within 0.09 deg after the payload was removed |
+| | Ten simulated minutes | Finite states; joints at most 0.06 deg past their stops |
 | All four | Frame-rate independence | Identical angles at simulated 30, 60 and 144 render FPS |
 | | Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes |
 | | Responsive layout | No horizontal overflow in a 390 px wide viewport |
+
+| Sample | Check | Result |
+|:--|:--|:--|
+| Parallel Gripper | Strong grasp and lift | The 1 kg object was lifted 0.25 m and swung 25 deg; it slipped 0.01 mm and the tool stayed within 1.3 mm of its command (Havok: 0.3 mm and 6 mm) |
+| | Force and friction | With zero force the object slid 60 mm down the fingers onto the pedestal; an 8 N grip held with friction 1.4 (slip 0.01 mm) and slipped 60 mm with friction 0.2 |
+| | Auto Demo | Grasp, lift, slip, recovery and release in 22.4 s, and the object back on the pedestal; 27 cycles in ten simulated minutes |
+| | Grasp state | While the grip was strong the state stayed `GRASPED` (with 4 solver iterations it showed `SLIPPING` in 16% of the steps of the lift) |
+| Pick and Place | Normal task | Done in 12.5 s; the object rests 0.02 mm from the target on the place tray (Havok: within 3 mm); tool within 3.7 mm of its command (Havok: 8 mm) |
+| | Carrying | The object moved at most 0.4 mm in the grasp and tilted 0.03 deg; the 3 mm drop onto the tray at the release counts as slip in the test (3.0 mm) |
+| | Failures | Low force and the 4 kg object fail the grasp check; friction 0.1 fails the lift |
+| Vacuum Gripper | Normal task | Done in 11.5 s; the object rests 0.005 mm from the target; tool within 3.7 mm of its command; the payload moved 0.006 mm under the cup and tilted 0.001 deg |
+| | Suction | 5.0 kPa, an 80 mm cup and a 95% seal give 23.9 N; low pressure, the 4 kg object, a developing leak and a tilted cup fail as designed |
+| Tower of Hanoi | Disks and pegs | Five disks of 0.16 to 1.0 kg with the moment of inertia of a ring; rays pass the hole and find rim, peg top and peg side where they belong |
+| | Three disks | 7 moves in 73 s; disks land within 0.7 mm of the peg axis and slip 0.008 mm; tool within 3.4 mm of its command (Havok: 1.8 mm, 0.5 mm, 10.6 mm) |
+| | Five disks | 31 moves in 312 s; disks within 0.7 mm of the axis, slip 0.012 mm, tool within 3.4 mm (Havok: 2.2 mm, 0.8 mm, 12.0 mm) |
+| | Looking at the disk | A disk 25 mm off its peg axis was put down 0.26 mm off the next one (Havok: 1.1 mm) |
+| | Weak grip and Auto Demo | 1.5 N lets the second disk slip during the lift; Auto Demo solves three disks in 73.8 s and starts again 3 s later; seven solves without a failure in ten simulated minutes |
+| All four | Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes |
+| | Responsive layout | No horizontal overflow in a 390 px wide viewport |
+
+Pick and Place, Vacuum Gripper and Tower of Hanoi also passed the pause, step
+and resume checks, and Tower of Hanoi gave identical results at simulated 30,
+60 and 144 render FPS. With collisions on, the results of the robot arms,
+Forward Kinematics, Inverse Kinematics and Joint Motor Control stayed the same
+to the last digit; in Payload and Torque the overloaded arm now collapses
+further, as with Havok.
 
 WebGPU, Firefox, Safari and mobile devices have not been validated with these
 samples.
