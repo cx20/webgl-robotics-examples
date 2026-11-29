@@ -1,39 +1,62 @@
 // Run from the Vacuum Gripper sample's browser console; no test framework or build is required.
 export function runVacuumGripperTests() {
     const results = [];
-    function check(condition, message) {
+    function check(condition, message, details) {
         if (!condition) {
-            throw new Error(message);
+            throw new Error(message + (details ? ' ' + JSON.stringify(details) : ''));
         }
     }
+    function toolTilt(rotation) {
+        const toolAxis = rotate(BABYLON.Axis.Y, rotation);
+        return Math.acos(BABYLON.Scalar.Clamp(-toolAxis.y, -1, 1)) / DEG;
+    }
+    // Steps the simulation and records how smoothly the arm carries the payload.
     function advance(seconds, inspect) {
+        const stats = {
+            maximumTrackingError: 0,
+            maximumCommandRate: 0,
+            maximumLateralSlip: 0,
+            maximumPayloadTilt: 0,
+            minimumCupClearance: Infinity
+        };
+        let previous = commandAngles();
         for (let i = 0; i < Math.round(seconds / TIME_STEP); i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-            if (inspect) {
-                inspect();
+            const command = commandAngles();
+            stats.maximumCommandRate = Math.max(stats.maximumCommandRate, Math.max.apply(null,
+                command.map(function (angle, index) {
+                    return Math.abs(angle - previous[index]) / TIME_STEP;
+                })));
+            previous = command;
+            stats.maximumTrackingError = Math.max(stats.maximumTrackingError,
+                BABYLON.Vector3.Distance(
+                    physicalToolPosition(), RobotKinematics.forward(command).position));
+            const metrics = getVacuumMetrics();
+            if (metrics.attached) {
+                stats.maximumLateralSlip = Math.max(stats.maximumLateralSlip, metrics.lateral);
+                stats.maximumPayloadTilt = Math.max(
+                    stats.maximumPayloadTilt, metrics.alignment / DEG);
+            }
+            if (['DESCEND', 'VACUUM_OFF', 'RETREAT', 'SUCCESS'].includes(task.state)) {
+                robot.vacuum.cup.computeWorldMatrix(true);
+                stats.minimumCupClearance = Math.min(stats.minimumCupClearance,
+                    robot.vacuum.cup.getBoundingInfo().boundingBox.minimumWorld.y - TRAY_HEIGHT);
+            }
+            if (inspect && inspect() === false) {
+                break;
             }
         }
         updateReadouts();
+        return stats;
     }
     function runScenario(name, seconds) {
         scenario = name;
         resetSimulation();
         setDemo(true);
-        let minimumCupClearance = Infinity;
-        for (let i = 0; i < seconds / TIME_STEP && task.active; i++) {
-            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-            if (['DESCEND', 'VACUUM_OFF', 'RETREAT', 'SUCCESS'].includes(task.state)) {
-                const placeTop = placeObjectPose.position.y - 0.12;
-                robot.vacuum.cup.computeWorldMatrix(true);
-                minimumCupClearance = Math.min(
-                    minimumCupClearance,
-                    robot.vacuum.cup.getBoundingInfo().boundingBox.minimumWorld.y - placeTop);
-            }
-        }
-        updateReadouts();
+        const stats = advance(seconds, function () { return task.active; });
         const object = robot.vacuum.object;
         object.computeWorldMatrix(true);
-        return {
+        return Object.assign(stats, {
             state: task.state,
             failure: task.lastFailure,
             elapsed: task.elapsed,
@@ -46,24 +69,42 @@ export function runVacuumGripperTests() {
             cupContact: cupContact,
             suction: robot.vacuumState.state,
             maxForce: robot.vacuumState.maxForce,
-            weight: robot.vacuumState.weight,
-            minimumCupClearance: minimumCupClearance
-        };
+            weight: robot.vacuumState.weight
+        });
     }
     engine.stopRenderLoop();
     try {
-        const normal = runScenario('normal', 35);
+        // Every task pose points the cup straight down above its tray.
+        for (const angles of [PICK_JOINTS, CARRY_PICK_JOINTS, CARRY_PLACE_JOINTS, PLACE_JOINTS]) {
+            const pose = RobotKinematics.forward(angles);
+            check(toolTilt(pose.rotation) < 0.001 &&
+                Math.abs(Math.hypot(pose.position.x, pose.position.z) - TASK_RADIUS) < 1e-6 &&
+                angles.every(function (angle, index) {
+                    return angle > JOINT_SPECS[index].min + 5 && angle < JOINT_SPECS[index].max - 5;
+                }), 'Task pose is not a vertical cup inside the joint limits.', angles);
+        }
+        const offAnglePose = RobotKinematics.forward(OFF_ANGLE_PICK_JOINTS);
+        check(Math.abs(toolTilt(offAnglePose.rotation) - OFF_ANGLE_TILT) < 0.001,
+            'Off-angle pose does not tilt the cup by the configured angle.');
+        results.push({ test: 'Task poses', pickJointsDegrees: PICK_JOINTS });
+
+        const normal = runScenario('normal', 40);
         check(normal.state === 'SUCCESS' && normal.successes === 1,
-            'Normal Vacuum Gripper task did not complete successfully.');
+            'Normal Vacuum Gripper task did not complete successfully.',
+            { state: normal.state, failure: normal.failure });
         const placeDistance = BABYLON.Vector2.Distance(
             new BABYLON.Vector2(normal.object.x, normal.object.z),
             new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z));
-        check(placeDistance < 0.20 && normal.objectOnPlace &&
-            Math.abs(normal.objectBottom - (placeObjectPose.position.y - 0.12)) < 0.03 &&
-            normal.objectSpeed < 0.12 && !normal.cupContact && normal.suction === 'PLACED',
-            'Object was not released and left supported by the place platform.');
-        check(normal.minimumCupClearance >= -0.02,
-            'Vacuum cup penetrated the Place tray during release.');
+        check(placeDistance < 0.01 && normal.objectOnPlace &&
+            Math.abs(normal.objectBottom - TRAY_HEIGHT) < 0.005 &&
+            normal.objectSpeed < 0.02 && !normal.cupContact && normal.suction === 'PLACED',
+            'Object was not released and left supported by the place platform.',
+            { placeDistance: placeDistance, objectBottom: normal.objectBottom });
+        check(normal.minimumCupClearance >= OBJECT_HEIGHT - 0.01,
+            'Vacuum cup pressed the object into the Place tray during release.', normal);
+        check(normal.maximumTrackingError < 0.02 && normal.maximumCommandRate < 80 &&
+            normal.maximumLateralSlip < 0.005 && normal.maximumPayloadTilt < 2,
+            'Arm did not carry the payload smoothly under the cup.', normal);
         const theoreticalForce = vacuumPressureKPa * 1000 *
             Math.PI * Math.pow(CUP_DIAMETER / 2, 2) * effectiveEfficiency;
         check(Math.abs(theoreticalForce - normal.maxForce) < 0.01,
@@ -72,6 +113,9 @@ export function runVacuumGripperTests() {
             test: 'Normal vacuum pick and place',
             cycleSeconds: normal.elapsed,
             placeDistanceMeters: placeDistance,
+            maximumTrackingErrorMeters: normal.maximumTrackingError,
+            maximumLateralSlipMeters: normal.maximumLateralSlip,
+            maximumPayloadTiltDegrees: normal.maximumPayloadTilt,
             maxSuctionForceNewtons: normal.maxForce,
             payloadWeightNewtons: normal.weight,
             suctionState: normal.suction
@@ -109,9 +153,14 @@ export function runVacuumGripperTests() {
             elapsedSeconds: leaky.elapsed
         });
 
+        // The tilted cup touches the object without sealing and without moving it.
         const offAngle = runScenario('off-angle', 15);
         check(offAngle.state === 'FAIL' && offAngle.failure === 'No usable vacuum seal',
             'Off-angle approach did not fail seal validation.');
+        check(offAngle.cupContact &&
+            BABYLON.Vector3.Distance(offAngle.object, pickObjectPose.position) < 0.002,
+            'Off-angle cup did not rest on the object without disturbing it.',
+            { cupContact: offAngle.cupContact, object: offAngle.object.asArray() });
         results.push({
             test: 'Off-angle seal failure',
             failure: offAngle.failure,
@@ -122,14 +171,43 @@ export function runVacuumGripperTests() {
         resetSimulation();
         task.pause();
         const before = task.elapsed;
-        for (let i = 0; i < 240; i++) {
-            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-        }
+        advance(2);
         check(task.elapsed === before, 'Paused task advanced its state machine.');
         task.step();
         scene._advancePhysicsEngineStep(TIME_STEP * 1000);
         check(task.elapsed > before, 'Step Task did not advance the paused state machine.');
-        results.push({ test: 'Pause and step controls', passed: true });
+
+        // Pausing in the middle of the transfer stops the arm without shaking
+        // the payload off the cup.
+        resetSimulation();
+        setDemo(true);
+        advance(40, function () {
+            return !(task.state === 'TRANSFER' && motion && motion.elapsed > 1.2);
+        });
+        setDemo(false);
+        const paused = advance(2);
+        const pausedAngle = robot.joints[0].command;
+        check(task.state === 'TRANSFER' && motion !== null && toolSpeed < 0.005 &&
+            Math.abs(pausedAngle) < TASK_YAW - 5 && paused.maximumPayloadTilt < 5 &&
+            getVacuumMetrics().attached,
+            'Pausing did not stop the arm in the middle of the transfer.',
+            { state: task.state, toolSpeed: toolSpeed, yaw: pausedAngle, stats: paused });
+        setDemo(true);
+        const resumed = advance(40, function () { return task.active; });
+        check(task.state === 'SUCCESS' && resumed.maximumPayloadTilt < 5,
+            'Task did not resume and finish after a pause.',
+            { state: task.state, failure: task.lastFailure });
+        results.push({ test: 'Pause, step and resume controls', passed: true });
+
+        // A manual target is reached with a smooth joint move.
+        resetSimulation();
+        applyPose('ready');
+        const manual = advance(6);
+        check(robot.joints.every(function (joint, index) {
+            return Math.abs(getJointAngle(joint) - POSES.ready[index]) < 0.5;
+        }) && manual.maximumCommandRate < 80 && toolSpeed < 0.005,
+        'Manual pose preset was not reached smoothly.', manual);
+        results.push({ test: 'Manual pose preset', passed: true });
 
         scenario = 'normal';
         resetSimulation();
@@ -157,7 +235,7 @@ export function runVacuumGripperTests() {
             'Reset leaked task bodies or meshes.');
         check(task.state === 'HOME' && task.successes === 0 && task.failures === 0 &&
             document.getElementById('demo').checked &&
-            !vacuumEnabled && document.getElementById('shapes').checked,
+            !vacuumEnabled && document.getElementById('shapes').checked && motionRate === 1,
             'Reset did not restore task and vacuum defaults.');
         results.push({ test: 'Twenty resets', passed: true });
         console.table(results);

@@ -1,4 +1,4 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 160, speed: 45, color: '#387ace', axis: 'y' },
@@ -21,12 +21,84 @@ const VACUUM_PRESSURE_MIN = 0;
 const VACUUM_PRESSURE_MAX = 15;
 const VACUUM_SEAL_GAP = 0.025;
 const VACUUM_SEAL_TILT = 10 * DEG;
-const PICK_JOINTS = [-35, 0, 60, 0, 115, 90];
-const PLACE_JOINTS = [35, 0, 60, 0, 115, 90];
-const CARRY_PICK_JOINTS = [-35, 0, 30, 0, 100, 90];
-const CARRY_PLACE_JOINTS = [35, 0, 30, 0, 100, 90];
-const OFF_ANGLE_PICK_JOINTS = [-35, 0, 60, 0, 103, 90];
-const INITIAL_TASK_JOINTS = PICK_JOINTS;
+const CONTACT_HOLD_TICKS = 4;
+
+// Task layout in cylindrical coordinates around the base axis. The cup points
+// straight down in every task pose.
+const TRAY_HEIGHT = 0.80;
+const TASK_RADIUS = 1.15;
+const TASK_YAW = 35;
+const LIFT_HEIGHT = 0.35;
+const RELEASE_CLEARANCE = 0.006;
+const OBJECT_HEIGHT = 0.24;
+// Cup tilt of the off-angle scenario (deg); too much to seal.
+const OFF_ANGLE_TILT = 12;
+// Height of the tool point (the cup centre) with the cup resting on an object
+// that stands on a tray.
+const PICK_TOOL_HEIGHT = TRAY_HEIGHT + OBJECT_HEIGHT / 2 + CUP_CONTACT_OFFSET;
+
+// Joint angles that hold the tool point at the given yaw, radius and height
+// with the cup pointing straight down, or tilted outward by `tiltDegrees`
+// (closed form for the planar shoulder / elbow pair; the wrist pitch sets the
+// tool direction).
+function graspJoints(yawDegrees, toolHeight, tiltDegrees) {
+    const links = RobotKinematics.linkOffsets;
+    const upper = links[1].y;
+    const forearm = links[2].y + links[3].y;
+    const hand = links[4].y + links[5].y;
+    const pitch = (180 - (tiltDegrees || 0)) * DEG;
+    const radius = TASK_RADIUS - hand * Math.sin(pitch);
+    const height = toolHeight - hand * Math.cos(pitch) -
+        (RobotKinematics.base.y + links[0].y);
+    const cosine = (radius * radius + height * height -
+        upper * upper - forearm * forearm) / (2 * upper * forearm);
+    const elbow = Math.acos(Math.max(-1, Math.min(1, cosine)));
+    const shoulder = Math.atan2(radius, height) -
+        Math.atan2(forearm * Math.sin(elbow), upper + forearm * Math.cos(elbow));
+    return [yawDegrees, shoulder / DEG, elbow / DEG, 0, (pitch - shoulder - elbow) / DEG, 90];
+}
+
+const PICK_JOINTS = graspJoints(-TASK_YAW, PICK_TOOL_HEIGHT);
+const CARRY_PICK_JOINTS = graspJoints(-TASK_YAW, PICK_TOOL_HEIGHT + LIFT_HEIGHT);
+const CARRY_PLACE_JOINTS = graspJoints(TASK_YAW, PICK_TOOL_HEIGHT + LIFT_HEIGHT);
+const PLACE_JOINTS = graspJoints(TASK_YAW, PICK_TOOL_HEIGHT + RELEASE_CLEARANCE);
+const PLACE_REST_JOINTS = graspJoints(TASK_YAW, PICK_TOOL_HEIGHT);
+// Off-angle approach: the cup is tilted and its lower rim just touches the
+// object, so there is contact but the faces are not parallel.
+const OFF_ANGLE_PICK_JOINTS = graspJoints(-TASK_YAW,
+    TRAY_HEIGHT + OBJECT_HEIGHT - 0.0005 +
+    CUP_DIAMETER / 2 * Math.sin(OFF_ANGLE_TILT * DEG) +
+    CUP_HEIGHT / 2 * Math.cos(OFF_ANGLE_TILT * DEG), OFF_ANGLE_TILT);
+
+// The arm starts on the object: flat, or tilted in the off-angle scenario.
+function initialTaskJoints() {
+    return scenario === 'off-angle' ? OFF_ANGLE_PICK_JOINTS : PICK_JOINTS;
+}
+
+// Joint servo: velocity command = command rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The command rate (feed-forward)
+// does the tracking; the gain only removes the remaining error.
+const JOINT_GAIN = 6;
+const JOINT_MAX_SPEED = 2.5;
+// Joint moves: acceleration limit as a multiple of the joint speed per second.
+const JOINT_ACCELERATION = 2.5;
+// Straight-line tool moves (m/s, m/s^2, deg/s).
+const LINEAR_SPEED = 0.35;
+const LINEAR_ACCELERATION = 1.0;
+const ANGULAR_SPEED = 60;
+const MOVE_MIN_SECONDS = 0.4;
+// Time to stop on / accelerate along a task move when it is paused / resumed.
+// Slow enough that the payload does not swing on the small cup.
+const PAUSE_RAMP_SECONDS = 0.8;
+// IK settings for following a straight-line move from the previous command.
+const TRACKING_IK = {
+    maxIterations: 12,
+    damping: 0.05,
+    maxStepDegrees: 5,
+    positionTolerance: 0.00002,
+    orientationTolerance: 0.002 * DEG,
+    multiStart: false
+};
 let canvas = document.getElementById('c');
 let engine;
 let scene;
@@ -43,6 +115,15 @@ let targetAxes;
 let targetPose;
 let ikResult;
 let physicsTicks = 0;
+let motion = null;
+let motionRate = 1;
+let taskMotion = null;
+let trackingLost = false;
+// True once the user has set a target by hand; continuous tracking then keeps
+// solving for it. Pausing the task does not count, so the arm simply stops.
+let manualGoal = false;
+let lastToolPosition = null;
+let toolSpeed = 0;
 let objectMass = 1.0;
 let vacuumEnabled = false;
 let vacuumPressureKPa = 5;
@@ -55,7 +136,6 @@ let everAttached = false;
 let leakStartTime = 0;
 let task;
 let pickPose;
-let placePose;
 let pickObjectPose;
 let placeObjectPose;
 let pickStation;
@@ -91,7 +171,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -112,7 +192,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -142,7 +222,8 @@ function createRobot(currentScene, shadow) {
     const constraints = [];
     const axes = [];
     const identity = BABYLON.Quaternion.Identity();
-    const homeFK = RobotKinematics.forward(INITIAL_TASK_JOINTS);
+    const initialJoints = initialTaskJoints();
+    const homeFK = RobotKinematics.forward(initialJoints);
     const rotations = homeFK.frames.map(function (frame) { return frame.rotation.clone(); });
     const pivots = homeFK.frames.map(function (frame) { return frame.position.clone(); });
     const toolEnd = pivots[5].add(rotate(new BABYLON.Vector3(0, 0.22, 0), rotations[5]));
@@ -211,10 +292,11 @@ function createRobot(currentScene, shadow) {
     sealRing.position.y = CUP_HEIGHT / 2 + 0.004;
     sealRing.material = material('vacuum-seal-material', '#f59e0b', currentScene);
     sealRing.isPickable = false;
-    const objectCenter = cupCenter.add(
-        rotate(new BABYLON.Vector3(0, CUP_CONTACT_OFFSET, 0), rotations[5]));
-    const object = link('grasp-object', { width: 0.36, height: 0.24, depth: 0.30 },
-        objectCenter, rotations[5], objectMass, '#d64b4b', BABYLON.PhysicsShapeType.BOX);
+    // The object always stands flat on the pick tray, whatever the arm pose.
+    const objectPose = vacuumObjectPose(RobotKinematics.forward(PICK_JOINTS));
+    const object = link('grasp-object', { width: 0.36, height: OBJECT_HEIGHT, depth: 0.30 },
+        objectPose.position, objectPose.rotation, objectMass, '#d64b4b',
+        BABYLON.PhysicsShapeType.BOX);
 
     function joint(index, parent, child) {
         const spec = JOINT_SPECS[index];
@@ -249,7 +331,8 @@ function createRobot(currentScene, shadow) {
         marker.isPickable = false;
         axes.push(marker);
         return { spec, constraint, parent, child, axis, motorAxis: A.ANGULAR_X,
-            target: INITIAL_TASK_JOINTS[index], command: INITIAL_TASK_JOINTS[index], torque: spec.torque };
+            target: initialJoints[index], command: initialJoints[index],
+            commandRate: 0, torque: spec.torque };
     }
 
     const joints = [
@@ -283,22 +366,20 @@ function createRobot(currentScene, shadow) {
     cupAggregate.shape.filterCollideMask = 2 | 4;
     cupAggregate.shape.material = { friction: 0.9, staticFriction: 0.9, restitution: 0 };
     objectAggregate.shape.material = { friction: 1.0, staticFriction: 1.0, restitution: 0 };
+    // Started and continued contact events refresh a tick stamp. The contact
+    // flag is derived from it once per physics step, with a short hold so
+    // that solver noise cannot make it chatter.
+    const vacuum = {
+        cup, cupAggregate, bellows, sealRing, object, objectAggregate,
+        lastContactTick: -100000, lastPlaceTick: -100000, objectOnPlace: false
+    };
     cupAggregate.body.setCollisionCallbackEnabled(true);
-    cupAggregate.body.setCollisionEndedCallbackEnabled(true);
     cupAggregate.body.getCollisionObservable().add(function (event) {
         if (event.collidedAgainst === objectAggregate.body) {
-            cupContact = true;
+            vacuum.lastContactTick = physicsTicks;
         }
     });
-    cupAggregate.body.getCollisionEndedObservable().add(function (event) {
-        if (event.collidedAgainst === objectAggregate.body) {
-            cupContact = false;
-        }
-    });
-    return {
-        joints, aggregates, constraints, axes, tool,
-        vacuum: { cup, cupAggregate, bellows, sealRing, object, objectAggregate }
-    };
+    return { joints, aggregates, constraints, axes, tool, vacuum };
 }
 
 function createFKVisualization(currentScene) {
@@ -352,7 +433,7 @@ function createScene() {
     currentScene.getPhysicsEngine().setTimeStep(TIME_STEP);
     currentScene.getPhysicsEngine().setSubTimeStep(TIME_STEP * 1000);
     const camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 2.5, Math.PI / 2.9,
-        5.6, new BABYLON.Vector3(0, 1.35, 0), currentScene);
+        5.4, new BABYLON.Vector3(0, 1.15, 0), currentScene);
     camera.attachControl(canvas, true);
     camera.lowerRadiusLimit = 2.5;
     camera.upperRadiusLimit = 12;
@@ -391,11 +472,10 @@ function createScene() {
     suctionArrow.rotationQuaternion = BABYLON.Quaternion.Identity();
     suctionArrow.isPickable = false;
     pickPose = RobotKinematics.forward(PICK_JOINTS);
-    placePose = RobotKinematics.forward(PLACE_JOINTS);
     pickObjectPose = vacuumObjectPose(pickPose);
-    placeObjectPose = vacuumObjectPose(placePose);
+    placeObjectPose = vacuumObjectPose(RobotKinematics.forward(PLACE_REST_JOINTS));
     function station(name, pose, color) {
-        const top = pose.position.y - 0.12;
+        const top = TRAY_HEIGHT;
         const base = BABYLON.MeshBuilder.CreateBox(name,
             { width: 0.72, height: top, depth: 0.72 }, currentScene);
         base.position.set(pose.position.x, top / 2, pose.position.z);
@@ -414,17 +494,10 @@ function createScene() {
     }
     pickStation = station('pick-tray', pickObjectPose, '#35a76f');
     placeStation = station('place-tray', placeObjectPose, '#397fd1');
-    robot.vacuum.objectOnPlace = false;
     robot.vacuum.objectAggregate.body.setCollisionCallbackEnabled(true);
-    robot.vacuum.objectAggregate.body.setCollisionEndedCallbackEnabled(true);
     robot.vacuum.objectAggregate.body.getCollisionObservable().add(function (event) {
         if (event.collidedAgainst === placeStation.body) {
-            robot.vacuum.objectOnPlace = true;
-        }
-    });
-    robot.vacuum.objectAggregate.body.getCollisionEndedObservable().add(function (event) {
-        if (event.collidedAgainst === placeStation.body) {
-            robot.vacuum.objectOnPlace = false;
+            robot.vacuum.lastPlaceTick = physicsTicks;
         }
     });
     targetPose = RobotKinematics.forward(JOINT_SPECS.map(function (spec) { return spec.home; }));
@@ -446,26 +519,133 @@ function getJointAngle(joint) {
     return Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG;
 }
 
+function smootherstep(value) {
+    const x = BABYLON.Scalar.Clamp(value, 0, 1);
+    return x * x * x * (x * (6 * x - 15) + 10);
+}
+
+// Shortest time for a rest-to-rest quintic move within a speed and an
+// acceleration limit (peak speed 1.875 d / T, peak acceleration 5.774 d / T^2).
+function quinticSeconds(distance, speed, acceleration) {
+    return Math.max(1.875 * distance / speed, Math.sqrt(5.774 * distance / acceleration));
+}
+
+function commandAngles() {
+    return robot.joints.map(function (joint) { return joint.command; });
+}
+
+// Joint-space move: every joint follows the same quintic time law, so all
+// joints start and stop together. The current command rate is blended out,
+// which lets a new move start while another one is still running.
+function startJointMove(angles, forTask) {
+    let duration = MOVE_MIN_SECONDS;
+    robot.joints.forEach(function (joint, index) {
+        duration = Math.max(duration, quinticSeconds(
+            Math.abs(angles[index] - joint.command),
+            joint.spec.speed, joint.spec.speed * JOINT_ACCELERATION));
+    });
+    motion = {
+        linear: false,
+        task: Boolean(forTask),
+        from: commandAngles(),
+        velocity: robot.joints.map(function (joint) { return joint.commandRate; }),
+        to: angles.slice(),
+        duration: duration,
+        elapsed: 0
+    };
+}
+
+// Straight-line move: the tool point follows a line (and the orientation a
+// slerp) with a quintic time law, and the IK tracks it from the last command.
+function startLinearMove(pose, speed, forTask) {
+    const from = RobotKinematics.forward(commandAngles());
+    motion = {
+        linear: true,
+        task: Boolean(forTask),
+        fromPose: { position: from.position.clone(), rotation: from.rotation.clone() },
+        toPose: { position: pose.position.clone(), rotation: pose.rotation.clone() },
+        duration: Math.max(MOVE_MIN_SECONDS,
+            quinticSeconds(BABYLON.Vector3.Distance(from.position, pose.position),
+                speed, LINEAR_ACCELERATION),
+            quinticSeconds(quaternionAngle(from.rotation, pose.rotation),
+                ANGULAR_SPEED, ANGULAR_SPEED * 2)),
+        elapsed: 0
+    };
+}
+
+// Advances the active move by one step and writes the joint commands.
+function updateCommand(dt) {
+    // A paused task move slows to a stop on its path instead of freezing.
+    const hold = Boolean(motion && motion.task && (!autoDemo || task.paused));
+    motionRate = BABYLON.Scalar.Clamp(
+        motionRate + (hold ? -dt : dt) / PAUSE_RAMP_SECONDS, 0, 1);
+    const previous = commandAngles();
+    if (motion) {
+        motion.elapsed = Math.min(motion.duration, motion.elapsed + dt * motionRate);
+        const progress = motion.elapsed / motion.duration;
+        const blend = smootherstep(progress);
+        let angles = previous;
+        if (motion.linear) {
+            const result = InverseKinematics.solve(previous, {
+                position: BABYLON.Vector3.Lerp(
+                    motion.fromPose.position, motion.toPose.position, blend),
+                rotation: BABYLON.Quaternion.Slerp(
+                    motion.fromPose.rotation, motion.toPose.rotation, blend)
+            }, JOINT_SPECS, TRACKING_IK);
+            // If the line leaves the workspace the command holds its last pose.
+            trackingLost = !result.converged;
+            if (result.converged) {
+                angles = result.angles;
+            }
+        } else {
+            // The initial command rate decays linearly to zero over the move.
+            const coast = motion.elapsed * (1 - progress / 2);
+            angles = motion.to.map(function (to, index) {
+                const from = motion.from[index] + motion.velocity[index] * coast;
+                return from + (to - from) * blend;
+            });
+        }
+        robot.joints.forEach(function (joint, index) {
+            joint.command = BABYLON.Scalar.Clamp(
+                angles[index], joint.spec.min, joint.spec.max);
+        });
+        if (progress >= 1) {
+            if (motion.task && taskMotion) {
+                taskMotion.done = true;
+            }
+            motion = null;
+        }
+    }
+    robot.joints.forEach(function (joint, index) {
+        joint.commandRate = (joint.command - previous[index]) / dt;
+    });
+}
+
 function updateMotors(dt) {
     if (autoDemo) {
         demoTime += dt;
     }
+    cupContact = physicsTicks - robot.vacuum.lastContactTick <= CONTACT_HOLD_TICKS;
+    robot.vacuum.objectOnPlace =
+        physicsTicks - robot.vacuum.lastPlaceTick <= CONTACT_HOLD_TICKS;
     updateVacuumForce();
+    const toolPosition = physicalToolPosition();
+    toolSpeed = lastToolPosition
+        ? BABYLON.Vector3.Distance(toolPosition, lastToolPosition) / dt : 0;
+    lastToolPosition = toolPosition;
     if (task && (autoDemo || !task.paused)) {
         task.update(dt, getTaskContext());
     }
     physicsTicks++;
-    if ((document.getElementById('continuous').checked || autoDemo) && physicsTicks % 10 === 0) {
+    if (!autoDemo && manualGoal && document.getElementById('continuous').checked &&
+        physicsTicks % 10 === 0) {
         solveTarget(false);
     }
+    updateCommand(dt);
     for (const joint of robot.joints) {
-        joint.target = BABYLON.Scalar.Clamp(joint.target, joint.spec.min, joint.spec.max);
-        const speed = joint.spec.speed * DEG;
-        const targetStep = BABYLON.Scalar.Clamp(
-            (joint.target - joint.command) * DEG, -speed * dt, speed * dt);
-        joint.command += targetStep / DEG;
         const error = (joint.command - getJointAngle(joint)) * DEG;
-        const velocity = BABYLON.Scalar.Clamp(6 * error, -1.5, 1.5);
+        const velocity = BABYLON.Scalar.Clamp(
+            joint.commandRate * DEG + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
         joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
     }
 }
@@ -477,7 +657,7 @@ function getVacuumMetrics() {
     const cupAxis = rotate(BABYLON.Axis.Y, vacuum.cup.rotationQuaternion).normalize();
     const objectAxis = rotate(BABYLON.Axis.Y, vacuum.object.rotationQuaternion).normalize();
     const cupFace = vacuum.cup.position.add(cupAxis.scale(CUP_HEIGHT / 2));
-    const objectFace = vacuum.object.position.subtract(objectAxis.scale(0.12));
+    const objectFace = vacuum.object.position.subtract(objectAxis.scale(OBJECT_HEIGHT / 2));
     const faceDelta = objectFace.subtract(cupFace);
     const gap = faceDelta.dot(cupAxis);
     const lateral = faceDelta.subtract(cupAxis.scale(gap)).length();
@@ -518,36 +698,42 @@ function updateVacuumForce() {
         const desiredForce = metrics.weight + objectMass * 6 +
             Math.abs(metrics.gap) * 500 + metrics.lateral * 400;
         suctionForce = Math.min(metrics.maxForce, desiredForce);
-        robot.vacuum.objectAggregate.body.applyForce(
-            metrics.pullDirection.scale(suctionForce),
-            robot.vacuum.object.position);
+        const pull = metrics.pullDirection.scale(suctionForce);
+        robot.vacuum.objectAggregate.body.applyForce(pull, robot.vacuum.object.position);
+        // The cup takes the opposite force, so the arm carries the payload.
+        robot.vacuum.cupAggregate.body.applyForce(pull.scale(-1), robot.vacuum.cup.position);
     }
     if (metrics.attached) {
         everAttached = true;
     }
 }
 
-function getTaskContext() {
+function physicalToolPosition() {
     robot.tool.computeWorldMatrix(true);
-    const physicalPosition = robot.tool.getAbsolutePosition().add(
+    return robot.tool.getAbsolutePosition().add(
         rotate(new BABYLON.Vector3(0, 0.08, 0), robot.tool.rotationQuaternion));
+}
+
+function getTaskContext() {
+    const physicalPosition = physicalToolPosition();
     const positionError = BABYLON.Vector3.Distance(targetPose.position, physicalPosition);
     const orientationError = quaternionAngle(targetPose.rotation, robot.tool.rotationQuaternion);
     const vacuum = robot.vacuum;
     const metrics = getVacuumMetrics();
     const objectVelocity = vacuum.objectAggregate.body.getLinearVelocity();
     vacuum.object.computeWorldMatrix(true);
-    const placeTop = placeObjectPose.position.y - 0.12;
     const objectBottom = vacuum.object.getBoundingInfo().boundingBox.minimumWorld.y;
     const objectAtPlace = vacuum.objectOnPlace &&
         BABYLON.Vector2.Distance(
             new BABYLON.Vector2(vacuum.object.position.x, vacuum.object.position.z),
-            new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z)) < 0.28 &&
-        Math.abs(objectBottom - placeTop) < 0.06 &&
-        objectVelocity.length() < 0.12;
+            new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z)) < 0.05 &&
+        Math.abs(objectBottom - TRAY_HEIGHT) < 0.02 &&
+        objectVelocity.length() < 0.05;
     return {
         positionError: positionError,
         orientationError: orientationError,
+        toolSpeed: toolSpeed,
+        motionDone: !taskMotion || taskMotion.done,
         sealEligible: metrics.sealEligible,
         attached: metrics.attached,
         objectAbovePick: vacuum.object.position.y > pickObjectPose.position.y + 0.22,
@@ -563,50 +749,60 @@ function vacuumObjectPose(toolPose) {
     };
 }
 
-function setTaskTarget(pose) {
-    targetPose = {
-        position: pose.position.clone(),
-        rotation: pose.rotation.clone()
-    };
-    syncTargetPoseControls();
-    solveTarget(true);
+// Sends the arm to a task pose given by its joint angles: a joint move, or a
+// straight tool line when `linear` is set. The angles are the IK solution of
+// the pose, so the diagnostics show a converged result.
+function setTaskMove(angles, linear, speed) {
+    setTargetFromAngles(angles);
+    ikResult = InverseKinematics.solve(angles, targetPose, JOINT_SPECS, TRACKING_IK);
+    robot.joints.forEach(function (joint, index) { joint.target = angles[index]; });
+    syncTargetControls();
+    taskMotion = { angles: angles.slice(), linear: Boolean(linear), speed: speed, done: false };
+    if (linear) {
+        startLinearMove(targetPose, speed || LINEAR_SPEED, true);
+    } else {
+        startJointMove(angles, true);
+    }
+}
+
+// Continues the task move after a pause. If a manual move took the arm away
+// in the meantime, it returns with a joint move.
+function resumeTaskMotion() {
+    if (!taskMotion || motion && motion.task) {
+        return;
+    }
+    const displaced = robot.joints.some(function (joint, index) {
+        return Math.abs(joint.command - taskMotion.angles[index]) > 0.01;
+    });
+    if (!taskMotion.done || displaced) {
+        setTaskMove(taskMotion.angles, false);
+    }
 }
 
 function enterTaskState(state) {
     if (state === 'HOME') {
-        setTargetFromAngles(scenario === 'off-angle' ? OFF_ANGLE_PICK_JOINTS : PICK_JOINTS);
+        setTaskMove(initialTaskJoints(), false);
         vacuumEnabled = false;
     } else if (state === 'CONTACT') {
-        if (scenario === 'off-angle') {
-            setTargetFromAngles(OFF_ANGLE_PICK_JOINTS);
-            solveTarget(true);
-        } else {
-            setTaskTarget(pickPose);
-        }
         vacuumEnabled = false;
     } else if (state === 'VACUUM_ON') {
-        setTaskTarget(pickPose);
         vacuumEnabled = true;
     } else if (state === 'LIFT') {
-        setTargetFromAngles(CARRY_PICK_JOINTS);
-        solveTarget(true);
+        setTaskMove(CARRY_PICK_JOINTS, true);
         vacuumEnabled = true;
         if (scenario === 'leaky') {
             leakStartTime = task.elapsed;
         }
     } else if (state === 'TRANSFER') {
-        setTargetFromAngles(CARRY_PLACE_JOINTS);
-        solveTarget(true);
+        setTaskMove(CARRY_PLACE_JOINTS, false);
         vacuumEnabled = true;
     } else if (state === 'DESCEND') {
-        setTaskTarget(placePose);
+        setTaskMove(PLACE_JOINTS, true);
         vacuumEnabled = true;
     } else if (state === 'VACUUM_OFF') {
-        setTaskTarget(placePose);
         vacuumEnabled = false;
-    } else if (state === 'RETREAT' || state === 'SUCCESS') {
-        setTargetFromAngles(CARRY_PLACE_JOINTS);
-        solveTarget(true);
+    } else if (state === 'RETREAT') {
+        setTaskMove(CARRY_PLACE_JOINTS, true);
         vacuumEnabled = false;
     }
     if (scenario === 'heavy') {
@@ -643,9 +839,7 @@ function updateReadouts() {
     if (autoDemo) {
         syncTargetPoseControls();
     }
-    robot.tool.computeWorldMatrix(true);
-    const physicalPosition = robot.tool.getAbsolutePosition().add(
-        rotate(new BABYLON.Vector3(0, 0.08, 0), robot.tool.rotationQuaternion));
+    const physicalPosition = physicalToolPosition();
     const physicalRotation = robot.tool.rotationQuaternion;
     const physicalPositionError = BABYLON.Vector3.Distance(targetPose.position, physicalPosition);
     const physicalOrientationError = quaternionAngle(targetPose.rotation, physicalRotation);
@@ -749,20 +943,31 @@ function formatVector(vector) {
     }).join(' / ') + ' m';
 }
 
-function solveTarget(force) {
-    const seed = robot.joints.map(getJointAngle);
+// Solves the IK for targetPose and starts a joint move to the solution. The
+// previous solution is the seed, so solving the same pose again changes nothing.
+function solveTarget(force, seedAngles) {
+    const seed = seedAngles || robot.joints.map(function (joint) { return joint.target; });
+    if (force) {
+        manualGoal = true;
+    }
     const result = InverseKinematics.solve(seed, targetPose, JOINT_SPECS, {
         maxIterations: force ? 120 : 36,
         damping: 0.08,
         maxStepDegrees: 5,
-        positionTolerance: 0.004,
-        orientationTolerance: 0.8 * DEG
+        positionTolerance: 0.0005,
+        orientationTolerance: 0.05 * DEG
     });
     if (!result.angles.every(Number.isFinite) || !result.withinLimits) {
         throw new Error('IK produced invalid joint values.');
     }
     ikResult = result;
     robot.joints.forEach(function (joint, index) { joint.target = result.angles[index]; });
+    const heading = motion && !motion.linear && !motion.task ? motion.to : commandAngles();
+    if (result.angles.some(function (angle, index) {
+        return Math.abs(angle - heading[index]) > 0.01;
+    })) {
+        startJointMove(result.angles, false);
+    }
     syncTargetControls();
     return result;
 }
@@ -813,11 +1018,12 @@ function applyPose(name) {
     setDemo(false);
     setTargetFromAngles(pose);
     document.getElementById('pose').value = name;
-    solveTarget(true);
+    solveTarget(true, pose);
 }
 
 function setDemo(enabled) {
     autoDemo = enabled;
+    manualGoal = false;
     demoTime = 0;
     document.getElementById('demo').checked = enabled;
     document.getElementById('pose').disabled = enabled;
@@ -831,6 +1037,7 @@ function setDemo(enabled) {
     if (task) {
         if (enabled) {
             task.start();
+            resumeTaskMotion();
         } else {
             task.pause();
         }
@@ -856,6 +1063,13 @@ function resetSimulation() {
     demoTime = 0;
     autoDemo = false;
     physicsTicks = 0;
+    motion = null;
+    motionRate = 1;
+    taskMotion = null;
+    trackingLost = false;
+    manualGoal = false;
+    lastToolPosition = null;
+    toolSpeed = 0;
     objectMass = scenario === 'heavy' ? 4 : 1;
     vacuumPressureKPa = scenario === 'low-pressure' ? 1.2 : 5;
     sealEfficiency = 0.95;

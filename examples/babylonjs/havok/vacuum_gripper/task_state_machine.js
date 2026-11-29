@@ -9,6 +9,7 @@ class VacuumGripperTask {
         this.cycles = 0;
         this.successes = 0;
         this.failures = 0;
+        this.lastFailure = '';
         this.failureMode = 'normal';
         this.stepRequested = false;
     }
@@ -58,73 +59,79 @@ class VacuumGripperTask {
         this.transition('FAIL');
     }
 
+    // A motion state ends when its move has finished and the tool has settled
+    // on the target pose.
+    arrive(next, timeoutReason, ready) {
+        if (ready) {
+            this.transition(next);
+        } else if (this.stateElapsed > VacuumGripperTask.MOVE_TIMEOUT) {
+            this.fail(timeoutReason);
+        }
+    }
+
     update(dt, context) {
         if (!this.active || this.paused && !this.stepRequested) {
             return;
         }
         this.elapsed += dt;
         this.stateElapsed += dt;
-        const ready = context.positionError < 0.16 && context.orientationError < 12;
+        const ready = context.motionDone &&
+            context.positionError < VacuumGripperTask.READY_POSITION &&
+            context.orientationError < VacuumGripperTask.READY_ORIENTATION &&
+            context.toolSpeed < VacuumGripperTask.READY_SPEED;
+        const released = !context.attached && this.stateElapsed > 0.5;
+        const leakReason = 'Vacuum leak released the payload';
         switch (this.state) {
         case 'HOME':
-            if (ready && this.stateElapsed > 1.5) {
-                this.transition('CONTACT');
+            if (this.stateElapsed > 1) {
+                this.arrive('CONTACT', 'Pick approach timeout', ready);
             }
             break;
         case 'CONTACT':
-            if (context.sealEligible && ready && this.stateElapsed > 1) {
+            if (context.sealEligible && ready && this.stateElapsed > 0.5) {
                 this.transition('VACUUM_ON');
             } else if (this.stateElapsed > 6) {
                 this.fail('No usable vacuum seal');
             }
             break;
         case 'VACUUM_ON':
-            if (context.attached && this.stateElapsed > 1.25) {
+            if (context.attached && this.stateElapsed > 1) {
                 this.transition('LIFT');
             } else if (this.stateElapsed > 4) {
                 this.fail('Insufficient suction force');
             }
             break;
         case 'LIFT':
-            if (!context.attached && this.stateElapsed > 0.5) {
-                this.fail(this.failureMode === 'leaky' ? 'Vacuum leak released the payload' : 'Payload dropped during lift');
-            } else if (context.objectAbovePick && ready && this.stateElapsed > 2) {
-                this.transition('TRANSFER');
-            } else if (this.stateElapsed > 10) {
-                this.fail('Lift timeout');
+            if (released) {
+                this.fail(this.failureMode === 'leaky' ? leakReason : 'Payload dropped during lift');
+            } else {
+                this.arrive('TRANSFER', 'Lift timeout', ready && context.objectAbovePick);
             }
             break;
         case 'TRANSFER':
-            if (!context.attached && this.stateElapsed > 0.5) {
-                this.fail(this.failureMode === 'leaky' ? 'Vacuum leak released the payload' : 'Payload dropped during transfer');
-            } else if (ready && this.stateElapsed > 2.5) {
-                this.transition('DESCEND');
-            } else if (this.stateElapsed > 10) {
-                this.fail('Transfer timeout');
+            if (released) {
+                this.fail(this.failureMode === 'leaky'
+                    ? leakReason : 'Payload dropped during transfer');
+            } else {
+                this.arrive('DESCEND', 'Transfer timeout', ready);
             }
             break;
         case 'DESCEND':
-            if (!context.attached && this.stateElapsed > 0.5) {
+            if (released) {
                 this.fail('Payload dropped during placement');
-            } else if (ready && this.stateElapsed > 2) {
-                this.transition('VACUUM_OFF');
-            } else if (this.stateElapsed > 10) {
-                this.fail('Place descent timeout');
+            } else {
+                this.arrive('VACUUM_OFF', 'Place descent timeout', ready);
             }
             break;
         case 'VACUUM_OFF':
-            if (context.objectAtPlace && !context.attached && this.stateElapsed > 1.5) {
+            if (context.objectAtPlace && !context.attached && this.stateElapsed > 0.5) {
                 this.transition('RETREAT');
             } else if (this.stateElapsed > 8) {
                 this.fail('Release or placement failed');
             }
             break;
         case 'RETREAT':
-            if (context.objectAtPlace && ready && this.stateElapsed > 1.5) {
-                this.transition('SUCCESS');
-            } else if (this.stateElapsed > 8) {
-                this.fail('Retreat timeout');
-            }
+            this.arrive('SUCCESS', 'Retreat timeout', ready && context.objectAtPlace);
             break;
         }
         if (this.stepRequested) {
@@ -133,3 +140,10 @@ class VacuumGripperTask {
         }
     }
 }
+
+// Tool error (m, deg) and speed (m/s) that count as having arrived.
+VacuumGripperTask.READY_POSITION = 0.015;
+VacuumGripperTask.READY_ORIENTATION = 2;
+VacuumGripperTask.READY_SPEED = 0.02;
+// Seconds a motion state may take before it is reported as a failure.
+VacuumGripperTask.MOVE_TIMEOUT = 10;
