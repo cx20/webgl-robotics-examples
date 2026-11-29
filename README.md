@@ -767,7 +767,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 |:--|:--|
 | Leg IK | Home foot target round-tripped; unreachable target rejected |
 | Four-foot stand | All four contacts held; body speed settled below 0.001 m/s |
-| Crawl and Trot | Completed in about 29.1 s and advanced about 1.31 m for 1.21 m commanded; stance-foot slip about 16 mm, pitch within 0.2 deg |
+| Crawl and Trot | With a 180 mm step at 0.50 Hz, the robot advanced 2.91 m in 29.0 s for 2.71 m commanded. Stance-foot slip was 49 mm and pitch stayed within 0.2 deg. |
 | Payload | 10 kg total physical body mass completed the sequence |
 | Low friction | About 1.3 m of stance-foot slip caused an explicit crawl failure |
 | Low torque | Body collapsed and standing failed with insufficient joint torque |
