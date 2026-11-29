@@ -36,7 +36,18 @@ horizontal moving platform.
   platform-orientation property.
 - The platform position comes from the Havok closed chain; it is not assigned by
   a transform in the control loop.
-- Circle, polygon, vertical sweep and payload stages run from a task state machine.
+- The platform follows a smooth Cartesian command. Demo paths start and stop at
+  rest (trapezoidal speed on the circle and sweep, point-to-point moves along
+  the polygon edges), and every new target is reached by a blended move, so the
+  command never jumps. Pausing ramps the path speed down instead of stopping dead.
+- Each shoulder is driven by the feed-forward target rate plus a low position
+  gain. A high gain makes the closed chain oscillate, so the gain only removes
+  the remaining error. This sample steps physics at **240 Hz**.
+- Shoulder limits are expressed relative to the home pose the constraint is
+  created in, so the motors never push against their own limit.
+- Circle, polygon, vertical sweep and payload stages run from a task state
+  machine. A stage ends when its path is traced and the platform has settled
+  within 10 mm; losing the path by more than 50 mm for 1 s is a failure.
 - Ideal, target and physical positions, orientation drift and rod constraint error
   are displayed independently.
 
@@ -48,6 +59,7 @@ examples/
         index.html
         index.js
         delta_kinematics.js
+        delta_trajectory.js
         task_state_machine.js
 ```
 
@@ -757,19 +769,21 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 
 ### Delta Robot validation
 
-Initial validation on Windows / Chromium (VS Code integrated browser):
+Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 | Check | Result |
 |:--|:--|
 | Analytic IK / FK | Home and offset targets round-tripped with error below 0.001 m |
-| Unreachable target | Rejected without generating invalid shoulder angles |
-| Physical tracking | Offset target tracked within about 0.07 m; settled speed RMS was about 0.017 m/s |
+| Unreachable target | Rejected without generating invalid shoulder angles; the platform held its position |
+| Reference paths | Circle, polygon, sweep and payload paths start and stop at rest |
+| Physical tracking | Offset target reached within about 0.2 mm; at most about 1 mm behind the command during the move |
 | Platform orientation | Orientation guide kept drift at 0.00 deg during the regression |
-| Full demo | Circle, polygon, vertical sweep and 1.5 kg payload stage completed in about 32.0 s |
-| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Full demo | Circle, polygon, vertical sweep and 1.5 kg payload stage completed in about 34.5 s; tracking error at most about 1 mm, rod constraint error about 0.3 mm |
+| Pause / Step / Resume | Paused clock remained fixed and the platform stopped smoothly; the demo resumed and completed |
+| Torque loss | Zero shoulder torque was reported as "Platform lost the commanded path" |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
 | Reset | 20 repeats restored 12 physics bodies / 34 meshes and HOME state |
-| WebGL 2 and WebGPU | Full regression passed without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 ### Mobile Robot validation
 

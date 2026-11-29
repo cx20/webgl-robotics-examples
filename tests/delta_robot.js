@@ -1,27 +1,50 @@
 // Run from the Delta Robot sample's browser console; no test framework or build is required.
 export function runDeltaRobotTests() {
     const results = [];
-    function check(condition, message) {
+    function check(condition, message, details) {
         if (!condition) {
-            throw new Error(message);
+            throw new Error(message + (details ? ' ' + JSON.stringify(details) : ''));
         }
     }
+    function platformError(reference) {
+        return BABYLON.Vector3.Distance(reference, robot.platform.position);
+    }
+    // Steps the simulation and records how well the platform follows the command.
     function advance(seconds, inspect) {
+        const stats = {
+            maximumTrackingError: 0,
+            maximumCommandSpeed: 0,
+            maximumConstraintError: 0,
+            maximumOrientationError: 0
+        };
+        const previousCommand = commandPosition.clone();
         for (let i = 0; i < Math.round(seconds / TIME_STEP); i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-            if (inspect) {
-                inspect();
+            stats.maximumTrackingError = Math.max(
+                stats.maximumTrackingError, platformError(commandPosition));
+            stats.maximumCommandSpeed = Math.max(stats.maximumCommandSpeed,
+                BABYLON.Vector3.Distance(previousCommand, commandPosition) / TIME_STEP);
+            previousCommand.copyFrom(commandPosition);
+            if (i % 12 === 0) {
+                stats.maximumConstraintError = Math.max(
+                    stats.maximumConstraintError, constraintError());
+                stats.maximumOrientationError = Math.max(stats.maximumOrientationError,
+                    quaternionAngle(BABYLON.Quaternion.Identity(),
+                        robot.platform.rotationQuaternion));
+            }
+            if (inspect && inspect(i) === false) {
+                break;
             }
         }
         updateReadouts();
+        return stats;
     }
     function runTarget(target, seconds) {
         setDemo(false);
         targetPosition.copyFrom(target);
         const result = solveTarget(true);
         const samples = [];
-        for (let i = 0; i < seconds / TIME_STEP; i++) {
-            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+        const stats = advance(seconds, function (i) {
             if (i >= (seconds - 2) / TIME_STEP && i % 12 === 0) {
                 samples.push({
                     position: robot.platform.position.clone(),
@@ -29,17 +52,18 @@ export function runDeltaRobotTests() {
                     angles: robot.joints.map(getJointAngle)
                 });
             }
-        }
-        updateReadouts();
+        });
         const speedRms = Math.sqrt(samples.reduce(function (sum, sample) {
             return sum + sample.speed * sample.speed;
         }, 0) / samples.length);
         return {
             reachable: result.reachable,
-            positionError: BABYLON.Vector3.Distance(targetPosition, robot.platform.position),
+            positionError: platformError(targetPosition),
             orientationError: quaternionAngle(
                 BABYLON.Quaternion.Identity(), robot.platform.rotationQuaternion),
             constraintError: constraintError(),
+            maximumTrackingError: stats.maximumTrackingError,
+            maximumCommandSpeed: stats.maximumCommandSpeed,
             angles: robot.joints.map(getJointAngle),
             settledSpeedRms: speedRms,
             settledPositionRange: [0, 1, 2].map(function (axis) {
@@ -76,19 +100,41 @@ export function runDeltaRobotTests() {
         check(!unreachable.reachable, 'Unreachable Delta target was accepted.');
         results.push({ test: 'Unreachable target rejection', passed: true });
 
+        // Every demo path must start and stop at rest and stay continuous.
+        for (const name of ['CIRCLE', 'POLYGON', 'Z_SWEEP', 'PAYLOAD']) {
+            const duration = DeltaTrajectory.duration(name);
+            const home = DeltaKinematics.homePosition;
+            const point = function (time) { return DeltaTrajectory.position(name, home, time); };
+            let maximumStep = 0;
+            for (let time = 0; time < duration; time += TIME_STEP) {
+                maximumStep = Math.max(maximumStep,
+                    BABYLON.Vector3.Distance(point(time), point(time + TIME_STEP)));
+            }
+            check(duration > 0 && maximumStep / TIME_STEP < 0.2 &&
+                BABYLON.Vector3.Distance(point(0), point(TIME_STEP)) / TIME_STEP < 0.002 &&
+                BABYLON.Vector3.Distance(point(duration - TIME_STEP), point(duration)) /
+                    TIME_STEP < 0.002 &&
+                DeltaKinematics.inverse(point(duration / 3)).reachable,
+                'Delta reference path ' + name + ' is not smooth.');
+        }
+        results.push({ test: 'Smooth reference paths', passed: true });
+
         resetSimulation();
         setDemo(false);
-        const tracking = runTarget(offsetTarget, 8);
-        check(tracking.reachable && tracking.positionError < 0.15 &&
-            tracking.orientationError < 3 && tracking.constraintError < 0.12,
-            'Physical Delta platform did not track the analytic target.');
-        check(tracking.settledSpeedRms < 0.08 &&
-            tracking.settledPositionRange.every(function (range) { return range < 0.03; }) &&
-            tracking.settledAngleRange.every(function (range) { return range < 6; }),
-            'Delta platform did not settle without visible jitter.');
+        const tracking = runTarget(offsetTarget, 4);
+        check(tracking.reachable && tracking.positionError < 0.003 &&
+            tracking.orientationError < 1 && tracking.constraintError < 0.003,
+            'Physical Delta platform did not reach the analytic target.', tracking);
+        check(tracking.maximumTrackingError < 0.005 && tracking.maximumCommandSpeed < 0.4,
+            'Delta platform did not follow the point-to-point move smoothly.', tracking);
+        check(tracking.settledSpeedRms < 0.005 &&
+            tracking.settledPositionRange.every(function (range) { return range < 0.001; }) &&
+            tracking.settledAngleRange.every(function (range) { return range < 0.2; }),
+            'Delta platform did not settle without visible jitter.', tracking);
         results.push({
             test: 'Physical XYZ tracking',
             positionErrorMeters: tracking.positionError,
+            maximumTrackingErrorMeters: tracking.maximumTrackingError,
             orientationErrorDegrees: tracking.orientationError,
             constraintErrorMeters: tracking.constraintError,
             settledSpeedRmsMetersPerSecond: tracking.settledSpeedRms,
@@ -96,33 +142,71 @@ export function runDeltaRobotTests() {
             settledAngleRangeDegrees: tracking.settledAngleRange
         });
 
+        const heldPosition = robot.platform.position.clone();
+        targetPosition.set(2, 2, 2);
+        solveTarget(true);
+        advance(1);
+        check(!targetReachable && platformError(heldPosition) < 0.001,
+            'Unreachable manual target moved the Delta platform.');
+        results.push({ test: 'Unreachable manual target holds position', passed: true });
+
         resetSimulation();
         setDemo(true);
-        for (let i = 0; i < 50 / TIME_STEP && task.active; i++) {
-            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-        }
+        const demo = advance(60, function () { return task.active; });
         check(task.state === 'SUCCESS' && task.successes === 1,
-            'Delta Auto Demo did not complete all trajectory stages.');
-        check(BABYLON.Vector3.Distance(
-            DeltaKinematics.homePosition, robot.platform.position) < 0.15 &&
-            quaternionAngle(BABYLON.Quaternion.Identity(), robot.platform.rotationQuaternion) < 3,
-            'Delta platform did not finish near home with a level orientation.');
+            'Delta Auto Demo did not complete all trajectory stages.',
+            { state: task.state, failure: task.lastFailure });
+        check(demo.maximumTrackingError < 0.005 && demo.maximumConstraintError < 0.003 &&
+            demo.maximumOrientationError < 1 && demo.maximumCommandSpeed < 0.4,
+            'Delta Auto Demo did not track its reference path smoothly.', demo);
+        const cycleSeconds = task.elapsed;
+        advance(2);
+        check(platformError(DeltaKinematics.homePosition) < 0.003 &&
+            quaternionAngle(BABYLON.Quaternion.Identity(), robot.platform.rotationQuaternion) < 1,
+            'Delta platform did not finish at home with a level orientation.');
         results.push({
             test: 'Full Delta Auto Demo',
-            cycleSeconds: task.elapsed,
-            finalPositionErrorMeters: BABYLON.Vector3.Distance(
-                DeltaKinematics.homePosition, robot.platform.position)
+            cycleSeconds: cycleSeconds,
+            maximumTrackingErrorMeters: demo.maximumTrackingError,
+            maximumConstraintErrorMeters: demo.maximumConstraintError,
+            maximumCommandSpeedMetersPerSecond: demo.maximumCommandSpeed,
+            finalPositionErrorMeters: platformError(DeltaKinematics.homePosition)
         });
 
         resetSimulation();
-        task.pause();
+        advance(60, function () {
+            return !(task.state === 'CIRCLE' && demoPhase === 'trace' && patternTime > 3);
+        });
+        setDemo(false);
         const before = task.elapsed;
-        advance(2);
+        const pausedTime = patternTime;
+        const paused = advance(2);
         check(task.elapsed === before, 'Paused Delta task advanced its state machine.');
+        check(patternTime - pausedTime < 0.5 && paused.maximumTrackingError < 0.005 &&
+            robot.platformAggregate.body.getLinearVelocity().length() < 0.005,
+            'Pausing did not bring the Delta platform to a smooth stop.', paused);
         task.step();
         scene._advancePhysicsEngineStep(TIME_STEP * 1000);
         check(task.elapsed > before, 'Step Task did not advance the Delta state machine.');
-        results.push({ test: 'Pause and step controls', passed: true });
+        setDemo(true);
+        const resumed = advance(60, function () { return task.active; });
+        check(task.state === 'SUCCESS' && resumed.maximumTrackingError < 0.005,
+            'Delta Auto Demo did not resume smoothly after a pause.', resumed);
+        results.push({ test: 'Pause, step and resume controls', passed: true });
+
+        resetSimulation();
+        advance(3);
+        robot.joints.forEach(function (joint) {
+            joint.torque = 0;
+            joint.constraint.setAxisMotorMaxForce(joint.motorAxis, 0);
+        });
+        advance(5);
+        check(task.state === 'FAIL' && task.lastFailure === 'Platform lost the commanded path' &&
+            robot.joints.every(function (joint) {
+                return getJointAngle(joint) <= DeltaKinematics.geometry.maxAngle + 1;
+            }), 'Torque loss was not reported as a tracking failure.',
+            { state: task.state, failure: task.lastFailure });
+        results.push({ test: 'Torque loss failure', failure: task.lastFailure });
 
         resetSimulation();
         setDemo(true);
