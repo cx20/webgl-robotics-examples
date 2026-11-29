@@ -28,8 +28,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/HavokPhysics_umd.js"></script>
   <script defer src="../cdn-loader.js?v=20261128"></script>
-  <script defer src="walking_task.js?v=20261129"></script>
-  <script defer src="index.js?v=20261129b"></script>
+  <script defer src="walking_task.js?v=20261129b"></script>
+  <script defer src="index.js?v=20261129c"></script>
 </head>
 <body>
   <main>
@@ -39,7 +39,7 @@
   <aside>
     <h1>Humanoid Robot</h1>
     <small id="status" role="status">Loading renderer and Havok…</small>
-    <p>Green soles show floor contact. Each of the six steps counts when the swing foot leaves the floor and lands ahead.</p>
+    <p>Green soles show floor contact. The torso advances at a steady 0.2 m/s while the feet take turns; each of the six steps counts when the swing foot leaves the floor and lands ahead.</p>
     <fieldset id="controls" disabled>
       <label for="scenario">Scenario</label>
       <select id="scenario">

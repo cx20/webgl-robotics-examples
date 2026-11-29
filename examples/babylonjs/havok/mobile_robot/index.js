@@ -4,7 +4,24 @@ const WHEEL_TORQUE_DEFAULT = 30;
 const CHASSIS_MASS = 3;
 const PAYLOAD_MASS = 4;
 const SENSOR_LENGTH = 3;
+// Distance at which the robot turns toward the next waypoint, and at which
+// the final goal counts as reached.
 const GOAL_TOLERANCE = 0.22;
+const FINAL_TOLERANCE = 0.04;
+// The drive axle sits this far behind the chassis centre. Its midpoint is the
+// point that differential-drive kinematics describes, so it is the origin of
+// the robot pose.
+const AXLE_OFFSET = 0.28;
+// Speed and acceleration limits of the commanded motion (m/s, rad/s and per
+// second). Commands are slewed, so the wheels never get a step in speed.
+const MAX_LINEAR_SPEED = 0.55;
+const MAX_ANGULAR_SPEED = 1.0;
+const LINEAR_ACCELERATION = 0.6;
+const ANGULAR_ACCELERATION = 2.5;
+// Planned stops use this share of the acceleration limits.
+const BRAKING_SHARE = 0.7;
+const OBSTACLE_STOP_DISTANCE = 0.55;
+const SPIN_TARGET_YAW = 1.35;
 let canvas = document.getElementById('c');
 let engine;
 let scene;
@@ -16,6 +33,8 @@ let autoDemo = true;
 let scenario = 'normal';
 let targetLinearSpeed = 0;
 let targetAngularSpeed = 0;
+let commandLinear = 0;
+let commandAngular = 0;
 let actualWheelSpeedLeft = 0;
 let actualWheelSpeedRight = 0;
 let wheelFriction = 0.95;
@@ -124,7 +143,7 @@ function createRobot(currentScene, shadow) {
     const chassis = BABYLON.MeshBuilder.CreateBox('robot-chassis', {
         width: 0.82, height: 0.30, depth: 1.12
     }, currentScene);
-    chassis.position.set(0, 0.42, 0);
+    chassis.position.set(0, 0.42, -AXLE_OFFSET);
     chassis.rotationQuaternion = BABYLON.Quaternion.Identity();
     chassis.material = material('robot-chassis-material', '#387ace', currentScene);
     chassis.receiveShadows = true;
@@ -142,8 +161,8 @@ function createRobot(currentScene, shadow) {
 
     function wheel(name, side, color) {
         const center = new BABYLON.Vector3(
-            side * DifferentialDrive.constants.trackWidth / 2,
-            DifferentialDrive.constants.wheelRadius, 0.28);
+            side * DifferentialDrive.constants.wheelSeparation / 2,
+            DifferentialDrive.constants.wheelRadius, 0);
         const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {
             diameter: DifferentialDrive.constants.wheelRadius * 2,
             height: 0.12, tessellation: 40
@@ -211,7 +230,7 @@ function createRobot(currentScene, shadow) {
     const caster = BABYLON.MeshBuilder.CreateSphere('caster-wheel', {
         diameter: 0.24, segments: 24
     }, currentScene);
-    caster.position.set(0, 0.12, -0.46);
+    caster.position.set(0, 0.12, -0.46 - AXLE_OFFSET);
     caster.rotationQuaternion = BABYLON.Quaternion.Identity();
     caster.material = material('caster-material', '#64748b', currentScene);
     caster.receiveShadows = true;
@@ -333,7 +352,7 @@ function createScene() {
         sensorRays.push(ray);
     }
     chassisTrail = new BABYLON.TrailMesh(
-        'chassis-trail', robot.chassis, currentScene, 0.012, 300, false);
+        'chassis-trail', physicalMarker, currentScene, 0.012, 300, false);
     chassisTrail.material = material('chassis-trail-material', '#2563eb', currentScene);
     odometryTrail = new BABYLON.TrailMesh(
         'odometry-trail', odometryMarker, currentScene, 0.010, 300, false);
@@ -399,66 +418,91 @@ function updateSensors() {
     });
 }
 
+// Wheel encoders: the spin of each wheel relative to the chassis, about the
+// axle. Positive speed drives the robot forward.
 function updateOdometry(dt) {
-    const wheelSpeedWorldLeft = -robot.wheels[0].aggregate.body.getAngularVelocity()
-        .dot(BABYLON.Axis.X);
-    const wheelSpeedWorldRight = -robot.wheels[1].aggregate.body.getAngularVelocity()
-        .dot(BABYLON.Axis.X);
-    actualWheelSpeedLeft = wheelSpeedWorldLeft;
-    actualWheelSpeedRight = wheelSpeedWorldRight;
+    const axle = rotate(BABYLON.Axis.X, robot.chassis.rotationQuaternion);
+    const chassisRate = robot.chassisAggregate.body.getAngularVelocity().dot(axle);
+    actualWheelSpeedLeft = chassisRate -
+        robot.wheels[0].aggregate.body.getAngularVelocity().dot(axle);
+    actualWheelSpeedRight = chassisRate -
+        robot.wheels[1].aggregate.body.getAngularVelocity().dot(axle);
     const twist = DifferentialDrive.twist(actualWheelSpeedLeft, actualWheelSpeedRight);
+    // Integrate along the heading at the middle of the step.
+    const heading = odometry.yaw + twist.angular * dt / 2;
+    odometry.x += -Math.sin(heading) * twist.linear * dt;
+    odometry.z += -Math.cos(heading) * twist.linear * dt;
     odometry.yaw = DifferentialDrive.wrapAngle(odometry.yaw + twist.angular * dt);
-    odometry.x += -Math.sin(odometry.yaw) * twist.linear * dt;
-    odometry.z += -Math.cos(odometry.yaw) * twist.linear * dt;
     odometry.distance += Math.abs(twist.linear * dt);
 }
 
+// Highest speed from which a stop within `distance` is still possible.
+function brakingSpeed(distance, acceleration) {
+    return Math.sqrt(2 * BRAKING_SHARE * acceleration * Math.max(0, distance));
+}
+
+// Desired forward and turning speed of the waypoint controller.
 function controllerCommand() {
-    if (!task || task.state === 'HOME' || task.state === 'STOP' || task.state === 'SUCCESS' ||
-        task.state === 'FAIL') {
-        return { linear: 0, angular: 0 };
-    }
-    if (scenario === 'obstacle' && sensorDistances[1] < 0.55) {
-        obstacleStopped = true;
+    if (!task || task.state !== 'DRIVE') {
         return { linear: 0, angular: 0 };
     }
     if (scenario === 'spin') {
-        if (Math.abs(physicalYaw - 1.35) < 0.08) {
+        const error = DifferentialDrive.wrapAngle(SPIN_TARGET_YAW - physicalYaw);
+        if (Math.abs(error) < 0.01 && Math.abs(commandAngular) < 0.03) {
             allGoalsReached = true;
-            return { linear: 0, angular: 0 };
         }
-        return { linear: 0, angular: 0.55 };
+        return {
+            linear: 0,
+            angular: allGoalsReached ? 0 : Math.sign(error) *
+                Math.min(0.55, brakingSpeed(Math.abs(error), ANGULAR_ACCELERATION))
+        };
     }
     if (goalIndex >= goals.length) {
         allGoalsReached = true;
         return { linear: 0, angular: 0 };
     }
+    const pose = getPhysicalPose();
     const goal = goals[goalIndex];
-    const dx = goal.x - robot.chassis.position.x;
-    const dz = goal.z - robot.chassis.position.z;
+    const dx = goal.x - pose.x;
+    const dz = goal.z - pose.z;
     const distance = Math.hypot(dx, dz);
-    if (distance < GOAL_TOLERANCE) {
+    const last = goalIndex === goals.length - 1;
+    if (distance < (last ? FINAL_TOLERANCE : GOAL_TOLERANCE)) {
         goalIndex++;
-        if (goalIndex >= goals.length) {
-            allGoalsReached = true;
-            return { linear: 0, angular: 0 };
-        }
         return controllerCommand();
     }
-    const desiredHeading = Math.atan2(-dx, -dz);
-    const headingError = DifferentialDrive.wrapAngle(desiredHeading - physicalYaw);
-    const linear = BABYLON.Scalar.Clamp(distance * 0.38, 0, 0.55) *
-        Math.max(0.12, Math.cos(headingError));
-    const angular = BABYLON.Scalar.Clamp(headingError * 1.8, -1.0, 1.0);
-    return { linear: linear, angular: angular };
+    // Keep the speed through the waypoints and brake only for the final goal.
+    let remaining = distance;
+    for (let index = goalIndex; index < goals.length - 1; index++) {
+        remaining += BABYLON.Vector3.Distance(goals[index], goals[index + 1]);
+    }
+    const headingError = DifferentialDrive.wrapAngle(Math.atan2(-dx, -dz) - physicalYaw);
+    let linear = Math.min(MAX_LINEAR_SPEED, brakingSpeed(remaining, LINEAR_ACCELERATION)) *
+        Math.max(0.1, Math.cos(headingError));
+    if (scenario === 'obstacle') {
+        // Brake so that the robot comes to rest at the stop distance.
+        const clearance = sensorDistances[1] - OBSTACLE_STOP_DISTANCE;
+        linear = Math.min(linear, brakingSpeed(clearance, LINEAR_ACCELERATION));
+        if (clearance < 0.03 && commandLinear < 0.03) {
+            obstacleStopped = true;
+        }
+    }
+    // Close to the goal the bearing is ill-defined, so the turn is faded out.
+    const angular = BABYLON.Scalar.Clamp(
+        headingError * 1.8, -MAX_ANGULAR_SPEED, MAX_ANGULAR_SPEED) * Math.min(1, distance / 0.15);
+    return { linear: obstacleStopped ? 0 : linear, angular: obstacleStopped ? 0 : angular };
 }
 
-function updateWheelMotors() {
-    const command = autoDemo ? controllerCommand() : {
+function updateWheelMotors(dt) {
+    const desired = autoDemo ? controllerCommand() : {
         linear: targetLinearSpeed,
         angular: targetAngularSpeed
     };
-    const speeds = DifferentialDrive.wheelSpeeds(command.linear, command.angular);
+    commandLinear += BABYLON.Scalar.Clamp(desired.linear - commandLinear,
+        -LINEAR_ACCELERATION * dt, LINEAR_ACCELERATION * dt);
+    commandAngular += BABYLON.Scalar.Clamp(desired.angular - commandAngular,
+        -ANGULAR_ACCELERATION * dt, ANGULAR_ACCELERATION * dt);
+    const speeds = DifferentialDrive.wheelSpeeds(commandLinear, commandAngular);
     robot.wheels[0].targetSpeed = BABYLON.Scalar.Clamp(speeds.left, -8, 8);
     robot.wheels[1].targetSpeed = BABYLON.Scalar.Clamp(speeds.right, -8, 8);
     robot.wheels.forEach(function (wheel) {
@@ -471,7 +515,7 @@ function updatePhysics(dt) {
     physicalYaw = getPhysicalYaw();
     updateSensors();
     updateOdometry(dt);
-    updateWheelMotors();
+    updateWheelMotors(dt);
     if (task && (autoDemo || !task.paused)) {
         task.update(dt, {
             speed: robot.chassisAggregate.body.getLinearVelocity().length(),
@@ -484,31 +528,30 @@ function updatePhysics(dt) {
 
 function enterTaskState(state) {
     if (state === 'HOME' || state === 'STOP') {
+        // The slewed command brings the wheels to rest.
         targetLinearSpeed = 0;
         targetAngularSpeed = 0;
-        for (const wheel of robot.wheels) {
-            wheel.targetSpeed = 0;
-            wheel.constraint.setAxisMotorTarget(wheel.motorAxis, 0);
-        }
     }
     document.getElementById('task-state').textContent = state;
 }
 
+// Slip ratio: how much the speed of the wheel surface differs from the speed
+// of the wheel centre over the ground.
 function wheelSlip(wheel) {
     const speed = wheel.side < 0 ? actualWheelSpeedLeft : actualWheelSpeedRight;
-    const centerSpeed = wheel.aggregate.body.getLinearVelocity().dot(forwardDirection());
-    if (Math.abs(speed) < 0.15) {
-        return 0;
-    }
-    const expectedLinearSpeed = speed * DifferentialDrive.constants.wheelRadius;
-    return BABYLON.Scalar.Clamp(
-        1 - centerSpeed / Math.max(0.01, expectedLinearSpeed), 0, 1);
+    const rolling = speed * DifferentialDrive.constants.rollingRadius;
+    const ground = wheel.aggregate.body.getLinearVelocity().dot(forwardDirection());
+    return BABYLON.Scalar.Clamp(Math.abs(rolling - ground) /
+        Math.max(0.15, Math.abs(rolling), Math.abs(ground)), 0, 1);
 }
 
+// The robot pose is the midpoint of the drive axle and the chassis heading.
 function getPhysicalPose() {
+    const left = robot.wheels[0].mesh.position;
+    const right = robot.wheels[1].mesh.position;
     return {
-        x: robot.chassis.position.x,
-        z: robot.chassis.position.z,
+        x: (left.x + right.x) / 2,
+        z: (left.z + right.z) / 2,
         yaw: physicalYaw
     };
 }
@@ -600,6 +643,8 @@ function resetSimulation() {
     physicsTicks = 0;
     targetLinearSpeed = 0;
     targetAngularSpeed = 0;
+    commandLinear = 0;
+    commandAngular = 0;
     wheelFriction = scenario === 'low-friction' ? 0.12 : 0.95;
     payloadMass = scenario === 'payload' ? PAYLOAD_MASS : 0;
     scene = createScene();

@@ -20,12 +20,21 @@ export function runHumanoidRobotTests() {
         let stableStand = 0;
         let tookOff = false;
         let startZ = 0;
+        let maxPitch = 0;
+        let minForward = Infinity;
+        let maxForward = -Infinity;
         for (let i = 0; i < 14 / DT; i++) {
             const previous = task.phase;
             const count = task.count;
             const swing = count % 2;
             const foot = legs[swing];
             advance();
+            maxPitch = Math.max(maxPitch, Math.abs(torso.rotationQuaternion.toEulerAngles().x));
+            if (previous === 'Swing' || previous === 'Shift') {
+                const forward = torso.physicsBody.getLinearVelocity().z;
+                minForward = Math.min(minForward, forward);
+                maxForward = Math.max(maxForward, forward);
+            }
             if (previous === 'Stand' && legs.every(leg => leg.contact) && speed < 0.05) {
                 stableStand += DT;
             } else if (previous === 'Stand') {
@@ -56,7 +65,8 @@ export function runHumanoidRobotTests() {
             if (task.phase === 'Complete' || task.phase === 'Failed') break;
         }
         const result = { scenario: name, phase: task.phase, reason: task.reason, seconds: task.time,
-            meters: torso.position.z, slipMeters: slip, landings, holds, stableStand, stableStop };
+            meters: torso.position.z, slipMeters: slip, pitchDegrees: maxPitch * 180 / Math.PI,
+            forwardSpeed: [minForward, maxForward], landings, holds, stableStand, stableStop };
         results.push(result);
         return result;
     }
@@ -64,12 +74,18 @@ export function runHumanoidRobotTests() {
     engine.stopRenderLoop();
     try {
         const normal = run('normal');
-        check(normal.phase === 'Complete' && normal.seconds <= 8 && normal.meters >= 0.8 &&
+        check(normal.phase === 'Complete' && normal.seconds <= 8 &&
+            normal.meters >= 0.95 && normal.meters <= 1.05 &&
             normal.stableStop >= 1 && normal.landings.join() === 'Left,Right,Left,Right,Left,Right',
             'Six-step walk failed: ' + JSON.stringify(normal));
+        // The torso keeps moving forward at a steady speed and stays upright.
+        check(normal.pitchDegrees < 1 && normal.forwardSpeed[0] > -0.08 &&
+            normal.forwardSpeed[1] < 0.36 && normal.slipMeters < 0.05,
+            'Six-step walk was not smooth: ' + JSON.stringify(normal));
         const balance = run('balance');
         check(balance.phase === 'Complete' && balance.stableStand >= 5 &&
-            balance.holds.every(seconds => seconds >= 0.5), 'Single-leg holds failed');
+            balance.holds.every(seconds => seconds >= 0.5) && balance.pitchDegrees < 0.5,
+            'Single-leg holds failed: ' + JSON.stringify(balance));
         const friction = run('low-friction');
         check(friction.phase === 'Failed' && friction.reason === 'Support feet slipped' &&
             friction.slipMeters > normal.slipMeters, 'Low-friction slip was not detected');
@@ -80,7 +96,13 @@ export function runHumanoidRobotTests() {
         select('normal');
         while (ticks < 240 && !task.leftGround) advance();
         check(task.leftGround, 'First swing did not lift off');
-        legs[0].foot.physicsBody.shape.filterCollideMask = 0;
+        // Give the airborne sole a shape that passes through the floor. Havok
+        // keeps an existing contact pair when only the filter of a shape changes.
+        const ghost = new BABYLON.PhysicsShapeBox(V.Zero(), BABYLON.Quaternion.Identity(),
+            new V(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH), scene);
+        ghost.filterMembershipMask = 4;
+        ghost.filterCollideMask = 0;
+        legs[0].foot.physicsBody.shape = ghost;
         for (let i = 0; i < 3 / DT && task.phase !== 'Failed'; i++) advance();
         check(task.phase === 'Failed' && task.count === 0, 'Counted a landing without floor contact');
         results.push({ test: 'Missing touchdown', passed: true });

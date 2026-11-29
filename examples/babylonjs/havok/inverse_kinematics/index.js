@@ -1,4 +1,4 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 100, speed: 45, color: '#387ace', axis: 'y' },
@@ -13,6 +13,39 @@ const POSES = {
     ready: [0, -55, 105, 0, 35, 0],
     horizontal: [35, 0, 0, 0, 0, 0],
     folded: [-75, -70, 130, 90, -100, 135]
+};
+// Auto Demo: the target pose is the forward kinematics of joints that swing
+// around a centre pose (deg, rad/s), and the IK follows it. The centre and
+// the amplitudes keep the path away from the arm's singularities: the wrist
+// centre never reaches the base axis, and J3 and J5 never reach 0 deg.
+const DEMO_CENTER = [0, 10, 60, 20, 35, 0];
+const DEMO_AMPLITUDES = [40, 18, 25, 35, 15, 40];
+const DEMO_FREQUENCIES = [0.22, 0.30, 0.37, 0.43, 0.49, 0.55];
+// The demo motion fades in over this time, so it starts without a jump in speed.
+const DEMO_RAMP_SECONDS = 2;
+// Joint servo: velocity command = command rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The command rate (feed-forward)
+// does the tracking; the gain only removes the remaining error.
+const JOINT_GAIN = 6;
+const JOINT_MAX_SPEED = 2.5;
+// Joint moves: acceleration limit as a multiple of the joint speed per second.
+const JOINT_ACCELERATION = 2.5;
+const MOVE_MIN_SECONDS = 0.4;
+// Time to coast to rest when Auto Demo is switched off.
+const STOP_SECONDS = 0.4;
+// IK settings for following the moving demo target from the previous command,
+// and the largest pose error (m, deg) of a solution that is still followed.
+const TRACKING_POSITION_ERROR = 0.0005;
+const TRACKING_ORIENTATION_ERROR = 0.05;
+// Largest change of a joint command in one step while following (deg).
+const TRACKING_MAX_STEP = 1;
+const TRACKING_IK = {
+    maxIterations: 12,
+    damping: 0.05,
+    maxStepDegrees: 5,
+    positionTolerance: 0.00002,
+    orientationTolerance: 0.002 * DEG,
+    multiStart: false
 };
 let canvas = document.getElementById('c');
 let engine;
@@ -30,6 +63,11 @@ let targetAxes;
 let targetPose;
 let ikResult;
 let physicsTicks = 0;
+let motion = null;
+let demoTracing = false;
+// True once the user has set a target by hand; continuous tracking then keeps
+// solving for it.
+let manualGoal = false;
 
 function reportError(error) {
     console.error(error);
@@ -59,7 +97,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -80,7 +118,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -197,7 +235,7 @@ function createRobot(currentScene, shadow) {
         marker.isPickable = false;
         axes.push(marker);
         return { spec, constraint, parent, child, axis, motorAxis: A.ANGULAR_X,
-            target: spec.home, command: spec.home, torque: spec.torque };
+            target: spec.home, command: spec.home, commandRate: 0, torque: spec.torque };
     }
 
     const joints = [
@@ -316,28 +354,116 @@ function getJointAngle(joint) {
     return Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG;
 }
 
-function updateMotors(dt) {
-    if (autoDemo) {
-        demoTime += dt;
-        const amplitudes = [40, 18, 25, 35, 28, 40];
-        const frequencies = [0.22, 0.30, 0.37, 0.43, 0.49, 0.55];
-        const demoAngles = robot.joints.map(function (joint, index) {
-            return joint.spec.home + amplitudes[index] * Math.sin(demoTime * frequencies[index]);
+function smootherstep(value) {
+    const x = BABYLON.Scalar.Clamp(value, 0, 1);
+    return x * x * x * (x * (6 * x - 15) + 10);
+}
+
+// Shortest time for a rest-to-rest quintic move within a speed and an
+// acceleration limit (peak speed 1.875 d / T, peak acceleration 5.774 d / T^2).
+function quinticSeconds(distance, speed, acceleration) {
+    return Math.max(1.875 * distance / speed, Math.sqrt(5.774 * distance / acceleration));
+}
+
+function commandAngles() {
+    return robot.joints.map(function (joint) { return joint.command; });
+}
+
+// Joint-space move: every joint follows the same quintic time law, so all
+// joints start and stop together. The current command rate is blended out,
+// which lets a new move start while another one is still running.
+function startJointMove(angles, seconds) {
+    let duration = seconds || MOVE_MIN_SECONDS;
+    if (!seconds) {
+        robot.joints.forEach(function (joint, index) {
+            duration = Math.max(duration, quinticSeconds(
+                Math.abs(angles[index] - joint.command),
+                joint.spec.speed, joint.spec.speed * JOINT_ACCELERATION));
         });
-        setTargetFromAngles(demoAngles, false);
     }
+    motion = {
+        from: commandAngles(),
+        velocity: robot.joints.map(function (joint) { return joint.commandRate; }),
+        to: angles.slice(),
+        duration: duration,
+        elapsed: 0
+    };
+}
+
+// Lets the arm coast to rest from its current command rate.
+function stopSmoothly() {
+    startJointMove(robot.joints.map(function (joint) {
+        return joint.command + joint.commandRate * STOP_SECONDS / 2;
+    }), STOP_SECONDS);
+}
+
+// Auto Demo step: move the target pose along its path and let the IK follow
+// it from the previous command, so the joint solution stays continuous.
+function traceDemo(dt) {
+    demoTime += dt;
+    const scale = smootherstep(demoTime / DEMO_RAMP_SECONDS);
+    setTargetFromAngles(robot.joints.map(function (joint, index) {
+        return DEMO_CENTER[index] + scale * DEMO_AMPLITUDES[index] *
+            Math.sin(demoTime * DEMO_FREQUENCIES[index]);
+    }), false);
+    ikResult = InverseKinematics.solve(commandAngles(), targetPose, JOINT_SPECS, TRACKING_IK);
+    if (ikResult.positionError >= TRACKING_POSITION_ERROR ||
+        ikResult.orientationError >= TRACKING_ORIENTATION_ERROR) {
+        return;
+    }
+    robot.joints.forEach(function (joint, index) { joint.target = ikResult.angles[index]; });
+    if (ikResult.angles.some(function (angle, index) {
+        return Math.abs(angle - robot.joints[index].command) > TRACKING_MAX_STEP;
+    })) {
+        // The solution is not next to the command: catch up with a joint move
+        // instead of jumping.
+        startJointMove(ikResult.angles);
+        return;
+    }
+    robot.joints.forEach(function (joint, index) { joint.command = ikResult.angles[index]; });
+}
+
+// Advances the joint commands by one step.
+function updateCommand(dt) {
+    const previous = commandAngles();
+    if (motion) {
+        motion.elapsed = Math.min(motion.duration, motion.elapsed + dt);
+        const progress = motion.elapsed / motion.duration;
+        const blend = smootherstep(progress);
+        // The initial command rate decays linearly to zero over the move.
+        const coast = motion.elapsed * (1 - progress / 2);
+        robot.joints.forEach(function (joint, index) {
+            const from = motion.from[index] + motion.velocity[index] * coast;
+            joint.command = BABYLON.Scalar.Clamp(
+                from + (motion.to[index] - from) * blend, joint.spec.min, joint.spec.max);
+        });
+        if (progress >= 1) {
+            motion = null;
+        }
+    } else if (autoDemo) {
+        // The demo path starts once the arm has reached its centre pose.
+        if (!demoTracing) {
+            demoTracing = true;
+            demoTime = 0;
+        }
+        traceDemo(dt);
+    }
+    robot.joints.forEach(function (joint, index) {
+        joint.commandRate = (joint.command - previous[index]) / dt;
+    });
+}
+
+function updateMotors(dt) {
     physicsTicks++;
-    if ((document.getElementById('continuous').checked || autoDemo) && physicsTicks % 10 === 0) {
+    if (!autoDemo && manualGoal && document.getElementById('continuous').checked &&
+        physicsTicks % 10 === 0) {
         solveTarget(false);
     }
+    updateCommand(dt);
     for (const joint of robot.joints) {
-        joint.target = BABYLON.Scalar.Clamp(joint.target, joint.spec.min, joint.spec.max);
-        const speed = joint.spec.speed * DEG;
-        const targetStep = BABYLON.Scalar.Clamp(
-            (joint.target - joint.command) * DEG, -speed * dt, speed * dt);
-        joint.command += targetStep / DEG;
         const error = (joint.command - getJointAngle(joint)) * DEG;
-        const velocity = BABYLON.Scalar.Clamp(6 * error, -1.5, 1.5);
+        const velocity = BABYLON.Scalar.Clamp(
+            joint.commandRate * DEG + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
         joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
     }
 }
@@ -399,20 +525,31 @@ function formatVector(vector) {
     }).join(' / ') + ' m';
 }
 
-function solveTarget(force) {
-    const seed = robot.joints.map(getJointAngle);
+// Solves the IK for targetPose and starts a joint move to the solution. The
+// previous solution is the seed, so solving the same pose again changes nothing.
+function solveTarget(force, seedAngles) {
+    const seed = seedAngles || robot.joints.map(function (joint) { return joint.target; });
+    if (force) {
+        manualGoal = true;
+    }
     const result = InverseKinematics.solve(seed, targetPose, JOINT_SPECS, {
         maxIterations: force ? 120 : 36,
         damping: 0.08,
         maxStepDegrees: 5,
-        positionTolerance: 0.004,
-        orientationTolerance: 0.8 * DEG
+        positionTolerance: 0.0005,
+        orientationTolerance: 0.05 * DEG
     });
     if (!result.angles.every(Number.isFinite) || !result.withinLimits) {
         throw new Error('IK produced invalid joint values.');
     }
     ikResult = result;
     robot.joints.forEach(function (joint, index) { joint.target = result.angles[index]; });
+    const heading = motion ? motion.to : commandAngles();
+    if (result.angles.some(function (angle, index) {
+        return Math.abs(angle - heading[index]) > 0.01;
+    })) {
+        startJointMove(result.angles);
+    }
     syncTargetControls();
     return result;
 }
@@ -463,11 +600,25 @@ function applyPose(name) {
     setDemo(false);
     setTargetFromAngles(pose);
     document.getElementById('pose').value = name;
-    solveTarget(true);
+    solveTarget(true, pose);
 }
 
 function setDemo(enabled) {
+    if (enabled) {
+        // The demo path starts at its centre pose, so move there first.
+        if (commandAngles().some(function (angle, index) {
+            return Math.abs(angle - DEMO_CENTER[index]) > 0.01;
+        })) {
+            setTargetFromAngles(DEMO_CENTER, false);
+            robot.joints.forEach(function (joint, index) { joint.target = DEMO_CENTER[index]; });
+            startJointMove(DEMO_CENTER);
+        }
+    } else if (autoDemo && demoTracing) {
+        stopSmoothly();
+    }
     autoDemo = enabled;
+    demoTracing = false;
+    manualGoal = false;
     demoTime = 0;
     document.getElementById('demo').checked = enabled;
     document.getElementById('pose').disabled = enabled;
@@ -496,6 +647,9 @@ function resetSimulation() {
     demoTime = 0;
     autoDemo = false;
     physicsTicks = 0;
+    motion = null;
+    demoTracing = false;
+    manualGoal = false;
     scene = createScene();
     syncControls();
 }
@@ -518,14 +672,14 @@ function syncControls() {
     document.getElementById('continuous').checked = true;
     setDemo(true);
     setPhysicsShapes(true);
-    setTargetFromAngles(JOINT_SPECS.map(function (spec) { return spec.home; }));
     for (const joint of robot.joints) {
         const name = joint.spec.name;
         document.getElementById(name + '-torque').value = joint.torque;
         document.getElementById(name + '-torque-value').textContent = joint.torque + ' N m';
     }
+    ikResult = InverseKinematics.solve(DEMO_CENTER, targetPose, JOINT_SPECS, TRACKING_IK);
     syncTargetControls();
-    solveTarget(true);
+    syncTargetPoseControls();
     updateReadouts();
 }
 

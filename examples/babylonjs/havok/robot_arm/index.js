@@ -1,10 +1,24 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
-    { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 100, color: '#387ace' },
-    { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 90, color: '#e89538' },
-    { name: 'J3', label: 'Elbow pitch', min: -135, max: 135, home: 60, torque: 45, color: '#20a69a' }
+    { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 100, speed: 45, color: '#387ace' },
+    { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 90, speed: 45, color: '#e89538' },
+    { name: 'J3', label: 'Elbow pitch', min: -135, max: 135, home: 60, torque: 45, speed: 45, color: '#20a69a' }
 ];
+// Auto Demo: each joint swings around its home angle (deg, rad/s).
+const DEMO_AMPLITUDES = [85, 25, 35];
+const DEMO_FREQUENCIES = [0.35, 0.5, 0.65];
+// Joint servo: velocity command = command rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The command rate (feed-forward)
+// does the tracking; the gain only removes the remaining error.
+const JOINT_GAIN = 6;
+const JOINT_MAX_SPEED = 2.5;
+// The joint command follows its target as a critically damped second-order
+// system (natural frequency in rad/s) inside the joint speed limit. The
+// acceleration limit, a multiple of the speed limit per second, is just high
+// enough to brake from full speed without overshoot.
+const FOLLOW_RATE = 6;
+const FOLLOW_ACCELERATION = 13;
 let canvas = document.getElementById('c');
 let engine;
 let scene;
@@ -42,7 +56,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -64,7 +78,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -176,7 +190,8 @@ function createRobot(currentScene, shadow) {
             shadow.addShadowCaster(cover);
         }
         return { spec, constraint, parent, child, axis, motorAxis,
-            target: spec.home, command: spec.home, torque: spec.torque };
+            target: spec.home, targetRate: 0, command: spec.home, commandRate: 0,
+            torque: spec.torque };
     }
 
     const joints = [
@@ -246,20 +261,38 @@ function getJointAngle(joint) {
     return Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG;
 }
 
+// Moves the joint command toward its target without a jump in speed. The
+// target rate is fed forward, so a smoothly moving target is followed
+// without lag.
+function followTarget(joint, dt) {
+    const speed = joint.spec.speed;
+    const acceleration = BABYLON.Scalar.Clamp(
+        FOLLOW_RATE * FOLLOW_RATE * (joint.target - joint.command) +
+        2 * FOLLOW_RATE * (joint.targetRate - joint.commandRate),
+        -FOLLOW_ACCELERATION * speed, FOLLOW_ACCELERATION * speed);
+    joint.commandRate = BABYLON.Scalar.Clamp(
+        joint.commandRate + acceleration * dt, -speed, speed);
+    joint.command += joint.commandRate * dt;
+}
+
 function updateMotors(dt) {
     if (autoDemo) {
         demoTime += dt;
-        robot.joints[0].target = 85 * Math.sin(demoTime * 0.35);
-        robot.joints[1].target = -25 + 25 * Math.sin(demoTime * 0.5);
-        robot.joints[2].target = 60 + 35 * Math.sin(demoTime * 0.65);
+        robot.joints.forEach(function (joint, index) {
+            const phase = demoTime * DEMO_FREQUENCIES[index];
+            joint.target = joint.spec.home + DEMO_AMPLITUDES[index] * Math.sin(phase);
+            joint.targetRate = DEMO_AMPLITUDES[index] * DEMO_FREQUENCIES[index] * Math.cos(phase);
+        });
     }
     for (const joint of robot.joints) {
         joint.target = BABYLON.Scalar.Clamp(joint.target, joint.spec.min, joint.spec.max);
-        const step = BABYLON.Scalar.Clamp(joint.target - joint.command, -45 * dt, 45 * dt);
-        joint.command += step;
+        followTarget(joint, dt);
+    }
+    for (const joint of robot.joints) {
         // Outer position loop; Havok's torque-limited motor closes the velocity loop.
         const error = (joint.command - getJointAngle(joint)) * DEG;
-        const velocity = BABYLON.Scalar.Clamp(6 * error, -1.5, 1.5);
+        const velocity = BABYLON.Scalar.Clamp(
+            joint.commandRate * DEG + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
         joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
     }
 }
@@ -283,6 +316,8 @@ function updateReadouts() {
 function setDemo(enabled) {
     autoDemo = enabled;
     demoTime = 0;
+    // A target set by hand does not move, so nothing is fed forward.
+    robot.joints.forEach(function (joint) { joint.targetRate = 0; });
     document.getElementById('demo').checked = enabled;
     for (const joint of robot.joints) {
         document.getElementById(joint.spec.name + '-target').disabled = enabled;

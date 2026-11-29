@@ -46,6 +46,48 @@ export function runForwardKinematicsTests() {
     }
     engine.stopRenderLoop();
     try {
+        // Commands start and stop without a jump in speed, and the arm follows
+        // the moving Auto Demo target without lag.
+        {
+            resetSimulation();
+            setDemo(false);
+            const rates = robot.joints.map(function () { return 0; });
+            let maximumRateStep = 0;
+            const watch = function () {
+                robot.joints.forEach(function (joint, index) {
+                    maximumRateStep = Math.max(
+                        maximumRateStep, Math.abs(joint.commandRate - rates[index]));
+                    rates[index] = joint.commandRate;
+                });
+            };
+            const slider = document.getElementById('J1-target');
+            slider.value = 120;
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            advance(6, watch);
+            applyPose('folded');
+            advance(8, watch);
+            setDemo(true);
+            let maximumLag = 0;
+            advance(30, function () {
+                watch();
+                // The arm first has to catch up with the demo target.
+                if (demoTime > 6) {
+                    for (const joint of robot.joints) {
+                        maximumLag = Math.max(
+                            maximumLag, Math.abs(joint.target - getJointAngle(joint)));
+                    }
+                }
+            });
+            check(maximumRateStep < 6 && maximumLag < 2.5,
+                'Joint commands were not smooth or lagged behind the Auto Demo target: ' +
+                maximumRateStep.toFixed(2) + ' deg/s per step, ' + maximumLag.toFixed(2) + ' deg.');
+            results.push({
+                test: 'Smooth joint commands',
+                maximumRateStepDegreesPerSecond: maximumRateStep,
+                maximumDemoLagDegrees: maximumLag
+            });
+        }
+
         const zero = RobotKinematics.forward([0, 0, 0, 0, 0, 0]);
         check(BABYLON.Vector3.Distance(zero.position, new BABYLON.Vector3(0, 3.7, 0)) < 1e-9,
             'FK zero pose is not the known vertical tool position.');

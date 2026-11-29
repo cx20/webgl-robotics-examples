@@ -1,4 +1,4 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 100, speed: 45, color: '#387ace', axis: 'y' },
@@ -14,6 +14,25 @@ const POSES = {
     horizontal: [35, 0, 0, 0, 0, 0],
     folded: [-75, -70, 130, 90, -100, 135]
 };
+// Auto Demo: each joint swings around its home angle (deg, rad/s). The peak
+// rate of every joint stays below its speed limit.
+const DEMO_AMPLITUDES = [75, 35, 55, 100, 70, 110];
+const DEMO_FREQUENCIES = [0.25, 0.34, 0.42, 0.50, 0.57, 0.64];
+// Joint servo: velocity command = command rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The command rate (feed-forward)
+// does the tracking; the gain only removes the remaining error.
+const JOINT_GAIN = 6;
+const JOINT_MAX_SPEED = 2.5;
+// The joint command follows its target as a critically damped second-order
+// system (natural frequency in rad/s) inside the joint speed limit. The
+// acceleration limit, a multiple of the speed limit per second, is just high
+// enough to brake from full speed without overshoot.
+const FOLLOW_RATE = 6;
+const FOLLOW_ACCELERATION = 13;
+// Pose presets use a quintic joint move. Its acceleration limit is a multiple
+// of the joint speed per second.
+const JOINT_ACCELERATION = 2.5;
+const MOVE_MIN_SECONDS = 0.4;
 let canvas = document.getElementById('c');
 let engine;
 let scene;
@@ -22,6 +41,7 @@ let robot;
 let physicsViewer;
 let demoTime = 0;
 let autoDemo = false;
+let motion = null;
 
 function reportError(error) {
     console.error(error);
@@ -51,7 +71,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -72,7 +92,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -200,7 +220,8 @@ function createRobot(currentScene, shadow) {
         marker.isPickable = false;
         axes.push(marker);
         return { spec, constraint, parent, child, axis, motorAxis: A.ANGULAR_X,
-            target: spec.home, command: spec.home, torque: spec.torque };
+            target: spec.home, targetRate: 0, command: spec.home, commandRate: 0,
+            torque: spec.torque };
     }
 
     const joints = [
@@ -270,23 +291,93 @@ function getJointAngle(joint) {
     return Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG;
 }
 
+// Moves the joint command toward its target without a jump in speed. The
+// target rate is fed forward, so a smoothly moving target is followed
+// without lag.
+function followTarget(joint, dt) {
+    const speed = joint.spec.speed;
+    const acceleration = BABYLON.Scalar.Clamp(
+        FOLLOW_RATE * FOLLOW_RATE * (joint.target - joint.command) +
+        2 * FOLLOW_RATE * (joint.targetRate - joint.commandRate),
+        -FOLLOW_ACCELERATION * speed, FOLLOW_ACCELERATION * speed);
+    joint.commandRate = BABYLON.Scalar.Clamp(
+        joint.commandRate + acceleration * dt, -speed, speed);
+    joint.command += joint.commandRate * dt;
+}
+
+function smootherstep(value) {
+    const x = BABYLON.Scalar.Clamp(value, 0, 1);
+    return x * x * x * (x * (6 * x - 15) + 10);
+}
+
+// Shortest time for a rest-to-rest quintic move within a speed and an
+// acceleration limit (peak speed 1.875 d / T, peak acceleration 5.774 d / T^2).
+function quinticSeconds(distance, speed, acceleration) {
+    return Math.max(1.875 * distance / speed, Math.sqrt(5.774 * distance / acceleration));
+}
+
+// Joint-space move: every joint follows the same quintic time law, so all
+// joints start and stop together. The current command rate is blended out,
+// which lets a move start while the arm is still moving.
+function startJointMove(angles) {
+    let duration = MOVE_MIN_SECONDS;
+    robot.joints.forEach(function (joint, index) {
+        duration = Math.max(duration, quinticSeconds(
+            Math.abs(angles[index] - joint.command),
+            joint.spec.speed, joint.spec.speed * JOINT_ACCELERATION));
+    });
+    motion = {
+        from: robot.joints.map(function (joint) { return joint.command; }),
+        velocity: robot.joints.map(function (joint) { return joint.commandRate; }),
+        to: angles.slice(),
+        duration: duration,
+        elapsed: 0
+    };
+}
+
+// Advances the joint commands by one step: along the active quintic move, or
+// following the joint targets.
+function updateCommand(dt) {
+    if (!motion) {
+        for (const joint of robot.joints) {
+            followTarget(joint, dt);
+        }
+        return;
+    }
+    motion.elapsed = Math.min(motion.duration, motion.elapsed + dt);
+    const progress = motion.elapsed / motion.duration;
+    const blend = smootherstep(progress);
+    // The initial command rate decays linearly to zero over the move.
+    const coast = motion.elapsed * (1 - progress / 2);
+    robot.joints.forEach(function (joint, index) {
+        const from = motion.from[index] + motion.velocity[index] * coast;
+        const command = from + (motion.to[index] - from) * blend;
+        joint.commandRate = (command - joint.command) / dt;
+        joint.command = command;
+    });
+    if (progress >= 1) {
+        motion = null;
+    }
+}
+
 function updateMotors(dt) {
     if (autoDemo) {
         demoTime += dt;
-        const amplitudes = [75, 35, 55, 100, 70, 120];
-        const frequencies = [0.25, 0.34, 0.42, 0.50, 0.57, 0.64];
         robot.joints.forEach(function (joint, index) {
-            joint.target = joint.spec.home + amplitudes[index] * Math.sin(demoTime * frequencies[index]);
+            const phase = demoTime * DEMO_FREQUENCIES[index];
+            joint.target = joint.spec.home + DEMO_AMPLITUDES[index] * Math.sin(phase);
+            joint.targetRate = DEMO_AMPLITUDES[index] * DEMO_FREQUENCIES[index] * Math.cos(phase);
         });
     }
     for (const joint of robot.joints) {
         joint.target = BABYLON.Scalar.Clamp(joint.target, joint.spec.min, joint.spec.max);
-        const speed = joint.spec.speed * DEG;
-        const targetStep = BABYLON.Scalar.Clamp(
-            (joint.target - joint.command) * DEG, -speed * dt, speed * dt);
-        joint.command += targetStep / DEG;
+    }
+    updateCommand(dt);
+    for (const joint of robot.joints) {
+        // Outer position loop; Havok's torque-limited motor closes the velocity loop.
         const error = (joint.command - getJointAngle(joint)) * DEG;
-        const velocity = BABYLON.Scalar.Clamp(6 * error, -1.5, 1.5);
+        const velocity = BABYLON.Scalar.Clamp(
+            joint.commandRate * DEG + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
         joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
     }
 }
@@ -314,12 +405,16 @@ function applyPose(name) {
     }
     setDemo(false);
     robot.joints.forEach(function (joint, index) { joint.target = pose[index]; });
+    startJointMove(pose);
     syncTargetControls();
 }
 
 function setDemo(enabled) {
     autoDemo = enabled;
     demoTime = 0;
+    motion = null;
+    // A target set by hand does not move, so nothing is fed forward.
+    robot.joints.forEach(function (joint) { joint.targetRate = 0; });
     document.getElementById('demo').checked = enabled;
     document.getElementById('pose').disabled = enabled;
     for (const joint of robot.joints) {
@@ -389,6 +484,8 @@ function setupControls() {
         document.getElementById(spec.name + '-target').addEventListener('input', function (event) {
             const joint = robot.joints.find(function (entry) { return entry.spec.name === spec.name; });
             joint.target = Number(event.target.value);
+            // A slider takes over from a running preset move.
+            motion = null;
             document.getElementById(spec.name + '-target-value').textContent = joint.target.toFixed(1) + ' deg';
             document.getElementById('pose').value = '';
         });
