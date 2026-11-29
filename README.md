@@ -239,16 +239,30 @@ The palm is fixed to the wrist, while each finger is driven by a
 one symmetric target; left and right fingers move in opposite directions.
 
 - Yellow / cyan fingers are dynamic rigid bodies.
-- The red object is a separate dynamic body, initially centered between the fingers.
+- The red object is a separate dynamic body. It starts on a pedestal, centered
+  between the fingers. The pedestal is narrow enough to fit between the long
+  fingers, so they can reach past the object while it stands there.
+- The two finger motors are force limited, so their limits are biased to keep a
+  squeezed object centered, like the synchronizing mechanism of a real parallel
+  gripper.
 - Finger force controls the `LINEAR_X` motor max force in N for each finger.
 - Finger friction is applied to both physical finger shapes and affects contact.
 - Object mass can be changed from 0.2 to 5 kg.
-- Collision start/end callbacks drive `GRASPED`, `SLIPPING`, `DROPPED`,
-  `SEARCHING` and `OPEN` status.
+- Finger contacts, grip force and the measured sliding speed drive the
+  `GRASPED`, `SLIPPING`, `DROPPED`, `SEARCHING` and `OPEN` status, once per
+  physics step.
 - Slip distance is measured in the palm's local frame, so arm motion does not
-  inflate the reported object slip.
-- Auto Demo first grasps a 1 kg object, lifts with a strong grip, reduces force to
-  demonstrate slip/drop, attempts recovery and finally opens.
+  inflate the reported object slip. Each new grasp starts from zero.
+- Auto Demo repeats a 22 s cycle with the gripper pointing straight down. It
+  grasps the 1 kg object, lifts and swings it with a strong grip, then lowers it
+  to 6 cm above the pedestal and ramps the finger force down. Near 5 N the
+  object slides down the fingers until the pedestal catches it. The gripper then
+  grips it again, lifts it once more, puts it back and opens.
+- The arm moves with quintic time laws that start and stop at rest, driven by
+  the command rate (feed-forward) plus a low position gain. This sample steps
+  physics at **240 Hz**.
+- Switching Auto Demo off stops the arm on its path. Switching it on again
+  first puts a held object back on the pedestal.
 
 ```text
 examples/
@@ -744,18 +758,21 @@ to expose Havok's internal actuator torque.
 
 ### Parallel Gripper validation
 
-Initial validation on Windows / Chromium (VS Code integrated browser):
+Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 | Check | Result |
 |:--|:--|
 | Finger constraints | Two LINEAR_X velocity motors; initial 260 mm opening |
-| Symmetric open control | Left/right centers stayed symmetric within 15 mm |
-| Strong grasp | Both contacts active; 1 kg object held about 3.09 m high |
-| Force release | Zero finger force changed state from GRASPED to SLIPPING with 146 mm slip |
-| Friction and mass | Finger shape friction and 0.2-5 kg physical object mass update at runtime |
-| Ten-minute demo | Finite states; opening stayed within 0.20-0.50 m with small solver error |
-| Reset | 20 repeats restored 13 physics bodies / 29 meshes and default gripper settings |
-| WebGL 2 and WebGPU | Full regression passed without console errors |
+| Symmetric open control | Left/right centers stayed symmetric within 0.01 mm; the object stayed on the pedestal |
+| Strong grasp and lift | 1 kg object lifted 0.25 m and swung 25 deg; slip about 0.3 mm, tool within 6 mm of its command |
+| Force release | Zero finger force let the object slide about 52 mm down the fingers onto the pedestal (`DROPPED`) |
+| Finger friction | An 8 N grip held with friction 1.4 (slip below 0.1 mm) and slipped 57 mm with friction 0.2 |
+| Object mass | 0.2-5 kg physical object mass updates at runtime; a 35 N grip lifted the 4 kg object |
+| Auto Demo cycle | Grasp, lift, slip (60 mm), recovery and release in about 22.4 s; the object returned to within 10 mm of its start |
+| Auto Demo off / on | The arm stopped with the object held, then put it back on the pedestal and restarted |
+| Ten-minute demo | 27 cycles; finite states; opening stayed within 0.26-0.50 m; the object never left the pedestal area |
+| Reset | 20 repeats restored 14 physics bodies / 30 meshes and default gripper settings |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the demo rework |
 
 The grasp state is an educational contact classifier, not a certified industrial
 grasp-quality measure. Real grippers also require compliance, force sensing,
