@@ -25,9 +25,9 @@ combinations, not compatibility claims.
 | Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/mobile_robot/) |
 | Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) |
 | Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/humanoid_robot/) |
-| URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | |
-| Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | |
-| Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | |
+| URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/urdf_loader/) |
+| Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/conveyor_belt/) |
+| Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/fruit_sorting_robot/) |
 
 ## Tower of Hanoi (6 DOF)
 
@@ -890,7 +890,8 @@ The three.js + PhysX samples use the same directory names under
 `robot_arm_6dof/`, `forward_kinematics/`, `inverse_kinematics/`,
 `joint_motor_control/`, `payload_and_torque/`, `parallel_gripper/`,
 `pick_and_place/`, `vacuum_gripper/`, `tower_of_hanoi/`, `delta_robot/`,
-`mobile_robot/`, `quadruped_robot/` and `humanoid_robot/`.
+`mobile_robot/`, `quadruped_robot/`, `humanoid_robot/`, `urdf_loader/`,
+`conveyor_belt/` and `fruit_sorting_robot/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -929,7 +930,10 @@ points:
   so a robot takes the same pose at the same joint angles and the camera sees
   it from the same side.
 - **Cylinders.** PhysX has no cylinder primitive. A convex hull of two rings of
-  points stands in for it.
+  points stands in for it. By default PhysX cooks a hull with the sides that
+  lie within 0.7 mm of one plane merged, so the 64-sided hull of a small
+  cylinder keeps about half of its sides. The URDF Loader cooks its cylinders
+  with every side kept, so their volume is within 0.2% of the round cylinder.
 - **Shared module.** `examples/threejs/physx/physx-common.js` loads PhysX, steps
   a scene at 240 Hz with an accumulator, sets up the three.js stage, draws the
   physics shapes and builds articulations. PhysX objects are not garbage
@@ -986,6 +990,19 @@ points:
   and with the stiffest drive the body was kicked up when the gait settled.
   Its low-friction floor has friction 0.001, because with PhysX the slow
   crawl still walks on 0.005.
+- **Conveyor belts.** A belt is a kinematic actor. Before every step it is sent
+  one step of the belt travel ahead, and after the step it is put back, so
+  contacts carry the boxes and the fruit by friction while the belt stays in
+  place, as the animated Havok body with a teleport pre-step does in the
+  Babylon.js samples. The suction cup of the Fruit Sorting Robot holds a fruit
+  with a locked D6 joint.
+- **URDF robots are articulations.** The URDF Loader builds one articulation
+  per robot. Links that fixed joints connect form one link of it with their
+  combined mass properties, as in the Babylon.js sample, and every movable
+  joint of the URDF is a joint of the articulation. From the URDF frame to the
+  mirrored scene is a proper rotation, (x, y, z) to (x, z, -y), so a joint
+  turns and slides in the sense of the URDF about the turned axis, and its
+  joint position is the URDF joint position.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -1170,6 +1187,9 @@ For the three.js + PhysX samples, from their pages:
 (await import('../../../../tests/threejs-physx/mobile_robot.js')).runMobileRobotTests();
 (await import('../../../../tests/threejs-physx/quadruped_robot.js')).runQuadrupedRobotTests();
 (await import('../../../../tests/threejs-physx/humanoid_robot.js')).runHumanoidRobotTests();
+(await import('../../../../tests/threejs-physx/conveyor_belt.js')).runConveyorBeltTests();
+(await import('../../../../tests/threejs-physx/fruit_sorting_robot.js')).runFruitSortingRobotTests();
+(await import('../../../../tests/threejs-physx/urdf_loader.js')).runUrdfLoaderTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -1591,7 +1611,35 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | All four | Reset | 20 repeats; the same number of PhysX shapes and three.js meshes |
 | | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 
-Pick and Place, Vacuum Gripper, Tower of Hanoi and the four samples above also
+| Sample | Check | Result |
+|:--|:--|:--|
+| Conveyor Belt | Box inertia | PhysX holds the principal moments of a solid box for 2 kg and 10 kg boxes, along the axes of the box |
+| | Belt transport | Boxes rode at the belt speed (relative error 0.013%) with 3.4 mm of lateral drift; the belts did not move (Havok: 0.001% and 0.07 mm) |
+| | Friction-limited start | Belt at 2 m/s^2: box at 1.99 m/s^2 with 0.08 mm of slip. Belt at 20 m/s^2: box at 5.76 m/s^2 (limit 5.89) with 86 mm of slip, for 2 kg and for 10 kg. Friction 0.15: box at 1.46 m/s^2 |
+| | Spacing and station stops | A 0.5 m pitch gave 0.999 to 1.002 m and a 0.7 m pitch 1.404 to 1.409 m. Mean station error: normal 1 mm; hard stop 31 mm (predicted 30 mm); low friction 45 mm (predicted 42 mm); heavy boxes 31 mm (Havok: 2, 31, 44 and 32 mm) |
+| | Auto Demo and ten minutes | Four stages in 46.4 s with 15 boxes delivered; in ten simulated minutes 228 boxes delivered, none lost, worst station error 44 mm (Havok: 46 mm) |
+| Fruit Sorting Robot | Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; 5 undersized fruit left on the belt. Mean cycle 2.06 s; cup at most 1.1 mm off the fruit centre at the grip (Havok: 1.9 mm) |
+| | Robot motion | Platform within 3.9 mm of its command; rod joints at most 0.04 mm apart (Havok: 3.7 mm and below 1 mm) |
+| | Failure scenarios | Fast belt: 17 sorted and 10 passed unsorted. No tracking: 11 grips failed. Weak vacuum: 11 fruit lost, 6 limes sorted and no apple or orange. The same counts as with Havok |
+| | Auto Demo and ten minutes | Four stages in 76 s: 17 sorted, 10 passed, 5 failed grips, 3 lost; in ten simulated minutes 135 sorted, none into a wrong bin, at most 56 bodies |
+| URDF Loader | Mass properties | For all 13 moving bodies, the inertia from the URDF equals the inertia that PhysX calculates from the collision shapes within 0.32%; the difference is the volume of the cylinder hulls |
+| | Shape placement and joints | 20 rays hit the collision shapes within 0.17 mm of the hand-calculated surfaces; 12 joint cases reach the hand-calculated positions within 0.004 mm (Havok: 0.3 mm and 0.03 mm) |
+| | Ranges, effort and velocity | The free joints stop at their limits; 2 N m let the bar sag to 46.5 deg (calculated 47.2 deg); a joint moves at its velocity limit within 0.1% |
+| | Cart | With 4 rad/s on both wheels it rolls 1.78 m (calculated 1.78 m); with a faster right wheel it turns left at 91% of the calculated yaw rate (Havok: 95%); with the root link fixed it does not move |
+| | Writing | The ink lies within 0.001 mm of the planned strokes and covers them within 0.08 mm; the pen tip is within 0.001 mm of the paper surface while it draws (Havok: 1.3 mm, 1.3 mm, and 1.0 to 2.6 mm below the surface). By hand, a 30 deg turn of the shoulder draws an arc of 30.0 deg at 0.5975 m |
+| | Auto Demo and ten minutes | URDF frames and PhysX links differ by at most 0.002 mm and 0.00003 deg (Havok: 9.9 mm and 0.39 deg on the arm). Joints stay within 0.22 deg of their commands on the arm and within 0.33 deg and 0.65 mm on the SCARA arm; 26 model changes in ten simulated minutes leave no object behind |
+| All three | Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
+| | Reset | 20 repeats; the same number of PhysX shapes, three.js objects and wireframes |
+| | Responsive layout | No horizontal overflow in a 390 px wide viewport |
+
+Two checks of the URDF Loader test differ from the Babylon.js test. The bar that
+sags under its weight is damped at its centre of mass as well, because PhysX
+damps the turn of a link about its centre of mass only, which hardly slows a
+pendulum about its joint. And the pen is given 2.5 s instead of 1.5 s to come
+down onto the paper: its command comes down as a critically damped motion, and
+the PhysX drive follows it without sagging onto the paper as the Havok motor did.
+
+Pick and Place, Vacuum Gripper, Tower of Hanoi and the seven samples above also
 passed the pause and step checks, and Tower of Hanoi gave identical results at simulated 30,
 60 and 144 render FPS. With collisions on, the results of the robot arms,
 Forward Kinematics, Inverse Kinematics and Joint Motor Control stayed the same
