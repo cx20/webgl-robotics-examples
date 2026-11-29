@@ -757,7 +757,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 |:--|:--|
 | Leg IK | Home foot target round-tripped; unreachable target rejected |
 | Four-foot stand | All four contacts reached; body speed settled at 0 |
-| Crawl and Trot | Completed in about 27.8 s and advanced about 0.37 m |
+| Crawl and Trot | Completed in about 27.8 s and advanced about 0.24 m with body-speed RMS below 0.20 m/s |
 | Payload | 10 kg total physical body mass completed the sequence |
 | Low friction | Foot slip caused an explicit crawl failure |
 | Low torque | Standing failed with insufficient joint torque |

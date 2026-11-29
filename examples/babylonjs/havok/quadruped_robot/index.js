@@ -361,6 +361,10 @@ function createScene() {
         { axis: balanceAxis.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
     ], currentScene);
     balanceGuide.physicsBody.addConstraint(robot.chassis.physicsBody, balanceConstraint);
+    balanceConstraint.setAxisMotorType(balanceAxis.LINEAR_Z,
+        BABYLON.PhysicsConstraintMotorType.VELOCITY);
+    balanceConstraint.setAxisMotorMaxForce(balanceAxis.LINEAR_Z, 80);
+    balanceConstraint.setAxisMotorTarget(balanceAxis.LINEAR_Z, 0);
     robot.balanceGuide = balanceGuideAggregate;
     robot.balanceConstraint = balanceConstraint;
     robot.constraints.push(balanceConstraint);
@@ -626,6 +630,9 @@ function resetSimulation() {
     scene.dispose();
     gait = 'stand';
     gaitTime = 0;
+    stride = 0.12;
+    stepHeight = 0.20;
+    gaitFrequency = 0.35;
     payloadMass = scenario === 'payload' ? 4 : 0;
     physicsTicks = 0;
     scene = createScene();

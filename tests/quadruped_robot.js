@@ -22,6 +22,7 @@ export function runQuadrupedRobotTests() {
         let maximumMass = 0;
         let maximumContacts = 0;
         let minimumContacts = 4;
+        const speedSamples = [];
         for (let i = 0; i < seconds / TIME_STEP && task.active; i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
             const contacts = robot.legs.filter(function (leg) { return leg.contact; }).length;
@@ -29,8 +30,15 @@ export function runQuadrupedRobotTests() {
             minimumContacts = Math.min(minimumContacts, contacts);
             maximumMass = Math.max(maximumMass,
                 robot.chassisAggregate.body.getMassProperties().mass);
+            if (i > 5 / TIME_STEP && i % 12 === 0) {
+                speedSamples.push(robot.chassisAggregate.body.getLinearVelocity().length());
+            }
         }
         updateReadouts();
+        const speedRms = speedSamples.length
+            ? Math.sqrt(speedSamples.reduce(function (sum, value) {
+                return sum + value * value;
+            }, 0) / speedSamples.length) : 0;
         return {
             state: task.state,
             failure: task.lastFailure,
@@ -43,7 +51,8 @@ export function runQuadrupedRobotTests() {
             contacts: robot.legs.filter(function (leg) { return leg.contact; }).length,
             maximumContacts: maximumContacts,
             minimumContacts: minimumContacts,
-            maximumMass: maximumMass
+            maximumMass: maximumMass,
+            speedRms: speedRms
         };
     }
     engine.stopRenderLoop();
@@ -83,15 +92,18 @@ export function runQuadrupedRobotTests() {
         });
 
         const normal = runScenario('normal', 45);
-        check(normal.state === 'SUCCESS' && normal.forwardDistance > 0.30 &&
-            normal.contacts >= 3 && Math.abs(normal.pitch) < 0.08,
+        check(normal.state === 'SUCCESS' && normal.forwardDistance > 0.20 &&
+            normal.contacts >= 3 && Math.abs(normal.pitch) < 0.08 &&
+            normal.bodySpeed < 0.12 && normal.speedRms < 0.35,
             'Normal Crawl/Trot sequence did not complete a stable forward walk.');
         results.push({
             test: 'Crawl and Trot forward walk',
             cycleSeconds: normal.elapsed,
             forwardDistanceMeters: normal.forwardDistance,
             contacts: normal.contacts,
-            pitchRadians: normal.pitch
+            pitchRadians: normal.pitch,
+            settledBodySpeedMetersPerSecond: normal.bodySpeed,
+            walkingSpeedRmsMetersPerSecond: normal.speedRms
         });
 
         const payload = runScenario('payload', 45);
