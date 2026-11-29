@@ -51,6 +51,22 @@ const LeftHanded = (function () {
             return this.x * other.x + this.y * other.y + this.z * other.z;
         }
 
+        cross(other) {
+            return new Vector3(this.y * other.z - this.z * other.y, this.z * other.x - this.x * other.z,
+                this.x * other.y - this.y * other.x);
+        }
+
+        lengthSquared() {
+            return this.x * this.x + this.y * this.y + this.z * this.z;
+        }
+
+        set(x, y, z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            return this;
+        }
+
         normalize() {
             const size = this.length();
             if (size > 0) {
@@ -92,6 +108,10 @@ const LeftHanded = (function () {
 
         static Lerp(a, b, amount) {
             return new Vector3(a.x + (b.x - a.x) * amount, a.y + (b.y - a.y) * amount, a.z + (b.z - a.z) * amount);
+        }
+
+        static LerpToRef(a, b, amount, result) {
+            return result.set(a.x + (b.x - a.x) * amount, a.y + (b.y - a.y) * amount, a.z + (b.z - a.z) * amount);
         }
 
         static Zero() {

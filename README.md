@@ -21,10 +21,10 @@ combinations, not compatibility claims.
 | Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/pick_and_place/) |
 | Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/vacuum_gripper/) |
 | Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/tower_of_hanoi/) |
-| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | |
-| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | |
-| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | |
-| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | |
+| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/delta_robot/) |
+| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/mobile_robot/) |
+| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) |
+| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/humanoid_robot/) |
 | URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | |
 | Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | |
 | Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | |
@@ -889,7 +889,8 @@ The three.js + PhysX samples use the same directory names under
 `http://localhost:8000/examples/threejs/physx/`: `robot_arm/`,
 `robot_arm_6dof/`, `forward_kinematics/`, `inverse_kinematics/`,
 `joint_motor_control/`, `payload_and_torque/`, `parallel_gripper/`,
-`pick_and_place/`, `vacuum_gripper/` and `tower_of_hanoi/`.
+`pick_and_place/`, `vacuum_gripper/`, `tower_of_hanoi/`, `delta_robot/`,
+`mobile_robot/`, `quadruped_robot/` and `humanoid_robot/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -969,6 +970,22 @@ points:
   sample.
 - **Disks.** A Hanoi disk is one body with 24 box shapes around its hole, and
   its mass and moments of inertia are those of a solid ring.
+- **Closed chains.** An articulation is a tree. The Delta Robot's base, upper
+  arms and rods form one; six D6 joints of PhysX, outside the articulation,
+  tie the rods to the free platform, and a seventh keeps the platform level
+  like the orientation guide of the Babylon.js sample.
+- **Vehicles and legged robots.** The Mobile Robot, Quadruped and Humanoid are
+  articulations with a floating root link. Their planar guides are D6 joints
+  to the world. The Mobile Robot steps at 120 Hz, as in the Babylon.js sample.
+- **Calibrations of the physics.** Some values of the Babylon.js samples were
+  measured on Havok, and PhysX needs its own. The wheel odometry of the Mobile
+  Robot uses a rolling radius of 0.17966 m and a track width of 1.1552 m from
+  a straight-line and a spin-in-place run (Havok: 0.1775 m and 1.0785 m). The
+  Quadruped uses 32 solver iterations and a drive damping of 2000 N m s/rad on
+  its legs: with fewer iterations the stance feet slid 0.4 m over the walk,
+  and with the stiffest drive the body was kicked up when the gait settled.
+  Its low-friction floor has friction 0.001, because with PhysX the slow
+  crawl still walks on 0.005.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -1149,6 +1166,10 @@ For the three.js + PhysX samples, from their pages:
 (await import('../../../../tests/threejs-physx/pick_and_place.js')).runPickAndPlaceTests();
 (await import('../../../../tests/threejs-physx/vacuum_gripper.js')).runVacuumGripperTests();
 (await import('../../../../tests/threejs-physx/tower_of_hanoi.js')).runTowerOfHanoiTests();
+(await import('../../../../tests/threejs-physx/delta_robot.js')).runDeltaRobotTests();
+(await import('../../../../tests/threejs-physx/mobile_robot.js')).runMobileRobotTests();
+(await import('../../../../tests/threejs-physx/quadruped_robot.js')).runQuadrupedRobotTests();
+(await import('../../../../tests/threejs-physx/humanoid_robot.js')).runHumanoidRobotTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -1555,8 +1576,23 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | All four | Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes |
 | | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 
-Pick and Place, Vacuum Gripper and Tower of Hanoi also passed the pause, step
-and resume checks, and Tower of Hanoi gave identical results at simulated 30,
+| Sample | Check | Result |
+|:--|:--|:--|
+| Delta Robot | Physical tracking | The offset target was reached within 0.004 mm, at most 0.76 mm behind the command during the move (Havok: 0.2 mm and 1 mm) |
+| | Full demo | All stages in 34.5 s; the platform at most 0.74 mm behind its path, the rod joints at most 0.04 mm apart (Havok: 1 mm and 0.3 mm) |
+| | Torque loss | Zero shoulder torque was reported as "Platform lost the commanded path" |
+| Mobile Robot | Odometry calibration | With the PhysX calibration, odometry matched the physical motion within 0.02% straight and 0.03% in a spin |
+| | Courses | The four waypoints in 20.2 s, stopping 11 mm from the goal with odometry within 0.11 m; 7 kg payload course in 20.3 s; the obstacle stop 0.549 m before the obstacle; the spin stopped on its target yaw with 12 mm of translation (Havok: 5 mm) |
+| | Low friction | Wheel slip let odometry drift 1.55 m from the physical pose (Havok: 2.2 m) |
+| Quadruped | Stand and walk | Four feet down with the body still (0.002 m/s); 2.76 m walked in 29.0 s for 2.71 m commanded, with 72 mm of stance-foot slip and pitch within 0.17 deg (Havok: 2.91 m, 49 mm, 0.2 deg) |
+| | Failures | The low-friction floor fails the crawl after 0.58 m of slip; the low torque cannot stand |
+| Humanoid | Six-step walk | 1.03 m in six alternating steps, stopped after 7.11 s, with 0.4 mm of foot slip; torso speed between -0.001 and 0.22 m/s and pitch within 0.12 deg (Havok: 1 mm, -0.02 to 0.25 m/s, 0.3 deg) |
+| | Balance and failures | A 5 s stand on both feet, then 1.35 s on each foot with pitch within 0.07 deg; low friction slipped 160 mm after 1.44 s; low torque lost the posture after 0.25 s; a sole that passes through the floor does not count a step |
+| All four | Reset | 20 repeats; the same number of PhysX shapes and three.js meshes |
+| | Responsive layout | No horizontal overflow in a 390 px wide viewport |
+
+Pick and Place, Vacuum Gripper, Tower of Hanoi and the four samples above also
+passed the pause and step checks, and Tower of Hanoi gave identical results at simulated 30,
 60 and 144 render FPS. With collisions on, the results of the robot arms,
 Forward Kinematics, Inverse Kinematics and Joint Motor Control stayed the same
 to the last digit; in Payload and Torque the overloaded arm now collapses
