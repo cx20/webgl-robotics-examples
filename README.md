@@ -8,20 +8,20 @@ unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
 
-| Sample | Babylon.js + Havok |
-|:--|:--|
-| Robot Arm (3 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) |
-| Robot Arm (6 DOF) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) |
-| Forward Kinematics (FK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) |
-| Inverse Kinematics (IK) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) |
-| Payload and Torque | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) |
-| Parallel Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
-| Pick and Place | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
-| Vacuum Gripper | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
-| Delta Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
-| Mobile Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
-| Quadruped Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) |
-| Humanoid Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) |
+| Sample | Screenshot | Babylon.js + Havok |
+|:--|:--|:--|
+| Robot Arm (3 DOF) | [<img src="assets/screenshot/robot_arm.jpg" width="240" alt="Robot Arm (3 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) |
+| Robot Arm (6 DOF) | [<img src="assets/screenshot/robot_arm_6dof.jpg" width="240" alt="Robot Arm (6 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) |
+| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) |
+| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) |
+| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) |
+| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) |
+| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) |
+| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) |
+| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
+| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
+| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) |
+| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) |
 
 ## Delta Robot (3 DOF)
 
