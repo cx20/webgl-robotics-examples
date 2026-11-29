@@ -224,6 +224,10 @@ export class PhysicsWorld {
     }
 
     release() {
+        for (const record of this.articulations || []) {
+            record.release();
+        }
+        this.articulations = [];
         for (let i = this.owned.length - 1; i >= 0; i--) {
             this.owned[i].release();
         }
@@ -280,7 +284,8 @@ export class Articulation {
         const inverse = link.rotation.clone().invert();
         const local = pivot.clone().sub(link.position).applyQuaternion(inverse);
         const localAxis = axis.clone().applyQuaternion(inverse).normalize();
-        return { position: local, rotation: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), localAxis) };
+        return { position: local, axis: localAxis,
+            rotation: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), localAxis) };
     }
 
     // Makes the inbound joint of `child` revolute about `axis` (world, at the
@@ -312,7 +317,7 @@ export class Articulation {
         drive.envelope = envelope;
         joint.setDriveParams(twist, drive);
         const record = { joint: joint, child: child, drive: drive, envelope: envelope, buildAngle: buildAngle || 0,
-            parentPivot: parentFrame.position, childPivot: childFrame.position };
+            parentPivot: parentFrame.position, parentAxis: parentFrame.axis, childPivot: childFrame.position };
         this.joints.push(record);
         return record;
     }
@@ -334,6 +339,7 @@ export class Articulation {
     finish() {
         this.world.scene.addArticulation(this.articulation);
         this.world.owned.push(this.articulation);
+        this.world.articulations = (this.world.articulations || []).concat([this]);
         for (const record of this.joints) {
             record.joint.setJointPosition(PhysX.PxArticulationAxisEnum.eTWIST, record.buildAngle * DEG);
         }
@@ -350,10 +356,57 @@ export class Articulation {
         record.joint.setDriveVelocity(PhysX.PxArticulationAxisEnum.eTWIST, radiansPerSecond, true);
     }
 
+    // Turns the velocity motor of a joint into a position servo of PhysX: a
+    // spring of `stiffness` (N m/rad) and `damping` (N m s/rad) towards the
+    // drive target, within the torque limit.
+    static setPositionDrive(record, stiffness, damping) {
+        record.drive.stiffness = stiffness;
+        record.drive.damping = damping;
+        record.joint.setDriveParams(PhysX.PxArticulationAxisEnum.eTWIST, record.drive);
+    }
+
+    static setTarget(record, radians) {
+        record.joint.setDriveTarget(PhysX.PxArticulationAxisEnum.eTWIST, radians, true);
+    }
+
     static setTorque(record, torque) {
         record.envelope.maxEffort = torque;
         record.drive.envelope = record.envelope;
         record.joint.setDriveParams(PhysX.PxArticulationAxisEnum.eTWIST, record.drive);
+    }
+
+    // Torque (N m) that each revolute joint applied to its child link about
+    // the joint axis in the last step: the drive and the limit together. PhysX
+    // reports the spatial force of every inbound joint in the frame of the
+    // joint, whose X axis is the joint axis.
+    jointTorques() {
+        if (!this.cache) {
+            this.cache = this.articulation.createCache();
+            this.cacheFlags = new PhysX.PxArticulationCacheFlags(PhysX.PxArticulationCacheFlagEnum.eLINK_INCOMING_JOINT_FORCE);
+        }
+        this.articulation.copyInternalStateToCache(this.cache, this.cacheFlags);
+        // PxSpatialForce: force, padding, torque, padding (8 floats).
+        const helpers = PhysX.NativeArrayHelpers.prototype;
+        const forces = helpers.voidToRealPtr(this.cache.linkIncomingJointForce);
+        return this.joints.map(function (record) {
+            const index = record.child.actor.getLinkIndex();
+            return helpers.getRealAt(forces, index * 8 + 4);
+        });
+    }
+
+    release() {
+        if (this.cache) {
+            this.cache.release();
+            PhysX.destroy(this.cacheFlags);
+            this.cache = null;
+        }
+    }
+
+    // Pivot and axis of a joint in world space, from the pose of its parent.
+    static pivotAndAxis(record) {
+        const pose = bodyPose(record.child.parent);
+        return { pivot: record.parentPivot.clone().applyQuaternion(pose.rotation).add(pose.position),
+            axis: record.parentAxis.clone().applyQuaternion(pose.rotation) };
     }
 
     // Distance between the pivot as the parent and as the child see it.
@@ -368,7 +421,9 @@ export class Articulation {
     }
 }
 
-// Copies the pose of a PhysX actor onto a three.js object.
+// Copies the pose of a PhysX actor onto a three.js object. getGlobalPose()
+// returns a temporary that the next call of it overwrites, so poses are
+// always copied at once.
 export function syncObject(actor, object) {
     const pose = actor.getGlobalPose();
     object.position.set(pose.p.x, pose.p.y, pose.p.z);
@@ -392,7 +447,8 @@ export function material(hex) {
 // The stage of every sample: renderer, camera with orbit controls, lights
 // with shadows, the floor and its 1 m grid.
 // view: { alpha, beta, radius, target } as the ArcRotateCamera of the
-// Babylon.js sample; minDistance, maxDistance.
+// Babylon.js sample; minDistance, maxDistance; horizontalFov (rad) keeps the
+// width of the view on any canvas shape, like FOVMODE_HORIZONTAL_FIXED.
 export function createStage(canvas, view) {
     const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);
@@ -447,6 +503,9 @@ export function createStage(canvas, view) {
             canvas.height !== Math.floor(height * renderer.getPixelRatio()))) {
             renderer.setSize(width, height, false);
             camera.aspect = width / height;
+            if (view.horizontalFov) {
+                camera.fov = 2 * Math.atan(Math.tan(view.horizontalFov / 2) / camera.aspect) / DEG;
+            }
             camera.updateProjectionMatrix();
         }
     }
@@ -459,8 +518,13 @@ export function createStage(canvas, view) {
         renderer.setPixelRatio(1);
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
+        const fov = camera.fov;
+        if (view.horizontalFov) {
+            camera.fov = 2 * Math.atan(Math.tan(view.horizontalFov / 2) / camera.aspect) / DEG;
+        }
         camera.updateProjectionMatrix();
         renderer.render(scene, camera);
+        camera.fov = fov;
         const data = canvas.toDataURL('image/jpeg', 0.9);
         renderer.setPixelRatio(ratio);
         renderer.setSize(size.x, size.y, false);
@@ -555,4 +619,160 @@ export function objectCount(scene) {
         }
     });
     return count;
+}
+
+// Conversions from the left-handed frame of the Babylon.js samples (see
+// left-handed-math.js) to the mirrored three.js frame, and back. Z is
+// mirrored; a turn about a left-handed axis is the same turn about the
+// negated, mirrored axis.
+export function pointFromLeftHanded(v) {
+    return new THREE.Vector3(v.x, v.y, -v.z);
+}
+
+export function rotationFromLeftHanded(q) {
+    return new THREE.Quaternion(-q.x, -q.y, q.z, q.w);
+}
+
+export function axisFromLeftHanded(a) {
+    return new THREE.Vector3(-a.x, -a.y, a.z);
+}
+
+export function pointToLeftHanded(v) {
+    return new LeftHanded.Vector3(v.x, v.y, -v.z);
+}
+
+export function rotationToLeftHanded(q) {
+    return new LeftHanded.Quaternion(-q.x, -q.y, q.z, q.w);
+}
+
+// The six-axis arm of the arm samples, built at the joint angles `angles`
+// (deg) from the forward kinematics in kinematics.js (global
+// RobotKinematics). specs: the JOINT_SPECS of the sample (axis 'y' or 'z',
+// min, max, torque, color). Returns the articulation, the joint records, the
+// links, the meshes to keep in step with the bodies, and the joint axis
+// markers. options.extraLinks(parts) may add links fixed to the tool flange
+// before the articulation is finished.
+export function buildSixAxisArm(world, group, specs, angles, options) {
+    const settings = options || {};
+    const fk = RobotKinematics.forward(angles);
+    const rotations = fk.frames.map(function (frame) { return rotationFromLeftHanded(frame.rotation); });
+    const pivots = fk.frames.map(function (frame) { return pointFromLeftHanded(frame.position); });
+    const along = function (rotation, length) { return new THREE.Vector3(0, length, 0).applyQuaternion(rotation); };
+    const toolEnd = pivots[5].clone().add(along(rotations[5], 0.22));
+    const articulation = new Articulation(world, settings.iterations);
+    const meshes = [];
+    const axes = [];
+
+    function link(name, parent, shape, position, rotation, mass, color) {
+        const record = articulation.addLink(name, parent, position, rotation, mass, [shape], [0.06, 0.18]);
+        const geometry = shape.type === 'box'
+            ? new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2])
+            : new THREE.CylinderGeometry(shape.radius, shape.radius, shape.height, shape.segments);
+        const mesh = new THREE.Mesh(geometry, material(color));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+        meshes.push({ body: record, mesh: mesh });
+        return record;
+    }
+
+    function centered(name, parent, shape, start, length, rotation, mass, color) {
+        return link(name, parent, shape, start.clone().add(along(rotation, length / 2)), rotation, mass, color);
+    }
+
+    const links = {};
+    links.base = link('base', null, { type: 'box', size: [0.85, 0.30, 0.85] },
+        new THREE.Vector3(0, 0.15, 0), new THREE.Quaternion(), 20, '#48576b');
+    links.turntable = link('rotating-base', links.base, { type: 'cylinder', radius: 0.28, height: 0.24, segments: 48 },
+        new THREE.Vector3(0, 0.42, 0), rotations[0], 3, specs[0].color);
+    links.upper = centered('upper-arm', links.turntable, { type: 'box', size: [0.20, 1.20, 0.24] },
+        pivots[1], 1.20, rotations[1], 2.2, specs[1].color);
+    links.fore = centered('forearm', links.upper, { type: 'box', size: [0.16, 1.00, 0.20] },
+        pivots[2], 1.00, rotations[2], 1.6, specs[2].color);
+    links.wristYaw = centered('wrist-yaw-link', links.fore, { type: 'cylinder', radius: 0.12, height: 0.28, segments: 32 },
+        pivots[3], 0.28, rotations[3], 0.9, specs[3].color);
+    links.wristPitch = centered('wrist-pitch-link', links.wristYaw, { type: 'box', size: [0.22, 0.24, 0.22] },
+        pivots[4], 0.24, rotations[4], 0.7, specs[4].color);
+    links.wristRoll = centered('wrist-roll-link', links.wristPitch, { type: 'cylinder', radius: 0.11, height: 0.22, segments: 32 },
+        pivots[5], 0.22, rotations[5], 0.5, specs[5].color);
+    links.tool = link('tool-flange', links.wristRoll, { type: 'box', size: [0.30, 0.16, 0.25] },
+        toolEnd.clone().add(along(rotations[5], 0.08)), rotations[5], settings.toolMass || 0.3, '#65758c');
+
+    const order = ['turntable', 'upper', 'fore', 'wristYaw', 'wristPitch', 'wristRoll'];
+    const joints = specs.map(function (spec, index) {
+        const child = links[order[index]];
+        const parentRotation = index === 0 ? new THREE.Quaternion() : rotations[index - 1];
+        const axis = axisFromLeftHanded(spec.axis === 'y' ? LeftHanded.Axis.Y : LeftHanded.Axis.Z).applyQuaternion(parentRotation);
+        const record = articulation.revolute(child, pivots[index], axis, spec, angles[index]);
+        const parentMesh = meshes.find(function (entry) { return entry.body === child.parent; }).mesh;
+        const inverse = child.parent.rotation.clone().invert();
+        const localPivot = pivots[index].clone().sub(child.parent.position).applyQuaternion(inverse);
+        const localAxis = axis.clone().applyQuaternion(inverse);
+        const marker = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+            localPivot.clone().addScaledVector(localAxis, -0.38), localPivot.clone().addScaledVector(localAxis, 0.38)]),
+        new THREE.LineBasicMaterial({ color: new THREE.Color(spec.color) }));
+        parentMesh.add(marker);
+        axes.push(marker);
+        return { spec: spec, record: record, target: angles[index], targetRate: 0, command: angles[index],
+            commandRate: 0, torque: spec.torque };
+    });
+    articulation.fixed(links.tool);
+    if (settings.extraLinks) {
+        settings.extraLinks({ link: link, articulation: articulation, links: links, toolEnd: toolEnd, rotation: rotations[5] });
+    }
+    articulation.finish();
+    return { articulation: articulation, joints: joints, links: links, meshes: meshes, axes: axes,
+        bodies: articulation.links.slice() };
+}
+
+// Pose of the tool point (the end of the flange) in the left-handed frame.
+export function toolPointLeftHanded(tool) {
+    const pose = bodyPose(tool);
+    const position = pose.position.add(new THREE.Vector3(0, 0.08, 0).applyQuaternion(pose.rotation));
+    return { position: pointToLeftHanded(position), rotation: rotationToLeftHanded(pose.rotation) };
+}
+
+// A line that follows a point and keeps its last `count` positions.
+export class Trail {
+    constructor(scene, color, count) {
+        this.count = count;
+        this.positions = new Float32Array(count * 3);
+        this.size = 0;
+        this.geometry = new THREE.BufferGeometry();
+        this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+        this.geometry.setDrawRange(0, 0);
+        this.line = new THREE.Line(this.geometry, new THREE.LineBasicMaterial({ color: new THREE.Color(color) }));
+        this.line.frustumCulled = false;
+        scene.add(this.line);
+    }
+
+    add(point) {
+        if (this.size === this.count) {
+            this.positions.copyWithin(0, 3);
+            this.size--;
+        }
+        this.positions.set([point.x, point.y, point.z], this.size * 3);
+        this.size++;
+        this.geometry.setDrawRange(0, this.size);
+        this.geometry.attributes.position.needsUpdate = true;
+    }
+
+    dispose() {
+        this.line.parent.remove(this.line);
+        this.geometry.dispose();
+        this.line.material.dispose();
+    }
+}
+
+// Red, green and blue lines along the X, Y and Z axes of a frame. In the
+// mirrored scene the Z line points to -Z, so it shows the left-handed Z axis
+// of the Babylon.js samples.
+export function createFrameAxes(size) {
+    const group = new THREE.Group();
+    for (const [axis, color] of [[[size, 0, 0], '#e23b3b'], [[0, size, 0], '#29a65b'], [[0, 0, -size], '#3276d2']]) {
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(...axis)]),
+            new THREE.LineBasicMaterial({ color: new THREE.Color(color) }));
+        group.add(line);
+    }
+    return group;
 }

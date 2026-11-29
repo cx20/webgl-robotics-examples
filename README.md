@@ -13,10 +13,10 @@ combinations, not compatibility claims.
 |:--|:--|:--|:--|
 | Robot Arm (3 DOF) | [<img src="assets/screenshot/robot_arm.jpg" width="240" alt="Robot Arm (3 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm/) |
 | Robot Arm (6 DOF) | [<img src="assets/screenshot/robot_arm_6dof.jpg" width="240" alt="Robot Arm (6 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm_6dof/) |
-| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | |
-| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | |
-| Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | |
-| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | |
+| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/forward_kinematics/) |
+| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/inverse_kinematics/) |
+| Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/joint_motor_control/) |
+| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/payload_and_torque/) |
 | Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | |
 | Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | |
 | Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | |
@@ -837,6 +837,7 @@ examples/
   threejs/
     physx/
       physx-common.js
+      left-handed-math.js
       robot_arm/
         index.html
         index.js
@@ -884,9 +885,10 @@ The URDF Loader sample uses
 `http://localhost:8000/examples/babylonjs/havok/urdf_loader/`.
 The Tower of Hanoi sample uses
 `http://localhost:8000/examples/babylonjs/havok/tower_of_hanoi/`.
-The three.js + PhysX samples use
-`http://localhost:8000/examples/threejs/physx/robot_arm/` and
-`http://localhost:8000/examples/threejs/physx/robot_arm_6dof/`.
+The three.js + PhysX samples use the same directory names under
+`http://localhost:8000/examples/threejs/physx/`: `robot_arm/`,
+`robot_arm_6dof/`, `forward_kinematics/`, `inverse_kinematics/`,
+`joint_motor_control/` and `payload_and_torque/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -930,6 +932,19 @@ points:
   a scene at 240 Hz with an accumulator, sets up the three.js stage, draws the
   physics shapes and builds articulations. PhysX objects are not garbage
   collected, so a world releases everything it created when the sample resets.
+- **Left-handed math.** Kinematics, IK and the numbers in the GUI stay in the
+  left-handed frame of the Babylon.js samples. `left-handed-math.js` is a classic
+  script with the few Babylon.js math classes they use, so `kinematics.js` and
+  `inverse_kinematics.js` are the Babylon.js files with `BABYLON.` replaced by
+  `LeftHanded.`. Poses are mirrored only where they meet the three.js scene, and
+  the FK and IK numbers equal those of the Babylon.js samples.
+- **Joint torque.** Joint Motor Control reads the torque of each joint from the
+  articulation cache (`eLINK_INCOMING_JOINT_FORCE`) instead of from the motor.
+  Its mode D uses the position drive of the articulation (a spring and damper
+  with a torque limit) in place of the Havok position motor.
+- **Payload.** The payload of Payload and Torque is a link of the arm's
+  articulation. With the payload off it keeps a mass of 0.001 kg and does not
+  feel gravity, because an articulation link cannot be removed while it runs.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -937,6 +952,8 @@ Units of PhysX that the samples rely on, measured in the browser: an inertia is
 in kg m^2 (Havok takes it for a mass of 1); the force limit of a joint drive is
 an impulse per step unless the constraint flag `eDRIVE_LIMITS_ARE_FORCES` is set;
 and a D6 drive turns the opposite way to the sign of its target velocity.
+`getGlobalPose()` returns an object that the next call overwrites, so a pose is
+copied before another one is read.
 
 Unlike the reference's development-library URLs, these URLs are versioned for
 reproducibility. The GUI is plain HTML; there are no external models, textures,
@@ -1100,6 +1117,10 @@ For the three.js + PhysX samples, from their pages:
 ```javascript
 (await import('../../../../tests/threejs-physx/robot_arm.js')).runRobotArmTests();
 (await import('../../../../tests/threejs-physx/robot_arm_6dof.js')).runRobotArm6DofTests();
+(await import('../../../../tests/threejs-physx/forward_kinematics.js')).runForwardKinematicsTests();
+(await import('../../../../tests/threejs-physx/inverse_kinematics.js')).runInverseKinematicsTests();
+(await import('../../../../tests/threejs-physx/joint_motor_control.js')).runJointMotorControlTests();
+(await import('../../../../tests/threejs-physx/payload_and_torque.js')).runPayloadAndTorqueTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -1464,6 +1485,28 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | Ten simulated minutes | Joints within their limits; joint anchors at most 0.0009 mm apart | At most 0.0008 mm apart |
 | Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes | The same counts |
 | Responsive layout | No horizontal overflow in a 390 px wide viewport | No overflow |
+
+| Sample | Check | Result |
+|:--|:--|:--|
+| Forward Kinematics | Known poses | Zero pose = (0, 3.7, 0) m |
+| | J1-J6 targets and four presets | FK and physical tool agree within 0.001 mm and 0.03 deg |
+| | Ten simulated minutes of Auto Demo | At most 0.0018 mm and 0.044 deg apart (Havok: 19 mm and 0.7 deg) |
+| Inverse Kinematics | Four reachable targets | Solved within 3 mm and 0.16 deg; Folded needed one restart |
+| | Physical tracking | Four presets settled within 3 mm and 0.08 deg; releasing J3 moved the tool 1.43 m |
+| | Ten simulated minutes of Auto Demo | Every update converged; physical tool within 9.9 mm and 0.34 deg of the target |
+| Joint Motor Control | Static joint torque | Within 0.4% of the gravity torque (Havok: 5.9%) |
+| | Sine tracking | B lagged 14.4 deg at gain 4 and 7.5 deg at gain 8 (prediction: 14.6 and 7.7 deg); A and C within 0.3 deg, D 0.63 deg |
+| | Step response | A did not move; B and C peaked at 120 deg/s; D, a stiff spring, reached 999 deg/s |
+| | Saturation and recovery | B, C and D settled at -56.3 deg (gravity equals the limit at -56.9 deg), A at -71.6 deg; without the load A kept its loss of 41.6 deg |
+| | Arm inertia | Released arm gained speed as gravity torque / inertia predicts, within 0.4% |
+| | Physical joint stops | Four stops; overshoot 0.0001 deg |
+| Payload and Torque | Gravity torque | 5 kg gave 2.5 times the torque of 2 kg on every joint |
+| | Motor saturation | 5 kg at Home asked for 1.64 times the capacity; the tool sagged 1.77 m |
+| | Auto Demo stages | 2 kg lagged 0.25 deg; 10 kg pulled a joint 112 deg off its command; back within 0.13 deg after the payload was removed |
+| | Ten simulated minutes | Finite states; joints at most 0.011 deg past their stops |
+| All four | Frame-rate independence | Identical angles at simulated 30, 60 and 144 render FPS |
+| | Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes |
+| | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 
 WebGPU, Firefox, Safari and mobile devices have not been validated with these
 samples.
