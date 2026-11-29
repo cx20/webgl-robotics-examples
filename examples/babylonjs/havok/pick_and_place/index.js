@@ -1,4 +1,4 @@
-const TIME_STEP = 1 / 120;
+const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 160, speed: 45, color: '#387ace', axis: 'y' },
@@ -17,11 +17,83 @@ const POSES = {
 const GRIPPER_MIN_OPENING = 0.20;
 const GRIPPER_MAX_OPENING = 0.58;
 const GRIPPER_INITIAL_OPENING = 0.26;
-const PICK_JOINTS = [-35, 0, 60, 0, 115, 90];
-const PLACE_JOINTS = [35, 0, 60, 0, 115, 90];
-const CARRY_PICK_JOINTS = [-35, 0, 30, 0, 100, 90];
-const CARRY_PLACE_JOINTS = [35, 0, 30, 0, 100, 90];
+// Fastest opening change, speed of one finger, and how quickly the opening
+// command follows a new target (critically damped, rad/s).
+const GRIPPER_OPENING_SPEED = 0.24;
+const GRIPPER_FINGER_SPEED = 0.12;
+const GRIPPER_RESPONSE = 12;
+const FINGER_GAIN = 10;
+// Virtual spring-damper that keeps a squeezed object centred between the
+// fingers, like the synchronising mechanism of a real parallel gripper.
+const CENTER_STIFFNESS = 3000;
+const CENTER_DAMPING = 40;
+const CONTACT_HOLD_TICKS = 4;
+
+// Task layout in cylindrical coordinates around the base axis. The gripper
+// points straight down in every task pose.
+const TRAY_HEIGHT = 0.80;
+const TASK_RADIUS = 1.15;
+const TASK_YAW = 35;
+const LIFT_HEIGHT = 0.35;
+const PRE_PLACE_HEIGHT = 0.08;
+const RELEASE_CLEARANCE = 0.003;
+const OBJECT_HEIGHT = 0.24;
+// Distance from the tool point to the centre of a grasped object. The object
+// reaches 3 cm past the fingertips, so the fingers never touch a tray.
+const GRASP_OFFSET = 0.25;
+// The same distance measured from the palm centre.
+const GRASP_FROM_PALM = GRASP_OFFSET + 0.06;
+const GRASP_TOOL_HEIGHT = TRAY_HEIGHT + OBJECT_HEIGHT / 2 + GRASP_OFFSET;
+
+// Joint angles that hold the tool point at the given yaw, radius and height
+// with the gripper pointing straight down (closed form for the planar
+// shoulder / elbow pair; the wrist pitch cancels their sum).
+function graspJoints(yawDegrees, toolHeight) {
+    const links = RobotKinematics.linkOffsets;
+    const upper = links[1].y;
+    const forearm = links[2].y + links[3].y;
+    const height = toolHeight + links[4].y + links[5].y -
+        (RobotKinematics.base.y + links[0].y);
+    const cosine = (TASK_RADIUS * TASK_RADIUS + height * height -
+        upper * upper - forearm * forearm) / (2 * upper * forearm);
+    const elbow = Math.acos(Math.max(-1, Math.min(1, cosine)));
+    const shoulder = Math.atan2(TASK_RADIUS, height) -
+        Math.atan2(forearm * Math.sin(elbow), upper + forearm * Math.cos(elbow));
+    return [yawDegrees, shoulder / DEG, elbow / DEG, 0, 180 - (shoulder + elbow) / DEG, 90];
+}
+
+const PICK_JOINTS = graspJoints(-TASK_YAW, GRASP_TOOL_HEIGHT);
+const CARRY_PICK_JOINTS = graspJoints(-TASK_YAW, GRASP_TOOL_HEIGHT + LIFT_HEIGHT);
+const CARRY_PLACE_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT + LIFT_HEIGHT);
+const PRE_PLACE_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT + PRE_PLACE_HEIGHT);
+const PLACE_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT + RELEASE_CLEARANCE);
+const PLACE_REST_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT);
 const INITIAL_TASK_JOINTS = PICK_JOINTS;
+
+// Joint servo: velocity command = command rate + gain * angle error, executed
+// by the torque-limited Havok velocity motor. The command rate (feed-forward)
+// does the tracking; the gain only removes the remaining error.
+const JOINT_GAIN = 6;
+const JOINT_MAX_SPEED = 2.5;
+// Joint moves: acceleration limit as a multiple of the joint speed per second.
+const JOINT_ACCELERATION = 2.5;
+// Straight-line tool moves (m/s, m/s^2, deg/s).
+const LINEAR_SPEED = 0.35;
+const LINEAR_SLOW_SPEED = 0.10;
+const LINEAR_ACCELERATION = 1.0;
+const ANGULAR_SPEED = 60;
+const MOVE_MIN_SECONDS = 0.4;
+// Time to stop on / accelerate along a task move when it is paused / resumed.
+const PAUSE_RAMP_SECONDS = 0.4;
+// IK settings for following a straight-line move from the previous command.
+const TRACKING_IK = {
+    maxIterations: 12,
+    damping: 0.05,
+    maxStepDegrees: 5,
+    positionTolerance: 0.00002,
+    orientationTolerance: 0.002 * DEG,
+    multiStart: false
+};
 let canvas = document.getElementById('c');
 let engine;
 let scene;
@@ -39,14 +111,25 @@ let targetPose;
 let ikResult;
 let physicsTicks = 0;
 let gripperOpening = 0.20;
+let gripperCommand = GRIPPER_INITIAL_OPENING;
+let gripperRate = 0;
+let gripperCenter = 0;
+let motion = null;
+let motionRate = 1;
+let taskMotion = null;
+let trackingLost = false;
+// True once the user has set a target by hand; continuous tracking then keeps
+// solving for it. Pausing the task does not count, so the arm simply stops.
+let manualGoal = false;
 let gripForce = 35;
 let fingerFriction = 1.0;
 let objectMass = 1.0;
 let task;
 let pickPose;
-let placePose;
 let pickObjectPose;
 let placeObjectPose;
+let lastToolPosition = null;
+let toolSpeed = 0;
 let pickStation;
 let placeStation;
 let scenario = 'normal';
@@ -82,7 +165,7 @@ async function createEngine() {
                     jsPath: RoboticsCdn.shaderFile('twgsl/twgsl.js'),
                     wasmPath: RoboticsCdn.shaderFile('twgsl/twgsl.wasm')
                 });
-                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 120 Hz';
+                document.getElementById('status').textContent = 'WebGPU | Havok | Physics: 240 Hz';
                 return gpuEngine;
             }
             fallback = 'WebGPU unavailable';
@@ -103,7 +186,7 @@ async function createEngine() {
     }
     const glEngine = new BABYLON.Engine(canvas, true);
     document.getElementById('status').textContent = 'WebGL ' + glEngine.webGLVersion +
-        ' | Havok | Physics: 120 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
+        ' | Havok | Physics: 240 Hz' + (fallback ? ' | ' + fallback + '; using WebGL.' : '');
     return glEngine;
 }
 
@@ -198,8 +281,9 @@ function createRobot(currentScene, shadow) {
         fingerLeftCenter, rotations[5], 0.15, '#f2c94c', BABYLON.PhysicsShapeType.BOX);
     const fingerRight = link('finger-right', { width: 0.08, height: 0.24, depth: 0.18 },
         fingerRightCenter, rotations[5], 0.15, '#41b6c4', BABYLON.PhysicsShapeType.BOX);
-    const objectCenter = palmCenter.add(rotate(new BABYLON.Vector3(0, 0.28, 0), rotations[5]));
-    const object = link('grasp-object', { width: 0.18, height: 0.24, depth: 0.18 },
+    const objectCenter = palmCenter.add(
+        rotate(new BABYLON.Vector3(0, GRASP_FROM_PALM, 0), rotations[5]));
+    const object = link('grasp-object', { width: 0.18, height: OBJECT_HEIGHT, depth: 0.18 },
         objectCenter, rotations[5], objectMass, '#d64b4b', BABYLON.PhysicsShapeType.BOX);
 
     function joint(index, parent, child) {
@@ -235,7 +319,8 @@ function createRobot(currentScene, shadow) {
         marker.isPickable = false;
         axes.push(marker);
         return { spec, constraint, parent, child, axis, motorAxis: A.ANGULAR_X,
-            target: INITIAL_TASK_JOINTS[index], command: INITIAL_TASK_JOINTS[index], torque: spec.torque };
+            target: INITIAL_TASK_JOINTS[index], command: INITIAL_TASK_JOINTS[index],
+            commandRate: 0, torque: spec.torque };
     }
 
     const joints = [
@@ -317,18 +402,14 @@ function createRobot(currentScene, shadow) {
         aggregate.shape.filterCollideMask = 2 | 4;
     });
     objectAggregate.shape.material = { friction: 1.0, staticFriction: 1.0, restitution: 0 };
+    // Started and continued contact events refresh a tick stamp. The contact
+    // flags are derived from it once per physics step, with a short hold so
+    // that solver noise cannot make them chatter.
     fingerAggregates.forEach(function (aggregate, index) {
         aggregate.body.setCollisionCallbackEnabled(true);
-        aggregate.body.setCollisionEndedCallbackEnabled(true);
         aggregate.body.getCollisionObservable().add(function (event) {
             if (event.collidedAgainst === objectAggregate.body) {
-                fingers[index].contact = true;
                 fingers[index].lastContactTick = physicsTicks;
-            }
-        });
-        aggregate.body.getCollisionEndedObservable().add(function (event) {
-            if (event.collidedAgainst === objectAggregate.body) {
-                fingers[index].contact = false;
             }
         });
     });
@@ -389,7 +470,7 @@ function createScene() {
     currentScene.getPhysicsEngine().setTimeStep(TIME_STEP);
     currentScene.getPhysicsEngine().setSubTimeStep(TIME_STEP * 1000);
     const camera = new BABYLON.ArcRotateCamera('camera', -Math.PI / 2.5, Math.PI / 2.9,
-        5.6, new BABYLON.Vector3(0, 1.35, 0), currentScene);
+        5.4, new BABYLON.Vector3(0, 1.15, 0), currentScene);
     camera.attachControl(canvas, true);
     camera.lowerRadiusLimit = 2.5;
     camera.upperRadiusLimit = 12;
@@ -422,11 +503,10 @@ function createScene() {
     robot.fk = createFKVisualization(currentScene);
     createTargetVisualization(currentScene);
     pickPose = RobotKinematics.forward(PICK_JOINTS);
-    placePose = RobotKinematics.forward(PLACE_JOINTS);
     pickObjectPose = gripperObjectPose(pickPose);
-    placeObjectPose = gripperObjectPose(placePose);
+    placeObjectPose = gripperObjectPose(RobotKinematics.forward(PLACE_REST_JOINTS));
     function station(name, pose, color) {
-        const top = pose.position.y - 0.12;
+        const top = TRAY_HEIGHT;
         const base = BABYLON.MeshBuilder.CreateBox(name,
             { width: 0.72, height: top, depth: 0.72 }, currentScene);
         base.position.set(pose.position.x, top / 2, pose.position.z);
@@ -446,16 +526,12 @@ function createScene() {
     pickStation = station('pick-tray', pickObjectPose, '#35a76f');
     placeStation = station('place-tray', placeObjectPose, '#397fd1');
     robot.gripper.objectOnPlace = false;
+    robot.gripper.lastPlaceTick = -100000;
+    robot.gripper.slipDistance = 0;
     robot.gripper.objectAggregate.body.setCollisionCallbackEnabled(true);
-    robot.gripper.objectAggregate.body.setCollisionEndedCallbackEnabled(true);
     robot.gripper.objectAggregate.body.getCollisionObservable().add(function (event) {
         if (event.collidedAgainst === placeStation.body) {
-            robot.gripper.objectOnPlace = true;
-        }
-    });
-    robot.gripper.objectAggregate.body.getCollisionEndedObservable().add(function (event) {
-        if (event.collidedAgainst === placeStation.body) {
-            robot.gripper.objectOnPlace = false;
+            robot.gripper.lastPlaceTick = physicsTicks;
         }
     });
     targetPose = RobotKinematics.forward(JOINT_SPECS.map(function (spec) { return spec.home; }));
@@ -477,50 +553,161 @@ function getJointAngle(joint) {
     return Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG;
 }
 
+function smootherstep(value) {
+    const x = BABYLON.Scalar.Clamp(value, 0, 1);
+    return x * x * x * (x * (6 * x - 15) + 10);
+}
+
+// Shortest time for a rest-to-rest quintic move within a speed and an
+// acceleration limit (peak speed 1.875 d / T, peak acceleration 5.774 d / T^2).
+function quinticSeconds(distance, speed, acceleration) {
+    return Math.max(1.875 * distance / speed, Math.sqrt(5.774 * distance / acceleration));
+}
+
+function commandAngles() {
+    return robot.joints.map(function (joint) { return joint.command; });
+}
+
+// Joint-space move: every joint follows the same quintic time law, so all
+// joints start and stop together. The current command rate is blended out,
+// which lets a new move start while another one is still running.
+function startJointMove(angles, forTask) {
+    let duration = MOVE_MIN_SECONDS;
+    robot.joints.forEach(function (joint, index) {
+        duration = Math.max(duration, quinticSeconds(
+            Math.abs(angles[index] - joint.command),
+            joint.spec.speed, joint.spec.speed * JOINT_ACCELERATION));
+    });
+    motion = {
+        linear: false,
+        task: Boolean(forTask),
+        from: commandAngles(),
+        velocity: robot.joints.map(function (joint) { return joint.commandRate; }),
+        to: angles.slice(),
+        duration: duration,
+        elapsed: 0
+    };
+}
+
+// Straight-line move: the tool point follows a line (and the orientation a
+// slerp) with a quintic time law, and the IK tracks it from the last command.
+function startLinearMove(pose, speed, forTask) {
+    const from = RobotKinematics.forward(commandAngles());
+    motion = {
+        linear: true,
+        task: Boolean(forTask),
+        fromPose: { position: from.position.clone(), rotation: from.rotation.clone() },
+        toPose: { position: pose.position.clone(), rotation: pose.rotation.clone() },
+        duration: Math.max(MOVE_MIN_SECONDS,
+            quinticSeconds(BABYLON.Vector3.Distance(from.position, pose.position),
+                speed, LINEAR_ACCELERATION),
+            quinticSeconds(quaternionAngle(from.rotation, pose.rotation),
+                ANGULAR_SPEED, ANGULAR_SPEED * 2)),
+        elapsed: 0
+    };
+}
+
+// Advances the active move by one step and writes the joint commands.
+function updateCommand(dt) {
+    // A paused task move slows to a stop on its path instead of freezing.
+    const hold = Boolean(motion && motion.task && (!autoDemo || task.paused));
+    motionRate = BABYLON.Scalar.Clamp(
+        motionRate + (hold ? -dt : dt) / PAUSE_RAMP_SECONDS, 0, 1);
+    const previous = commandAngles();
+    if (motion) {
+        motion.elapsed = Math.min(motion.duration, motion.elapsed + dt * motionRate);
+        const progress = motion.elapsed / motion.duration;
+        const blend = smootherstep(progress);
+        let angles = previous;
+        if (motion.linear) {
+            const result = InverseKinematics.solve(previous, {
+                position: BABYLON.Vector3.Lerp(
+                    motion.fromPose.position, motion.toPose.position, blend),
+                rotation: BABYLON.Quaternion.Slerp(
+                    motion.fromPose.rotation, motion.toPose.rotation, blend)
+            }, JOINT_SPECS, TRACKING_IK);
+            // If the line leaves the workspace the command holds its last pose.
+            trackingLost = !result.converged;
+            if (result.converged) {
+                angles = result.angles;
+            }
+        } else {
+            // The initial command rate decays linearly to zero over the move.
+            const coast = motion.elapsed * (1 - progress / 2);
+            angles = motion.to.map(function (to, index) {
+                const from = motion.from[index] + motion.velocity[index] * coast;
+                return from + (to - from) * blend;
+            });
+        }
+        robot.joints.forEach(function (joint, index) {
+            joint.command = BABYLON.Scalar.Clamp(
+                angles[index], joint.spec.min, joint.spec.max);
+        });
+        if (progress >= 1) {
+            if (motion.task && taskMotion) {
+                taskMotion.done = true;
+            }
+            motion = null;
+        }
+    }
+    robot.joints.forEach(function (joint, index) {
+        joint.commandRate = (joint.command - previous[index]) / dt;
+    });
+}
+
 function updateMotors(dt) {
     if (autoDemo) {
         demoTime += dt;
     }
+    updateGraspState();
+    const toolPosition = physicalToolPosition();
+    toolSpeed = lastToolPosition
+        ? BABYLON.Vector3.Distance(toolPosition, lastToolPosition) / dt : 0;
+    lastToolPosition = toolPosition;
     if (task && (autoDemo || !task.paused)) {
         task.update(dt, getTaskContext());
     }
     physicsTicks++;
-    if ((document.getElementById('continuous').checked || autoDemo) && physicsTicks % 10 === 0) {
+    if (!autoDemo && manualGoal && document.getElementById('continuous').checked &&
+        physicsTicks % 10 === 0) {
         solveTarget(false);
     }
+    updateCommand(dt);
     for (const joint of robot.joints) {
-        joint.target = BABYLON.Scalar.Clamp(joint.target, joint.spec.min, joint.spec.max);
-        const speed = joint.spec.speed * DEG;
-        const targetStep = BABYLON.Scalar.Clamp(
-            (joint.target - joint.command) * DEG, -speed * dt, speed * dt);
-        joint.command += targetStep / DEG;
         const error = (joint.command - getJointAngle(joint)) * DEG;
-        const velocity = BABYLON.Scalar.Clamp(6 * error, -1.5, 1.5);
+        const velocity = BABYLON.Scalar.Clamp(
+            joint.commandRate * DEG + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
         joint.constraint.setAxisMotorTarget(joint.motorAxis, velocity);
     }
-    updateGripperMotors();
+    updateGripperMotors(dt);
+}
+
+function physicalToolPosition() {
+    robot.tool.computeWorldMatrix(true);
+    return robot.tool.getAbsolutePosition().add(
+        rotate(new BABYLON.Vector3(0, 0.08, 0), robot.tool.rotationQuaternion));
 }
 
 function getTaskContext() {
-    robot.tool.computeWorldMatrix(true);
-    const physicalPosition = robot.tool.getAbsolutePosition().add(
-        rotate(new BABYLON.Vector3(0, 0.08, 0), robot.tool.rotationQuaternion));
+    const physicalPosition = physicalToolPosition();
     const positionError = BABYLON.Vector3.Distance(targetPose.position, physicalPosition);
     const orientationError = quaternionAngle(targetPose.rotation, robot.tool.rotationQuaternion);
     const gripper = robot.gripper;
     const objectVelocity = gripper.objectAggregate.body.getLinearVelocity();
     gripper.object.computeWorldMatrix(true);
-    const placeTop = placeObjectPose.position.y - 0.12;
     const objectBottom = gripper.object.getBoundingInfo().boundingBox.minimumWorld.y;
     const objectAtPlace = gripper.objectOnPlace &&
         BABYLON.Vector2.Distance(
             new BABYLON.Vector2(gripper.object.position.x, gripper.object.position.z),
-            new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z)) < 0.28 &&
-        Math.abs(objectBottom - placeTop) < 0.06 &&
-        objectVelocity.length() < 0.12;
+            new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z)) < 0.05 &&
+        Math.abs(objectBottom - TRAY_HEIGHT) < 0.02 &&
+        objectVelocity.length() < 0.05;
     return {
         positionError: positionError,
         orientationError: orientationError,
+        toolSpeed: toolSpeed,
+        motionDone: !taskMotion || taskMotion.done,
+        trackingLost: trackingLost,
         opening: getGripperOpening(),
         graspState: graspState,
         leftContact: gripper.fingers[0].contact,
@@ -530,64 +717,65 @@ function getTaskContext() {
     };
 }
 
-function taskPose(basePose, heightOffset) {
-    return {
-        position: basePose.position.add(new BABYLON.Vector3(0, heightOffset, 0)),
-        rotation: basePose.rotation.clone()
-    };
-}
-
 function gripperObjectPose(toolPose) {
     return {
-        position: toolPose.position.add(rotate(new BABYLON.Vector3(0, 0.22, 0), toolPose.rotation)),
+        position: toolPose.position.add(
+            rotate(new BABYLON.Vector3(0, GRASP_OFFSET, 0), toolPose.rotation)),
         rotation: toolPose.rotation.clone()
     };
 }
 
-function setTaskTarget(pose) {
-    targetPose = {
-        position: pose.position.clone(),
-        rotation: pose.rotation.clone()
-    };
-    syncTargetPoseControls();
-    solveTarget(true);
+// Sends the arm to a task pose given by its joint angles: a joint move, or a
+// straight tool line when `linear` is set. The angles are the IK solution of
+// the pose, so the diagnostics show a converged result.
+function setTaskMove(angles, linear, speed) {
+    setTargetFromAngles(angles);
+    ikResult = InverseKinematics.solve(angles, targetPose, JOINT_SPECS, TRACKING_IK);
+    robot.joints.forEach(function (joint, index) { joint.target = angles[index]; });
+    syncTargetControls();
+    taskMotion = { angles: angles.slice(), linear: Boolean(linear), speed: speed, done: false };
+    if (linear) {
+        startLinearMove(targetPose, speed || LINEAR_SPEED, true);
+    } else {
+        startJointMove(angles, true);
+    }
+}
+
+// Continues the task move after a pause. If a manual move took the arm away
+// in the meantime, it returns with a joint move.
+function resumeTaskMotion() {
+    if (!taskMotion || motion && motion.task) {
+        return;
+    }
+    const displaced = robot.joints.some(function (joint, index) {
+        return Math.abs(joint.command - taskMotion.angles[index]) > 0.01;
+    });
+    if (!taskMotion.done || displaced) {
+        setTaskMove(taskMotion.angles, false);
+    }
 }
 
 function enterTaskState(state) {
     if (state === 'HOME') {
-        setTargetFromAngles(PICK_JOINTS);
+        setTaskMove(PICK_JOINTS, false);
         gripperOpening = GRIPPER_MIN_OPENING;
         gripForce = scenario === 'low-force' ? 2 : 35;
-    } else if (state === 'APPROACH_PICK' || state === 'OPEN_GRIPPER') {
-        setTaskTarget(taskPose(pickPose, 0.42));
-        gripperOpening = GRIPPER_MAX_OPENING;
-        gripForce = 8;
-    } else if (state === 'DESCEND' || state === 'CLOSE_GRIPPER') {
-        setTaskTarget(pickPose);
-        if (state === 'CLOSE_GRIPPER') {
-            gripperOpening = GRIPPER_MIN_OPENING;
-            gripForce = scenario === 'low-force' ? 2 : scenario === 'heavy' ? 8 : 35;
-        }
+    } else if (state === 'CLOSE_GRIPPER') {
+        gripperOpening = GRIPPER_MIN_OPENING;
+        gripForce = scenario === 'low-force' ? 2 : scenario === 'heavy' ? 8 : 35;
     } else if (state === 'LIFT') {
-        setTargetFromAngles(CARRY_PICK_JOINTS);
-        solveTarget(true);
-        gripperOpening = GRIPPER_MIN_OPENING;
-    } else if (state === 'TRANSFER' || state === 'APPROACH_PLACE') {
-        setTargetFromAngles(CARRY_PLACE_JOINTS);
-        solveTarget(true);
-        gripperOpening = GRIPPER_MIN_OPENING;
+        setTaskMove(CARRY_PICK_JOINTS, true);
+    } else if (state === 'TRANSFER') {
+        setTaskMove(CARRY_PLACE_JOINTS, false);
+    } else if (state === 'APPROACH_PLACE') {
+        setTaskMove(PRE_PLACE_JOINTS, true);
     } else if (state === 'DESCEND_AND_PLACE') {
-        setTaskTarget(placePose);
-        gripperOpening = GRIPPER_MIN_OPENING;
+        setTaskMove(PLACE_JOINTS, true, LINEAR_SLOW_SPEED);
     } else if (state === 'RELEASE') {
-        setTaskTarget(placePose);
         gripperOpening = GRIPPER_MAX_OPENING;
         gripForce = 15;
-    } else if (state === 'RETREAT' || state === 'SUCCESS') {
-        setTargetFromAngles(CARRY_PLACE_JOINTS);
-        solveTarget(true);
-        gripperOpening = GRIPPER_MAX_OPENING;
-        gripForce = 15;
+    } else if (state === 'RETREAT') {
+        setTaskMove(CARRY_PLACE_JOINTS, true);
     }
     if (scenario === 'heavy') {
         objectMass = 4;
@@ -599,22 +787,85 @@ function enterTaskState(state) {
     }
 }
 
-function getGripperOpening() {
-    const palmRotation = robot.gripper.palm.rotationQuaternion;
-    const xAxis = rotate(BABYLON.Axis.X, palmRotation).normalize();
-    const left = robot.gripper.fingers[0].mesh.position;
-    const right = robot.gripper.fingers[1].mesh.position;
-    return right.subtract(left).dot(xAxis);
+// Finger positions along the palm X axis, relative to the palm centre.
+function fingerOffsets() {
+    const palm = robot.gripper.palm;
+    const xAxis = rotate(BABYLON.Axis.X, palm.rotationQuaternion);
+    return robot.gripper.fingers.map(function (finger) {
+        return finger.mesh.position.subtract(palm.position).dot(xAxis);
+    });
 }
 
-function updateGripperMotors() {
-    const measured = getGripperOpening();
-    const error = gripperOpening - measured;
-    const velocity = BABYLON.Scalar.Clamp(error * 5, -0.16, 0.16);
-    for (const finger of robot.gripper.fingers) {
-        finger.constraint.setAxisMotorMaxForce(BABYLON.PhysicsConstraintAxis.LINEAR_X, gripForce);
-        finger.constraint.setAxisMotorTarget(
-            BABYLON.PhysicsConstraintAxis.LINEAR_X, velocity * finger.side);
+function getGripperOpening() {
+    const offsets = fingerOffsets();
+    return offsets[1] - offsets[0];
+}
+
+function updateGripperMotors(dt) {
+    const X = BABYLON.PhysicsConstraintAxis.LINEAR_X;
+    // The opening command follows its target as a critically damped,
+    // rate-limited second-order system, so the fingers start and stop smoothly.
+    const acceleration = GRIPPER_RESPONSE * GRIPPER_RESPONSE * (gripperOpening - gripperCommand) -
+        2 * GRIPPER_RESPONSE * gripperRate;
+    gripperRate = BABYLON.Scalar.Clamp(
+        gripperRate + acceleration * dt, -GRIPPER_OPENING_SPEED, GRIPPER_OPENING_SPEED);
+    gripperCommand += gripperRate * dt;
+    const offsets = fingerOffsets();
+    const center = (offsets[0] + offsets[1]) / 2;
+    const centerRate = (center - gripperCenter) / dt;
+    gripperCenter = center;
+    // While squeezing, both finger motors sit at their force limit and the
+    // object could drift sideways with them. Biasing the two limits adds a
+    // net centring force without changing the mean grip force.
+    const squeezing = offsets[1] - offsets[0] > gripperCommand + 0.005;
+    const bias = squeezing ? BABYLON.Scalar.Clamp(
+        CENTER_STIFFNESS * center + CENTER_DAMPING * centerRate,
+        -0.8 * gripForce, 0.8 * gripForce) : 0;
+    robot.gripper.fingers.forEach(function (finger, index) {
+        const target = finger.side * gripperCommand / 2;
+        const velocity = BABYLON.Scalar.Clamp(
+            finger.side * gripperRate / 2 + FINGER_GAIN * (target - offsets[index]),
+            -GRIPPER_FINGER_SPEED, GRIPPER_FINGER_SPEED);
+        finger.constraint.setAxisMotorMaxForce(X, gripForce + finger.side * bias / 2);
+        finger.constraint.setAxisMotorTarget(X, velocity);
+    });
+}
+
+// Classifies the grasp once per physics step, so the task state machine sees
+// the same result with or without rendering.
+function updateGraspState() {
+    const gripper = robot.gripper;
+    const left = gripper.fingers[0];
+    const right = gripper.fingers[1];
+    for (const finger of gripper.fingers) {
+        finger.contact = physicsTicks - finger.lastContactTick <= CONTACT_HOLD_TICKS;
+    }
+    gripper.objectOnPlace = physicsTicks - gripper.lastPlaceTick <= CONTACT_HOLD_TICKS;
+    const objectPoint = gripper.object.position;
+    const relative = rotate(objectPoint.subtract(gripper.palm.position),
+        gripper.palm.rotationQuaternion.conjugate());
+    const inGripWindow = Math.abs(relative.x) < gripperOpening * 0.55 &&
+        Math.abs(relative.y - GRASP_FROM_PALM) < 0.18;
+    const bothContacts = left.contact && right.contact;
+    if (bothContacts && inGripWindow) {
+        if (!everGrasped) {
+            graspAnchorLocal = relative.clone();
+            everGrasped = true;
+        }
+        graspState = gripForce < Math.max(6, objectMass * 6.0) ? 'SLIPPING' : 'GRASPED';
+    } else if (objectPoint.y < 0.25 && everGrasped) {
+        graspState = 'DROPPED';
+    } else if (gripper.objectOnPlace && !left.contact && !right.contact) {
+        graspState = 'PLACED';
+    } else if (everGrasped && (!bothContacts || gripForce < 4)) {
+        graspState = objectPoint.y < TRAY_HEIGHT ? 'DROPPED' : 'SLIPPING';
+    } else {
+        graspState = gripperOpening > 0.38 ? 'OPEN' : 'SEARCHING';
+    }
+    // Slip is the drift of the object inside the grasp, so it is only
+    // measured while both fingers hold it.
+    if (bothContacts && graspAnchorLocal) {
+        gripper.slipDistance = BABYLON.Vector3.Distance(graspAnchorLocal, relative);
     }
 }
 
@@ -642,9 +893,7 @@ function updateReadouts() {
     if (autoDemo) {
         syncTargetPoseControls();
     }
-    robot.tool.computeWorldMatrix(true);
-    const physicalPosition = robot.tool.getAbsolutePosition().add(
-        rotate(new BABYLON.Vector3(0, 0.08, 0), robot.tool.rotationQuaternion));
+    const physicalPosition = physicalToolPosition();
     const physicalRotation = robot.tool.rotationQuaternion;
     const physicalPositionError = BABYLON.Vector3.Distance(targetPose.position, physicalPosition);
     const physicalOrientationError = quaternionAngle(targetPose.rotation, physicalRotation);
@@ -681,30 +930,7 @@ function updateGripperReadouts() {
         (left.contact ? 'contact' : 'none') + ' / ' +
         (right.contact ? 'contact' : 'none');
 
-    const objectPoint = robot.gripper.object.position;
-    const palmPoint = robot.gripper.palm.position;
-    const relative = rotate(objectPoint.subtract(palmPoint),
-        robot.gripper.palm.rotationQuaternion.conjugate());
-    const inGripWindow = Math.abs(relative.x) < gripperOpening * 0.55 &&
-        Math.abs(relative.y - 0.28) < 0.18;
-    const bothContacts = left.contact && right.contact;
-    if (bothContacts && inGripWindow) {
-        if (!everGrasped) {
-            graspAnchorLocal = relative.clone();
-            everGrasped = true;
-        }
-        graspState = gripForce < Math.max(6, objectMass * 6.0) ? 'SLIPPING' : 'GRASPED';
-    } else if (objectPoint.y < 0.25 && everGrasped) {
-        graspState = 'DROPPED';
-    } else if (robot.gripper.objectOnPlace && !left.contact && !right.contact) {
-        graspState = 'PLACED';
-    } else if (everGrasped && (!bothContacts || gripForce < 4)) {
-        graspState = objectPoint.y < 1.2 ? 'DROPPED' : 'SLIPPING';
-    } else {
-        graspState = gripperOpening > 0.38 ? 'OPEN' : 'SEARCHING';
-    }
-    const slipDistance = graspAnchorLocal
-        ? BABYLON.Vector3.Distance(graspAnchorLocal, relative) : 0;
+    const slipDistance = robot.gripper.slipDistance;
     document.getElementById('gripper-slip').textContent =
         (slipDistance * 1000).toFixed(0) + ' mm';
     const state = document.getElementById('grasp-state');
@@ -742,20 +968,31 @@ function formatVector(vector) {
     }).join(' / ') + ' m';
 }
 
-function solveTarget(force) {
-    const seed = robot.joints.map(getJointAngle);
+// Solves the IK for targetPose and starts a joint move to the solution. The
+// previous solution is the seed, so solving the same pose again changes nothing.
+function solveTarget(force, seedAngles) {
+    const seed = seedAngles || robot.joints.map(function (joint) { return joint.target; });
+    if (force) {
+        manualGoal = true;
+    }
     const result = InverseKinematics.solve(seed, targetPose, JOINT_SPECS, {
         maxIterations: force ? 120 : 36,
         damping: 0.08,
         maxStepDegrees: 5,
-        positionTolerance: 0.004,
-        orientationTolerance: 0.8 * DEG
+        positionTolerance: 0.0005,
+        orientationTolerance: 0.05 * DEG
     });
     if (!result.angles.every(Number.isFinite) || !result.withinLimits) {
         throw new Error('IK produced invalid joint values.');
     }
     ikResult = result;
     robot.joints.forEach(function (joint, index) { joint.target = result.angles[index]; });
+    const heading = motion && !motion.linear && !motion.task ? motion.to : commandAngles();
+    if (result.angles.some(function (angle, index) {
+        return Math.abs(angle - heading[index]) > 0.01;
+    })) {
+        startJointMove(result.angles, false);
+    }
     syncTargetControls();
     return result;
 }
@@ -806,11 +1043,12 @@ function applyPose(name) {
     setDemo(false);
     setTargetFromAngles(pose);
     document.getElementById('pose').value = name;
-    solveTarget(true);
+    solveTarget(true, pose);
 }
 
 function setDemo(enabled) {
     autoDemo = enabled;
+    manualGoal = false;
     demoTime = 0;
     document.getElementById('demo').checked = enabled;
     document.getElementById('pose').disabled = enabled;
@@ -826,6 +1064,7 @@ function setDemo(enabled) {
     if (task) {
         if (enabled) {
             task.start();
+            resumeTaskMotion();
         } else {
             task.pause();
         }
@@ -851,7 +1090,17 @@ function resetSimulation() {
     demoTime = 0;
     autoDemo = false;
     physicsTicks = 0;
+    motion = null;
+    motionRate = 1;
+    taskMotion = null;
+    trackingLost = false;
+    manualGoal = false;
+    lastToolPosition = null;
+    toolSpeed = 0;
     gripperOpening = 0.20;
+    gripperCommand = GRIPPER_INITIAL_OPENING;
+    gripperRate = 0;
+    gripperCenter = 0;
     gripForce = 35;
     fingerFriction = 1.0;
     objectMass = scenario === 'heavy' ? 4 : 1;

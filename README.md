@@ -156,8 +156,21 @@ transfers, descends, releases and retreats.
 
 - States: `HOME`, `CLOSE_GRIPPER`, `LIFT`, `TRANSFER`, `APPROACH_PLACE`,
   `DESCEND_AND_PLACE`, `RELEASE`, `RETREAT`, `SUCCESS` and `FAIL`.
-- Position, orientation, both finger contacts and physical tray contact must satisfy
-  the transition condition before the next state starts.
+- The gripper points straight down in every task pose. Lift, place approach,
+  descent and retreat are straight vertical tool lines tracked by the IK; the
+  transfer is a joint move that swings the base, so the object stays level.
+- Every move follows a quintic time law that starts and stops at rest. Joint
+  moves keep all joints in step, and pausing slows the arm to a stop on its path.
+- Each joint is driven by the command rate (feed-forward) plus a low position
+  gain. This sample steps physics at **240 Hz**.
+- A motion state ends when its move has finished and the tool has settled
+  within 15 mm and 2 deg of the target. Both finger contacts and physical tray
+  contact must also satisfy the transition condition before the next state starts.
+- The two finger motors are force limited, so their limits are biased to keep a
+  squeezed object centred, like the synchronising mechanism of a real parallel
+  gripper. Without it the object drifts about 23 mm sideways during the transfer.
+- The object reaches 3 cm past the fingertips, so the fingers never touch the
+  0.80 m high trays.
 - The gripper fully releases the object and retreats only after the object is
   resting on the blue Place tray. The grasp readout then changes to `PLACED`.
 - The green Pick tray and blue Place tray are static Havok bodies. Collision filters
@@ -738,17 +751,22 @@ surface geometry and calibrated contact models.
 
 ### Pick and Place validation
 
-Initial validation on Windows / Chromium (VS Code integrated browser):
+Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 
 | Check | Result |
 |:--|:--|
-| Normal task | Completed in about 14.6 s with the object resting on the Place tray, within 0.04 m of the target |
-| Low-force mode | FAILED during grasp verification after about 6.5 s |
+| Task poses | All five poses hold the gripper vertical above the trays, at least 5 deg inside the joint limits |
+| Normal task | Completed in about 12.5 s with the object resting on the Place tray, within 3 mm of the target |
+| Motion quality | Tool stayed within 8 mm of its command; the object slipped less than 1 mm in the grasp and tilted less than 0.5 deg |
+| Tray clearance | Palm and fingers stayed at least 29 mm above the Place tray |
+| Low-force mode | FAILED during grasp verification after about 6.0 s |
 | Heavy-object mode | 4 kg case FAILED during grasp verification |
-| Pause / Step | Paused clock remained fixed; Step advanced the state machine |
+| Low finger friction | Friction 0.1 let the object slide out; FAILED with "Object slipped during lift" |
+| Pause / Step / Resume | Paused clock remained fixed and the arm stopped mid-transfer; the task resumed and completed |
+| Manual pose preset | Ready pose reached with a smooth joint move |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
 | Reset | 20 repeats restored 15 physics bodies / 33 meshes and HOME state |
-| WebGL 2 and WebGPU | Both render the trays, state machine and gripper without console errors |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 
 ### Vacuum Gripper validation
 

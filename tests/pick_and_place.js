@@ -1,44 +1,67 @@
 // Run from the Pick and Place sample's browser console; no test framework or build is required.
 export function runPickAndPlaceTests() {
     const results = [];
-    function check(condition, message) {
+    function check(condition, message, details) {
         if (!condition) {
-            throw new Error(message);
+            throw new Error(message + (details ? ' ' + JSON.stringify(details) : ''));
         }
     }
+    // Steps the simulation and records how smoothly the arm follows its command.
     function advance(seconds, inspect) {
+        const stats = {
+            maximumTrackingError: 0,
+            maximumCommandRate: 0,
+            maximumSlip: 0,
+            maximumTilt: 0,
+            minimumPlaceClearance: Infinity
+        };
+        let previous = commandAngles();
         for (let i = 0; i < Math.round(seconds / TIME_STEP); i++) {
             scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-            if (inspect) {
-                inspect();
+            const command = commandAngles();
+            stats.maximumCommandRate = Math.max(stats.maximumCommandRate, Math.max.apply(null,
+                command.map(function (angle, index) {
+                    return Math.abs(angle - previous[index]) / TIME_STEP;
+                })));
+            previous = command;
+            stats.maximumTrackingError = Math.max(stats.maximumTrackingError,
+                BABYLON.Vector3.Distance(
+                    physicalToolPosition(), RobotKinematics.forward(command).position));
+            if (graspState === 'GRASPED') {
+                stats.maximumSlip = Math.max(stats.maximumSlip, robot.gripper.slipDistance);
+                const toolAxis = rotate(BABYLON.Axis.Y, robot.tool.rotationQuaternion);
+                stats.maximumTilt = Math.max(stats.maximumTilt,
+                    Math.acos(BABYLON.Scalar.Clamp(-toolAxis.y, -1, 1)) / DEG);
             }
-        }
-        updateReadouts();
-    }
-    function runScenario(name, seconds) {
-        scenario = name;
-        resetSimulation();
-        setDemo(true);
-        let minimumPlaceClearance = Infinity;
-        for (let i = 0; i < seconds * 120 && task.active; i++) {
-            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
             if (task.state === 'DESCEND_AND_PLACE' || task.state === 'RELEASE' ||
                 task.state === 'RETREAT' || task.state === 'SUCCESS') {
-                robot.gripper.palm.computeWorldMatrix(true);
-                const placeTop = placeObjectPose.position.y - 0.12;
                 const gripperMeshes = [robot.gripper.palm]
                     .concat(robot.gripper.fingers.map(function (finger) { return finger.mesh; }));
                 for (const mesh of gripperMeshes) {
                     mesh.computeWorldMatrix(true);
-                    minimumPlaceClearance = Math.min(
-                        minimumPlaceClearance,
-                        mesh.getBoundingInfo().boundingBox.minimumWorld.y - placeTop);
+                    stats.minimumPlaceClearance = Math.min(stats.minimumPlaceClearance,
+                        mesh.getBoundingInfo().boundingBox.minimumWorld.y - TRAY_HEIGHT);
                 }
+            }
+            if (inspect && inspect() === false) {
+                break;
             }
         }
         updateReadouts();
+        return stats;
+    }
+    function runScenario(name, seconds, onStep) {
+        scenario = name;
+        resetSimulation();
+        setDemo(true);
+        const stats = advance(seconds, function () {
+            if (onStep) {
+                onStep();
+            }
+            return task.active;
+        });
         robot.gripper.object.computeWorldMatrix(true);
-        return {
+        return Object.assign(stats, {
             state: task.state,
             failure: task.lastFailure,
             elapsed: task.elapsed,
@@ -52,31 +75,52 @@ export function runPickAndPlaceTests() {
             contacts: [
                 robot.gripper.fingers[0].contact,
                 robot.gripper.fingers[1].contact
-            ],
-            minimumPlaceClearance: minimumPlaceClearance
-        };
+            ]
+        });
     }
     engine.stopRenderLoop();
     try {
-        const normal = runScenario('normal', 35);
+        // Every task pose points the gripper straight down above its tray.
+        for (const angles of [PICK_JOINTS, CARRY_PICK_JOINTS, CARRY_PLACE_JOINTS,
+            PRE_PLACE_JOINTS, PLACE_JOINTS]) {
+            const pose = RobotKinematics.forward(angles);
+            const toolAxis = rotate(BABYLON.Axis.Y, pose.rotation);
+            check(Math.abs(toolAxis.y + 1) < 1e-6 &&
+                Math.abs(Math.hypot(pose.position.x, pose.position.z) - TASK_RADIUS) < 1e-6 &&
+                angles.every(function (angle, index) {
+                    return angle > JOINT_SPECS[index].min + 5 && angle < JOINT_SPECS[index].max - 5;
+                }), 'Task pose is not a vertical grasp inside the joint limits.',
+            { angles: angles, toolAxisY: toolAxis.y,
+                radius: Math.hypot(pose.position.x, pose.position.z) });
+        }
+        results.push({ test: 'Vertical task poses', pickJointsDegrees: PICK_JOINTS });
+
+        const normal = runScenario('normal', 40);
         check(normal.state === 'SUCCESS' && normal.successes === 1,
-            'Normal task did not complete successfully.');
+            'Normal task did not complete successfully.',
+            { state: normal.state, failure: normal.failure });
         const placeDistance = BABYLON.Vector2.Distance(
             new BABYLON.Vector2(normal.object.x, normal.object.z),
             new BABYLON.Vector2(placeObjectPose.position.x, placeObjectPose.position.z));
-        check(placeDistance < 0.20 && normal.objectOnPlace &&
-            Math.abs(normal.objectBottom - (placeObjectPose.position.y - 0.12)) < 0.03 &&
-            normal.objectSpeed < 0.12 && normal.contacts.every(function (contact) { return !contact; }),
-            'Object was not left supported by the place platform.');
-        check(normal.minimumPlaceClearance >= -0.02,
-            'Gripper penetrated the place tray during placement.');
+        check(placeDistance < 0.01 && normal.objectOnPlace &&
+            Math.abs(normal.objectBottom - TRAY_HEIGHT) < 0.005 &&
+            normal.objectSpeed < 0.02 && normal.contacts.every(function (contact) { return !contact; }),
+            'Object was not left supported by the place platform.',
+            { placeDistance: placeDistance, objectBottom: normal.objectBottom });
+        check(normal.minimumPlaceClearance >= 0.02,
+            'Gripper came too close to the place tray during placement.', normal);
+        check(normal.maximumTrackingError < 0.02 && normal.maximumCommandRate < 80 &&
+            normal.maximumSlip < 0.005 && normal.maximumTilt < 2,
+            'Arm did not carry the object smoothly with a vertical gripper.', normal);
         results.push({
             test: 'Normal pick and place',
             cycleSeconds: normal.elapsed,
             placeDistanceMeters: placeDistance,
-            objectHeightMeters: normal.object.y,
             objectBottomMeters: normal.objectBottom,
-            trayContact: normal.objectOnPlace,
+            maximumTrackingErrorMeters: normal.maximumTrackingError,
+            maximumSlipMeters: normal.maximumSlip,
+            maximumTiltDegrees: normal.maximumTilt,
+            minimumPlaceClearanceMeters: normal.minimumPlaceClearance,
             graspState: normal.grasp
         });
 
@@ -100,18 +144,57 @@ export function runPickAndPlaceTests() {
             massKg: objectMass
         });
 
+        // With slippery fingers the object physically slides out during the lift.
+        const slippery = runScenario('normal', 15, function () {
+            if (task.state === 'LIFT' && fingerFriction !== 0.1) {
+                fingerFriction = 0.1;
+                syncGripperControls();
+            }
+        });
+        check(slippery.state === 'FAIL' && slippery.failure === 'Object slipped during lift',
+            'Low finger friction did not fail the lift.',
+            { state: slippery.state, failure: slippery.failure });
+        results.push({ test: 'Low friction slip failure', failure: slippery.failure });
+
         scenario = 'normal';
         resetSimulation();
         task.pause();
         const before = task.elapsed;
-        for (let i = 0; i < 240; i++) {
-            scene._advancePhysicsEngineStep(TIME_STEP * 1000);
-        }
+        advance(2);
         check(task.elapsed === before, 'Paused task advanced its state machine.');
         task.step();
         scene._advancePhysicsEngineStep(TIME_STEP * 1000);
         check(task.elapsed > before, 'Step Task did not advance the paused state machine.');
-        results.push({ test: 'Pause and step controls', passed: true });
+
+        // Pausing in the middle of the transfer stops the arm on its path.
+        resetSimulation();
+        setDemo(true);
+        advance(40, function () {
+            return !(task.state === 'TRANSFER' && motion && motion.elapsed > 1.2);
+        });
+        setDemo(false);
+        advance(1.5);
+        const pausedAngle = robot.joints[0].command;
+        check(task.state === 'TRANSFER' && motion !== null && toolSpeed < 0.005 &&
+            Math.abs(pausedAngle) < TASK_YAW - 5,
+            'Pausing did not stop the arm in the middle of the transfer.',
+            { state: task.state, toolSpeed: toolSpeed, yaw: pausedAngle });
+        setDemo(true);
+        const resumed = advance(40, function () { return task.active; });
+        check(task.state === 'SUCCESS' && resumed.maximumSlip < 0.005,
+            'Task did not resume and finish after a pause.',
+            { state: task.state, failure: task.lastFailure });
+        results.push({ test: 'Pause, step and resume controls', passed: true });
+
+        // A manual target is reached with a smooth joint move.
+        resetSimulation();
+        applyPose('ready');
+        const manual = advance(6);
+        check(robot.joints.every(function (joint, index) {
+            return Math.abs(getJointAngle(joint) - POSES.ready[index]) < 0.5;
+        }) && manual.maximumCommandRate < 80 && toolSpeed < 0.005,
+        'Manual pose preset was not reached smoothly.', manual);
+        results.push({ test: 'Manual pose preset', passed: true });
 
         scenario = 'normal';
         resetSimulation();
@@ -139,7 +222,7 @@ export function runPickAndPlaceTests() {
             'Reset leaked task bodies or meshes.');
         check(task.state === 'HOME' && task.successes === 0 && task.failures === 0 &&
             document.getElementById('demo').checked &&
-            gripperOpening === GRIPPER_MIN_OPENING,
+            gripperOpening === GRIPPER_MIN_OPENING && motionRate === 1,
         'Reset did not restore task and gripper defaults.');
         results.push({ test: 'Twenty resets', passed: true });
         console.table(results);
