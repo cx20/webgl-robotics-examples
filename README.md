@@ -151,9 +151,10 @@ bin of its kind. Undersized fruit stay on the belt and leave at its end.
 - **Belt.** The belt is the one of the Conveyor Belt sample. Its speed range starts
   at 0.12 m/s: below about 0.11 m/s a body on the belt lags it by a few mm/s in
   Havok, which a prediction from the belt travel cannot see.
-- **Fruit do not roll.** Their rotational inertia is 1 kg m^2, about 5000 times
-  that of the fruit. A sphere that is free to spin turns on the spot when the belt
-  speed changes, instead of travelling with the belt.
+- **Fruit do not roll.** Their rotational inertia is that of their mass at a
+  radius of 1 m: 0.04 to 0.2 kg m^2, more than 1000 times that of the fruit. A
+  sphere that is free to spin turns on the spot when the belt speed changes,
+  instead of travelling with the belt.
 - `sorting_controller.js` holds the feed, the classification, the suction model and
   the pick-and-place cycle. It does not depend on Babylon.js or Havok.
 
@@ -208,9 +209,9 @@ The boxes move only through contact friction.
 | Scenario | Belt acceleration limit | Friction | Box mass | Stop on the station |
 |:--|--:|--:|--:|:--|
 | Normal | 2 m/s^2 | 0.6 | 2 kg | Within about 3 mm |
-| Hard stop | 20 m/s^2 | 0.6 | 2 kg | Slides about 32 mm past |
-| Low friction | 2 m/s^2 | 0.15 | 2 kg | Slides about 45 mm past |
-| Heavy boxes, hard stop | 20 m/s^2 | 0.6 | 10 kg | Slides about 32 mm past, as the 2 kg boxes do |
+| Hard stop | 20 m/s^2 | 0.6 | 2 kg | Slides about 31 mm past |
+| Low friction | 2 m/s^2 | 0.15 | 2 kg | Slides about 44 mm past |
+| Heavy boxes, hard stop | 20 m/s^2 | 0.6 | 10 kg | Slides about 31 mm past, as the 2 kg boxes do |
 
 Auto Demo runs the four scenarios in about 46 s. A stage waits for a running stop
 to finish, because a new acceleration limit in the middle of a stop would make the
@@ -1213,11 +1214,12 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Check | Result |
 |:--|:--|
 | Reference profiles | 80 deg quintic and trapezoidal moves stayed within 90 deg/s and 360 deg/s^2 and ended on the goal without overshoot; a change of profile did not make the angle jump |
-| Static joint torque | For four combinations of load (0 to 3 kg) and angle, the reported torque was within 6.1% of the gravity torque |
+| Static joint torque | For four combinations of load (0 to 3 kg) and angle, the reported torque was within 5.9% of the gravity torque |
 | Sine tracking | B lagged 14.4 deg at gain 4 and 7.5 deg at gain 8 (first-order prediction: 14.6 and 7.7 deg); A, C and D stayed within 0.3 deg |
 | Step response | A did not move; B and C moved identically and peaked at 131 deg/s; D peaked at 232 deg/s |
-| Saturation and recovery | With 3 kg and a 15 N m limit, B, C and D settled at -57.6 deg (gravity equals the limit at -56.9 deg) and A at -70.9 deg. Without the load B, C and D returned within 0.1 deg and A kept 40.9 deg. Homing returned every joint within 0.05 deg |
+| Saturation and recovery | With 3 kg and a 15 N m limit, B, C and D settled at -55.0 deg (gravity equals the limit at -56.9 deg) and A at -71.8 deg. Without the load B, C and D returned within 0.1 deg and A kept 41.8 deg. Homing returned every joint within 0.05 deg |
 | Gravity and torque limit | With a zero torque limit the arms hung at -90.4 deg; without gravity they stayed at 0 deg |
+| Arm inertia | Released without motor torque, the arm gained speed at the gravity torque divided by its inertia about the joint, within 0.2%, without a load and with 3 kg |
 | Physical joint stops | Four stops; peak overshoot below 0.16 deg |
 | Auto Demo loop | Seven stages in 43 s, each with the behaviour listed above, then the next loop |
 | Charts | 481 samples cover the last eight seconds; pointer and keyboard readouts list every series |
@@ -1234,10 +1236,11 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Check | Result |
 |:--|:--|
 | Line controller | The belt stopped 0.35 m after the sensor signal within 0.01 mm, inside the 2 m/s^2 limit. A sensor signal that came too late was braked at the limit, and the overshoot was reported |
-| Belt transport | Boxes rode at the belt speed (relative error below 0.001%) with less than 0.02 mm of lateral drift; the belt bodies did not move |
-| Friction-limited start | Belt at 2 m/s^2: box at 1.99 m/s^2 with 0.5 mm of slip. Belt at 20 m/s^2: box at 5.89 m/s^2 (limit 5.89) with 86 mm of slip, for 2 kg and for 10 kg. Friction 0.15: box at 1.47 m/s^2 |
-| Box spacing | A 0.5 m pitch gave 0.999 to 1.002 m on the main belt; a 0.7 m pitch gave 1.405 to 1.410 m (expected 1.4 m) |
-| Station stops | Mean error: normal 1 mm; hard stop 33 mm (predicted 30 mm); low friction 45 mm (predicted 42 mm); heavy boxes 32 mm |
+| Box inertia | An angular impulse turned a 2 kg box and a 10 kg box about each axis at the impulse divided by the inertia of a solid box, within 0.3% |
+| Belt transport | Boxes rode at the belt speed (relative error below 0.001%) with less than 0.07 mm of lateral drift; the belt bodies did not move |
+| Friction-limited start | Belt at 2 m/s^2: box at 1.99 m/s^2 with 0.9 mm of slip. Belt at 20 m/s^2: box at 5.89 m/s^2 (limit 5.89) with 86 mm of slip, for 2 kg and for 10 kg. Friction 0.15: box at 1.47 m/s^2 |
+| Box spacing | A 0.5 m pitch gave 0.998 to 1.002 m on the main belt; a 0.7 m pitch gave 1.409 to 1.413 m (expected 1.4 m) |
+| Station stops | Mean error: normal 2 mm; hard stop 31 mm (predicted 30 mm); low friction 44 mm (predicted 42 mm); heavy boxes 32 mm |
 | Auto Demo loop | Four stages in 46.4 s; 15 boxes delivered, none lost |
 | Charts | 481 samples cover the last eight seconds; pointer and keyboard readouts list both series |
 | Frame-rate independence | Identical box positions and station errors at simulated 30, 60 and 144 render FPS |
@@ -1253,6 +1256,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Check | Result |
 |:--|:--|
 | Feed, classification and suction model | The feed repeats for a seed and mixes three kinds with 28% undersized fruit; size classes and holding forces match hand calculations |
+| Fruit inertia | An angular impulse turned every fruit as its mass at a radius of 1 m does: 0.07 to 0.20 kg m^2 for the fruit on the belt, at least 1200 times the inertia of a solid sphere |
 | Controller cycle | Without physics, the cup is on the predicted fruit position at the grip and releases over the right bin after 2.01 s at no more than 1.2 m/s. Without tracking it is 86 mm behind the fruit. A fruit beyond the pick window is skipped |
 | Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; none missed, no failed grip, none lost; 5 undersized fruit left on the belt. Mean cycle 2.06 s; cup at most 1.9 mm off the fruit centre at the grip |
 | Robot motion | Platform within 3.7 mm of its command; rod joint error below 1 mm; no command outside the workspace |

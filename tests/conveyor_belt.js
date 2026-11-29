@@ -136,6 +136,35 @@ export function runConveyorBeltTests() {
         results.push({ test: 'Derived CDN asset URLs', babylon: RoboticsCdn.babylonVersion,
             havok: RoboticsCdn.havokVersion });
 
+        // A box has the rotational inertia of a solid box: an angular impulse
+        // about each axis turns it at impulse / inertia.
+        {
+            const impulse = 0.01;
+            const turns = [];
+            for (const scenarioKey of ['normal', 'heavy']) {
+                resetForTest(scenarioKey);
+                advance(2);
+                const body = boxes[0].aggregate.body;
+                const mass = body.getMassProperties().mass;
+                // About X, Y and Z: the box is long in X, high in Y and wide in Z.
+                const inertia = [
+                    mass * (BOX.height * BOX.height + BOX.width * BOX.width) / 12,
+                    mass * (BOX.length * BOX.length + BOX.width * BOX.width) / 12,
+                    mass * (BOX.length * BOX.length + BOX.height * BOX.height) / 12];
+                const measured = [BABYLON.Axis.X, BABYLON.Axis.Y, BABYLON.Axis.Z].map(function (axis) {
+                    body.setAngularVelocity(BABYLON.Vector3.Zero());
+                    body.applyAngularImpulse(axis.scale(impulse));
+                    return BABYLON.Vector3.Dot(body.getAngularVelocity(), axis);
+                });
+                body.setAngularVelocity(BABYLON.Vector3.Zero());
+                check(mass === (scenarioKey === 'heavy' ? 10 : 2) && measured.every(function (speed, index) {
+                    return Math.abs(speed * inertia[index] / impulse - 1) < 0.01;
+                }), 'A box does not have the inertia of a solid box.', [scenarioKey, measured, inertia]);
+                turns.push({ massKg: mass, inertia: inertia, radiansPerSecond: measured });
+            }
+            results.push({ test: 'Box inertia', turns: turns });
+        }
+
         // The belts stay in place and carry the boxes at their own speed.
         {
             resetForTest();

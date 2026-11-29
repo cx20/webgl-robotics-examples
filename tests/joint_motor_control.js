@@ -260,6 +260,38 @@ export function runJointMotorControlTests() {
                 weightlessAngles: weightless });
         }
 
+        // The arm has the rotational inertia of the bar and its tip load. Without
+        // motor torque it falls from the horizontal with the angular
+        // acceleration gravity torque / inertia about the joint.
+        {
+            const falls = [];
+            for (const load of [0, 3]) {
+                resetForTest('step');
+                input('load', load);
+                input('torque', 0);
+                advance(0.05);
+                const early = stands.map(speed);
+                advance(0.05);
+                const late = stands.map(speed);
+                // About the joint: the bar, and the cube at its end.
+                const size = loadSize(load);
+                const inertia = ARM.mass * (ARM.length * ARM.length + ARM.height * ARM.height) / 12 +
+                    ARM.mass * ARM.length * ARM.length / 4 + load * (size * size / 6 + ARM.length * ARM.length);
+                const torque = (ARM.mass * ARM.length / 2 + load * ARM.length) * GRAVITY;
+                // With the joint friction the speed is a / c x (1 - exp(-c t)). The
+                // gain in speed from 0.05 s to 0.10 s is taken, which leaves out
+                // the first ticks after the release.
+                const expected = -torque / inertia / JOINT_DAMPING * Math.exp(-JOINT_DAMPING * 0.05) *
+                    (1 - Math.exp(-JOINT_DAMPING * 0.05)) / DEG;
+                const gains = late.map(function (value, index) { return value - early[index]; });
+                check(gains.every(function (gain) { return Math.abs(gain / expected - 1) < 0.02; }),
+                    'The arm does not have the inertia of the bar and its load.', [load, gains, expected]);
+                falls.push({ loadKg: load, inertiaAboutJoint: inertia, expectedGainDegreesPerSecond: expected,
+                    measuredGainDegreesPerSecond: gains[0] });
+            }
+            results.push({ test: 'Arm inertia', falls: falls });
+        }
+
         // Physical joint stops, with the controllers overridden.
         {
             let overshoot = 0;

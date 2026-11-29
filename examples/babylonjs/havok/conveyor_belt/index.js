@@ -345,16 +345,17 @@ function createScene() {
     return currentScene;
 }
 
-// Mass properties of a solid box of the given mass.
+// Mass properties of a solid box of the given mass. Havok takes the moments
+// of inertia for a mass of 1: those of a box are (b^2 + c^2) / 12.
 function boxMassProperties(mass) {
     const square = function (value) { return value * value; };
     return {
         mass: mass,
         centerOfMass: BABYLON.Vector3.Zero(),
         inertia: new BABYLON.Vector3(
-            mass * (square(BOX.height) + square(BOX.width)) / 12,
-            mass * (square(BOX.length) + square(BOX.width)) / 12,
-            mass * (square(BOX.length) + square(BOX.height)) / 12),
+            (square(BOX.height) + square(BOX.width)) / 12,
+            (square(BOX.length) + square(BOX.width)) / 12,
+            (square(BOX.length) + square(BOX.height)) / 12),
         inertiaOrientation: BABYLON.Quaternion.Identity()
     };
 }
