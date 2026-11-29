@@ -21,6 +21,7 @@ unimplemented combinations, not compatibility claims.
 | Delta Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) |
 | Mobile Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) |
 | Quadruped Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) |
+| Humanoid Robot | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) |
 
 ## Delta Robot (3 DOF)
 
@@ -113,6 +114,26 @@ examples/
         gait_controller.js
         task_state_machine.js
 ```
+
+## Humanoid Robot (6 DOF)
+
+Two articulated legs carry a dynamic torso along a flat floor. A planar guide
+constrains lateral motion, roll and yaw. The hip and knee motors track a
+two-link inverse kinematics solution for each ankle. The ankle motors level
+the soles and correct torso pitch while the feet are in contact.
+
+- **Six-step walk** alternates the swing foot. A step counts after the foot
+  leaves the floor, moves forward at least 80 mm and regains double support.
+  The demo ends after six landings and one second at rest on both feet.
+- **Stand and single-leg holds** begins with five seconds of quiet standing.
+  The robot then lifts and lowers each foot, holding the opposite foot in
+  single support for at least half a second.
+- The magenta dot projects the mass-weighted center of the seven robot bodies
+  onto the floor. The green bar spans the soles currently reporting contact.
+  Foot slip accumulates horizontal travel of contacting foot centers above
+  35 mm/s. Low floor friction and low joint torque demonstrate different failures.
+- **Pause** freezes physics while the camera remains interactive. **Step**
+  advances one 1/240 s physics tick. **Reset** restarts the selected scenario.
 
 ## Pick and Place (6 DOF)
 
@@ -441,6 +462,8 @@ The Mobile Robot sample uses
 `http://localhost:8000/examples/babylonjs/havok/mobile_robot/`.
 The Quadruped Robot sample uses
 `http://localhost:8000/examples/babylonjs/havok/quadruped_robot/`.
+The Humanoid Robot sample uses
+`http://localhost:8000/examples/babylonjs/havok/humanoid_robot/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -574,6 +597,12 @@ For the Quadruped Robot sample:
 
 ```javascript
 (await import('../../../../tests/quadruped_robot.js')).runQuadrupedRobotTests();
+```
+
+For the Humanoid Robot sample:
+
+```javascript
+(await import('../../../../tests/humanoid_robot.js')).runHumanoidRobotTests();
 ```
 
 The dependency-free regression checks temporarily pause rendering, exercise the
@@ -776,6 +805,17 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Reset | 20 repeats restored 15 physics bodies / 26 meshes and STAND state |
 | WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the gait rework |
 
+### Humanoid Robot validation
+
+| Check | Result |
+|:--|:--|
+| Six-step walk | With 400 × 150 mm soles, the robot traveled 0.93 m in six alternating steps and completed its stop in 7.80 s, with 67 mm cumulative foot slip. |
+| Standing and balance | Held both feet down for 5 s, then supported the torso on each foot for about 1.4 s. |
+| Low friction | Detected 160 mm of foot slip after about 1.35 s. |
+| Low torque | Detected loss of upright posture during the initial stand after about 0.25 s. |
+| Missing touchdown | Disabling floor contact for the airborne foot prevented the first step from counting. |
+| Controls and endurance | Pause and single-step checks, ten simulated minutes and twenty resets passed in headless Chrome with both WebGL 2 and WebGPU. |
+
 ## Roadmap
 
 - [x] Robot Arm (3 DOF) - Babylon.js + Havok
@@ -790,7 +830,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 - [x] Delta Robot - Babylon.js + Havok
 - [x] Mobile Robot - Babylon.js + Havok
 - [x] Quadruped Robot - Babylon.js + Havok
-- [ ] Humanoid Robot
+- [x] Humanoid Robot - Babylon.js + Havok
 - [ ] URDF Loader
 - [ ] glTF Physics Robot Arm
 - [ ] Conveyor Belt
