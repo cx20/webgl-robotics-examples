@@ -145,6 +145,50 @@ function alignFromYAxis(direction) {
         Math.acos(BABYLON.Scalar.Clamp(BABYLON.Axis.Y.dot(normalized), -1, 1)));
 }
 
+// Havok rounds the edges of a box or cylinder shape, and the physics viewer
+// draws only the core of the shape, smaller by the radius of the edges on
+// every side: 15 mm for a box and 5% of its smallest dimension for a
+// cylinder. A convex hull has a radius of 1.5% of its smallest dimension, so
+// the boxes and cylinders of this sample are convex hulls. A cylinder shape
+// of Havok is a prism with 16 sides, and so is its hull here. The body keeps
+// the mass properties of the box or the cylinder.
+function hullAggregate(mesh, shapeType, options, currentScene) {
+    const size = mesh.getBoundingInfo().boundingBox.extendSize.scale(2);
+    const round = shapeType === BABYLON.PhysicsShapeType.CYLINDER;
+    const source = round
+        ? BABYLON.MeshBuilder.CreateCylinder('hull-source',
+            { diameter: size.x, height: size.y, tessellation: 16 }, currentScene)
+        : mesh;
+    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.CONVEX_HULL,
+        Object.assign({}, options, { mesh: source }), currentScene);
+    if (round) {
+        source.dispose();
+    }
+    if (options.mass > 0) {
+        const x = size.x * size.x;
+        const y = size.y * size.y;
+        const z = size.z * size.z;
+        // Havok takes the moments of inertia for a mass of 1.
+        aggregate.body.setMassProperties({
+            mass: options.mass,
+            centerOfMass: BABYLON.Vector3.Zero(),
+            inertia: round
+                ? new BABYLON.Vector3((3 * x / 4 + y) / 12, x / 8, (3 * x / 4 + y) / 12)
+                : new BABYLON.Vector3((y + z) / 12, (x + z) / 12, (x + y) / 12),
+            inertiaOrientation: BABYLON.Quaternion.Identity()
+        });
+    }
+    return aggregate;
+}
+
+// Changes the mass of a body and keeps its moments of inertia for a mass of 1,
+// which are those of the box or the cylinder and not those of its hull.
+function setBodyMass(body, mass) {
+    const properties = body.getMassProperties();
+    properties.mass = mass;
+    body.setMassProperties(properties);
+}
+
 function createDynamicCylinder(name, start, end, diameter, mass, color, currentScene, shadow) {
     const direction = end.subtract(start);
     const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {
@@ -155,7 +199,7 @@ function createDynamicCylinder(name, start, end, diameter, mass, color, currentS
     mesh.material = material(name + '-material', color, currentScene);
     mesh.receiveShadows = true;
     shadow.addShadowCaster(mesh);
-    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.CYLINDER,
+    const aggregate = hullAggregate(mesh, BABYLON.PhysicsShapeType.CYLINDER,
         { mass: mass, friction: 0.45, restitution: 0 }, currentScene);
     aggregate.body.setLinearDamping(0.08);
     aggregate.body.setAngularDamping(0.18);
@@ -191,7 +235,7 @@ function createDeltaRobot(currentScene, shadow) {
     base.position.set(0, DeltaKinematics.geometry.baseHeight + 0.10, 0);
     base.material = material('delta-base-material', '#48576b', currentScene);
     base.receiveShadows = true;
-    const baseAggregate = new BABYLON.PhysicsAggregate(
+    const baseAggregate = hullAggregate(
         base, BABYLON.PhysicsShapeType.CYLINDER,
         { mass: BASE_MASS, friction: 0.8, restitution: 0 }, currentScene);
     baseAggregate.shape.filterMembershipMask = 1;
@@ -210,7 +254,7 @@ function createDeltaRobot(currentScene, shadow) {
     platform.material = material('moving-platform-material', '#d64b4b', currentScene);
     platform.receiveShadows = true;
     shadow.addShadowCaster(platform);
-    const platformAggregate = new BABYLON.PhysicsAggregate(
+    const platformAggregate = hullAggregate(
         platform, BABYLON.PhysicsShapeType.CYLINDER,
         { mass: PLATFORM_MASS, friction: 0.6, restitution: 0 }, currentScene);
     platformAggregate.body.setLinearDamping(0.05);
@@ -401,7 +445,7 @@ function createScene() {
     ground.position.y = -0.05;
     ground.material = material('floor-material', '#e2e8f0', currentScene);
     ground.receiveShadows = true;
-    const groundAggregate = new BABYLON.PhysicsAggregate(
+    const groundAggregate = hullAggregate(
         ground, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.8, restitution: 0 }, currentScene);
     const lines = [];
@@ -598,7 +642,7 @@ function solveTarget(force) {
 
 function enterTaskState(state) {
     payloadMass = state === 'PAYLOAD' ? 1.5 : 0;
-    robot.platformAggregate.body.setMassProperties({ mass: PLATFORM_MASS + payloadMass });
+    setBodyMass(robot.platformAggregate.body, PLATFORM_MASS + payloadMass);
     goalReachable = true;
     beginStage(state);
     document.getElementById('task-state').textContent = state;
@@ -856,7 +900,7 @@ function setupControls() {
     });
     document.getElementById('payload').addEventListener('input', function (event) {
         payloadMass = Number(event.target.value);
-        robot.platformAggregate.body.setMassProperties({ mass: PLATFORM_MASS + payloadMass });
+        setBodyMass(robot.platformAggregate.body, PLATFORM_MASS + payloadMass);
         document.getElementById('payload-value').textContent = payloadMass.toFixed(1) + ' kg';
     });
     document.getElementById('start-task').addEventListener('click', function () {

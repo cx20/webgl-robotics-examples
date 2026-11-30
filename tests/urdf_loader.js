@@ -295,10 +295,49 @@ export function runUrdfLoaderTests() {
 
         // The Havok bodies carry the mass properties of the URDF. As an
         // independent check, Havok calculates them itself from the collision
-        // shapes at the density of each link.
+        // geometry at the density of each link: from box, cylinder and sphere
+        // shapes, which have the volume of the URDF geometry. The shapes of
+        // the sample are convex hulls, and the hull of a cylinder is a prism
+        // with 16 sides, so Havok calculates up to 3% less mass and 6% less
+        // inertia from those.
         {
             let worst = 0;
+            let worstHull = 0;
             let bodies = 0;
+            const fromPrimitives = function (record) {
+                const node = new BABYLON.TransformNode('mass-check', scene);
+                node.rotationQuaternion = BABYLON.Quaternion.Identity();
+                const body = new BABYLON.PhysicsBody(node, BABYLON.PhysicsMotionType.DYNAMIC, false, scene);
+                const container = new BABYLON.PhysicsShapeContainer(scene);
+                container.filterMembershipMask = 0;
+                container.filterCollideMask = 0;
+                const shapes = record.body.collisions.map(function (collision, index) {
+                    const center = toVector(collision.transform.position);
+                    const rotation = toQuaternion(collision.transform.rotation);
+                    const geometry = collision.geometry;
+                    let shape;
+                    if (geometry.type === 'box') {
+                        shape = new BABYLON.PhysicsShapeBox(center, rotation,
+                            new BABYLON.Vector3(geometry.size[0], geometry.size[2], geometry.size[1]), scene);
+                    } else if (geometry.type === 'cylinder') {
+                        const half = rotate(new BABYLON.Vector3(0, geometry.length / 2, 0), rotation);
+                        shape = new BABYLON.PhysicsShapeCylinder(center.subtract(half), center.add(half),
+                            geometry.radius, scene);
+                    } else {
+                        shape = new BABYLON.PhysicsShapeSphere(center, geometry.radius, scene);
+                    }
+                    shape.density = record.shapes[index].density;
+                    container.addChild(shape);
+                    return shape;
+                });
+                body.shape = container;
+                const computed = body.computeMassProperties();
+                body.dispose();
+                shapes.forEach(function (shape) { shape.dispose(); });
+                container.dispose();
+                node.dispose();
+                return computed;
+            };
             const tensorOf = function (properties) {
                 const result = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
                 const moments = [properties.inertia.x, properties.inertia.y, properties.inertia.z];
@@ -327,24 +366,35 @@ export function runUrdfLoaderTests() {
                         }, 0);
                         record.shapes[index].density = link.inertial.mass / volume;
                     });
-                    const computed = record.physicsBody.computeMassProperties();
+                    const computed = fromPrimitives(record);
+                    const hulls = record.physicsBody.computeMassProperties();
                     const a = tensorOf(set);
                     const b = tensorOf(computed);
+                    const c = tensorOf(hulls);
                     const size = Math.max(a[0][0], a[1][1], a[2][2]);
                     for (let row = 0; row < 3; row++) {
                         for (let column = 0; column < 3; column++) {
                             worst = Math.max(worst, Math.abs(a[row][column] - b[row][column]) / size);
+                            worstHull = Math.max(worstHull, Math.abs(a[row][column] - c[row][column]) / size);
                         }
                     }
                     check(Math.abs(computed.mass - set.mass) < 1e-3 * set.mass &&
                         near(computed.centerOfMass.asArray(), set.centerOfMass.asArray(), 1e-4),
                         'Havok calculates another mass or centre of mass from the shapes.',
                         [model.key, record.body.name, computed.mass, computed.centerOfMass.asArray()]);
+                    check(Math.abs(hulls.mass - set.mass) < 0.03 * set.mass &&
+                        near(hulls.centerOfMass.asArray(), set.centerOfMass.asArray(), 2e-3),
+                        'The convex hulls of the sample have another mass or centre of mass.',
+                        [model.key, record.body.name, hulls.mass, hulls.centerOfMass.asArray()]);
                     bodies++;
                 }
             }
-            check(worst < 1e-4 && bodies === 13, 'Inertia of the URDF differs from the inertia of the shapes.', [worst, bodies]);
-            results.push({ test: 'Mass properties in Havok', bodies: bodies, largestRelativeInertiaDifference: worst });
+            check(worst < 1e-4 && worstHull < 0.06 && bodies === 13,
+                'Inertia of the URDF differs from the inertia of the shapes.', [worst, worstHull, bodies]);
+            results.push({
+                test: 'Mass properties in Havok', bodies: bodies, largestRelativeInertiaDifference: worst,
+                largestRelativeInertiaDifferenceOfHulls: worstHull
+            });
         }
 
         // Before the first step, every link is where the URDF puts it. The
@@ -623,7 +673,7 @@ export function runUrdfLoaderTests() {
             });
             // Yaw rate = (4 - 2) rad/s x 0.09 m / 0.33 m track = 0.545 rad/s.
             // The wheels are 0.04 m wide and scrub in a turn, which costs
-            // about 5%.
+            // about 6%.
             report.yaw = yaw;
             report.left = linkPoint('base_link')[1];
             check(yaw > 0.545 * 2.95 * 0.9 && yaw < 0.545 * 2.95 * 1.02 && report.left > 0.3,
@@ -1179,6 +1229,36 @@ export function runUrdfLoaderTests() {
                 document.getElementById('joint-0-target').disabled,
                 'Reset did not restore the initial state.');
             results.push({ test: 'Twenty resets', counts: JSON.parse(state) });
+        }
+        // The physics viewer draws every body at the size of its collision
+        // shape. It draws a Havok box or cylinder shape without its rounded
+        // edges: a box 15 mm smaller on every side. The sample therefore
+        // uses convex hulls.
+        {
+            let smallestRatio = 1;
+            let bodies = 0;
+            for (const body of scene.getPhysicsEngine().getBodies()) {
+                const points = body.getGeometry().positions;
+                const box = body.shape.getBoundingBox();
+                ['x', 'y', 'z'].forEach(function (axis, offset) {
+                    const size = box.maximum[axis] - box.minimum[axis];
+                    // A flat ground has no thickness.
+                    if (size < 0.001) {
+                        return;
+                    }
+                    let low = Infinity;
+                    let high = -Infinity;
+                    for (let index = offset; index < points.length; index += 3) {
+                        low = Math.min(low, points[index]);
+                        high = Math.max(high, points[index]);
+                    }
+                    smallestRatio = Math.min(smallestRatio, (high - low) / size);
+                });
+                bodies++;
+            }
+            check(bodies > 0 && smallestRatio > 0.95,
+                'The physics viewer draws a collision shape smaller than it is.', [bodies, smallestRatio]);
+            results.push({ test: 'Size of the drawn physics shapes', bodies: bodies, smallestRatio: smallestRatio });
         }
         console.table(results);
         return results;
