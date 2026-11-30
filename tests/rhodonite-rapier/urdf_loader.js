@@ -230,15 +230,71 @@ export function runUrdfLoaderTests() {
         s.showModel('scara');
         s.demoIndex = 1;
         s.demoTicks = 0;
-        s.advanceFixed(10);
-        check(s.robot.ink && s.robot.ink.pointEntities.length > 25 &&
-            s.robot.ink.strokes >= 1,
-        'The SCARA pen did not draw ink.', {
-            points: s.robot.ink?.pointEntities.length,
-            strokes: s.robot.ink?.strokes
+        // The arm writes the whole text: every point of the planned strokes
+        // has ink within 3 mm. With 1200 spheres at each 1 mm of line the
+        // ink ended in the middle of the "o".
+        const writingSeconds = s.MODELS[1].seconds - 0.5;
+        s.advanceFixed(writingSeconds);
+        const ink = s.robot.ink;
+        const planned = s.robot.program.strokes.map(function (stroke) {
+            return stroke.map(function (value) {
+                const scene = s.scenePoint([value[0], value[1], 0]);
+                return [scene.x, scene.z];
+            });
         });
+        const inkDistance = function (target) {
+            let best = Infinity;
+            for (const value of ink.points) {
+                best = Math.min(best,
+                    Math.hypot(value[0] - target[0], value[1] - target[1]));
+            }
+            return best;
+        };
+        const largestGap = function () {
+            let gap = 0;
+            for (const stroke of planned) {
+                for (const target of stroke) {
+                    gap = Math.max(gap, inkDistance(target));
+                }
+            }
+            return gap;
+        };
+        const firstPass = {
+            points: ink.pointEntities.length,
+            strokes: ink.strokes,
+            gap: largestGap()
+        };
+        check(planned.length === 5 && firstPass.strokes === 5 &&
+            firstPass.points > 400 && firstPass.points < s.INK_MAX_POINTS &&
+            firstPass.gap < 0.003,
+        'The SCARA pen did not write the whole text.', firstPass);
+        // A second text on top needs more ink than there are spheres: the
+        // oldest spheres move to the pen, and the text is written to its end.
+        s.demoTicks = 0;
+        s.advanceFixed(writingSeconds);
+        const lastStroke = planned[planned.length - 1];
+        const textEnd = lastStroke[lastStroke.length - 1];
+        const lastPoint = ink.points[
+            (ink.next + ink.points.length - 1) % ink.points.length];
+        const secondPass = {
+            points: ink.pointEntities.length,
+            recorded: ink.points.length,
+            strokes: ink.strokes,
+            gap: largestGap(),
+            end: Math.hypot(lastPoint[0] - textEnd[0],
+                lastPoint[1] - textEnd[1]),
+            renderEntities: s.counts().renderEntities
+        };
+        check(secondPass.points === s.INK_MAX_POINTS &&
+            secondPass.recorded === s.INK_MAX_POINTS &&
+            secondPass.strokes === 10 && secondPass.gap < 0.003 &&
+            secondPass.end < 0.003,
+        'The pen ran out of ink in the second text.', secondPass);
         results.push({
-            test: 'SCARA ink', points: s.robot.ink.pointEntities.length
+            test: 'SCARA ink', points: firstPass.points,
+            largestGapMillimeters: firstPass.gap * 1000,
+            secondPassPoints: secondPass.points,
+            secondPassLargestGapMillimeters: secondPass.gap * 1000
         });
 
         s.resetSimulation();
