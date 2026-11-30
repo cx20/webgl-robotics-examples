@@ -21,7 +21,11 @@ const GROUP_ROBOT = 2;
 const HIGHLIGHT_LIMIT = 300000;
 const INK_TOUCH = 0.0015;
 const INK_LIFT = 0.0025;
-const INK_STEP = 0.001;
+// The ink is a row of spheres, one for each INK_STEP of the pen: at 2 mm,
+// spheres of 3 mm radius make a line without gaps. "hello" is 1.62 m of line
+// and takes about 740 spheres. When all INK_MAX_POINTS spheres are on the
+// paper the oldest one moves to the pen, so the pen never runs out of ink.
+const INK_STEP = 0.002;
 const INK_RADIUS = 0.003;
 const INK_MAX_POINTS = 1200;
 const WRITING = {
@@ -567,6 +571,7 @@ function createInk(description, model, bodies) {
         last: null,
         points: [],
         pointEntities: [],
+        next: 0,
         strokes: 0,
         lastRefresh: 0
     };
@@ -859,18 +864,23 @@ function updateInk(dt) {
         }
         if (!ink.last || Math.hypot(
             local.x - ink.last.x, local.z - ink.last.z) >= INK_STEP) {
+            const position = addVector(pen.position, point(0, 0.0004, 0));
             if (ink.pointEntities.length < INK_MAX_POINTS) {
                 const entity = createMesh(app.engine, {
                     type: 'sphere', radius: INK_RADIUS,
+                    widthSegments: 12, heightSegments: 8,
                     material: materialForHex('#1d3f8f'),
-                    position: addVector(pen.position,
-                        point(0, 0.0004, 0))
+                    position: position
                 });
                 ink.pointEntities.push(entity);
                 robot.visualEntities.push(entity);
-                ink.points.push([pen.position.x, pen.position.z]);
-                ink.last = local;
+            } else {
+                ink.pointEntities[ink.next].position = Rn.Vector3.fromCopy3(
+                    position.x, position.y, position.z);
             }
+            ink.points[ink.next] = [pen.position.x, pen.position.z];
+            ink.next = (ink.next + 1) % INK_MAX_POINTS;
+            ink.last = local;
         }
     } else {
         ink.last = null;
@@ -1401,7 +1411,7 @@ async function loadModels() {
 window.sample = {
     TIME_STEP, GRAVITY, DEG, MODELS, WRITING, WRITING_HOLD_SECONDS,
     HIGHLIGHT_LIMIT, DEFAULT_MODEL, RHODONITE_VERSION, RAPIER_VERSION,
-    RAPIER_URL, INK_TOUCH,
+    RAPIER_URL, INK_TOUCH, INK_STEP, INK_RADIUS, INK_MAX_POINTS,
     get app() { return app; },
     get stage() { return stage; },
     get world() { return world; },
