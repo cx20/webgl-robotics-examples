@@ -238,6 +238,94 @@ export function runVacuumGripperTests() {
             !vacuumEnabled && document.getElementById('shapes').checked && motionRate === 1,
             'Reset did not restore task and vacuum defaults.');
         results.push({ test: 'Twenty resets', passed: true });
+        // Show Trail draws the path of a point as a tube: one section for each
+        // rendered frame, at the point and at right angles to its motion. A
+        // TrailMesh that is not started stays at the origin, and behind a
+        // marker that does not turn with the motion the tube is flat.
+        {
+            resetSimulation();
+            const trails = [
+                { trail: fkTrail, point: function () { return fkMarker.position; } }
+            ];
+            const RING = 9;
+            const sectionCount = function (trail) {
+                return trail.getVerticesData(BABYLON.VertexBuffer.PositionKind).length / 3 / RING;
+            };
+            const frames = Math.min.apply(null, trails.map(function (entry) {
+                return sectionCount(entry.trail);
+            })) - 21;
+            // A robot starts from rest: the check takes the frames after the
+            // first point has moved 50 mm.
+            let start = trails[0].point().clone();
+            for (let frame = 0, moved = 0; frame < 3600 && moved < 0.05; frame++) {
+                scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+                updateReadouts();
+                moved += BABYLON.Vector3.Distance(start, trails[0].point());
+                start = trails[0].point().clone();
+            }
+            const paths = trails.map(function (entry) { return [entry.point().clone()]; });
+            for (let frame = 0; frame < frames; frame++) {
+                scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+                updateReadouts();
+                trails.forEach(function (entry, index) { paths[index].push(entry.point().clone()); });
+            }
+            let shortestPath = Infinity;
+            let largestError = 0;
+            let largestTilt = 0;
+            let turnedSections = 0;
+            trails.forEach(function (entry, index) {
+                const positions = entry.trail.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                const first = sectionCount(entry.trail) - 1 - frames;
+                const corner = function (section, side) {
+                    return BABYLON.Vector3.FromArray(positions, 3 * (section * RING + side));
+                };
+                const center = function (section) {
+                    const sum = BABYLON.Vector3.Zero();
+                    for (let side = 0; side < RING - 1; side++) {
+                        sum.addInPlace(corner(section, side));
+                    }
+                    return sum.scale(1 / (RING - 1));
+                };
+                let length = 0;
+                for (let frame = 0; frame <= frames; frame++) {
+                    const middle = center(first + frame);
+                    largestError = Math.max(largestError,
+                        BABYLON.Vector3.Distance(middle, paths[index][frame]));
+                    if (frame === 0) {
+                        continue;
+                    }
+                    const step = paths[index][frame].subtract(paths[index][frame - 1]);
+                    length += step.length();
+                    // A point that stands still has no direction.
+                    if (step.length() < 0.0002) {
+                        continue;
+                    }
+                    step.normalize();
+                    turnedSections++;
+                    for (let side = 0; side < RING - 1; side++) {
+                        largestTilt = Math.max(largestTilt, Math.abs(
+                            BABYLON.Vector3.Dot(corner(first + frame, side).subtract(middle), step)));
+                    }
+                }
+                shortestPath = Math.min(shortestPath, length);
+            });
+            check(shortestPath > 0.02,
+                'The point of a trail did not move: ' + shortestPath.toFixed(3) + ' m.');
+            check(largestError < 0.0001, 'A trail does not follow its point: ' +
+                (largestError * 1000).toFixed(2) + ' mm.');
+            check(turnedSections > 50 && largestTilt < 0.0001,
+                'A trail is not a tube around the path: ' + (largestTilt * 1000).toFixed(2) +
+                ' mm in ' + turnedSections + ' sections.');
+            results.push({
+                test: 'Trail',
+                trails: trails.length,
+                frames: frames,
+                turnedSections: turnedSections,
+                shortestPathMeters: shortestPath,
+                largestErrorMillimeters: largestError * 1000,
+                largestTiltMillimeters: largestTilt * 1000
+            });
+        }
         // The physics viewer draws every body at the size of its collision
         // shape. It draws a Havok box or cylinder shape without its rounded
         // edges: a box 15 mm smaller on every side. The sample therefore

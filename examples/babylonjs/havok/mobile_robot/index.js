@@ -305,6 +305,41 @@ function createRobot(currentScene, shadow) {
     };
 }
 
+// The trail of a point: a tube of eight sides around its path, drawn by a
+// TrailMesh. A TrailMesh draws each section in the XY plane of the node that
+// it follows, so the trail follows a node of its own that looks along the
+// motion. Behind the marker itself the tube is flat wherever the marker moves
+// in its XY plane. The material is not lit, so the tube has one colour.
+function createTrail(name, radius, length, hex, currentScene) {
+    const head = new BABYLON.TransformNode(name + '-head', currentScene);
+    const trail = new BABYLON.TrailMesh(name, head, currentScene,
+        { diameter: radius, length: length, sections: 8, autoStart: false });
+    trail.material = material(name + '-material', hex, currentScene);
+    trail.material.emissiveColor = trail.material.diffuseColor;
+    trail.material.disableLighting = true;
+    trail.isPickable = false;
+    trail.metadata = { head: head, started: false };
+    return trail;
+}
+
+// Adds the position of the point to its trail, once for each rendered frame.
+function extendTrail(trail, position) {
+    const head = trail.metadata.head;
+    const step = position.subtract(head.position);
+    if (trail.metadata.started && step.lengthSquared() > 1e-10) {
+        head.setDirection(step);
+    }
+    head.position.copyFrom(position);
+    head.computeWorldMatrix(true);
+    if (trail.metadata.started) {
+        trail.update();
+    } else {
+        // The mesh is created at the origin; the trail starts at the point.
+        trail.reset();
+        trail.metadata.started = true;
+    }
+}
+
 function createScene() {
     const currentScene = new BABYLON.Scene(engine);
     currentScene.clearColor = new BABYLON.Color4(0.97, 0.98, 0.99, 1);
@@ -401,12 +436,8 @@ function createScene() {
         ray.isPickable = false;
         sensorRays.push(ray);
     }
-    chassisTrail = new BABYLON.TrailMesh(
-        'chassis-trail', physicalMarker, currentScene, 0.012, 300, false);
-    chassisTrail.material = material('chassis-trail-material', '#2563eb', currentScene);
-    odometryTrail = new BABYLON.TrailMesh(
-        'odometry-trail', odometryMarker, currentScene, 0.010, 300, false);
-    odometryTrail.material = material('odometry-trail-material', '#10b981', currentScene);
+    chassisTrail = createTrail('chassis-trail', 0.012, 300, '#2563eb', currentScene);
+    odometryTrail = createTrail('odometry-trail', 0.010, 300, '#10b981', currentScene);
     robot.obstacleMeshes = obstacleMeshes;
     initializeGoals();
     task = new MobileTask({ enter: enterTaskState });
@@ -615,6 +646,8 @@ function updateReadouts() {
     odometryMarker.position.z = odometry.z;
     physicalMarker.position.x = physical.x;
     physicalMarker.position.z = physical.z;
+    extendTrail(odometryTrail, odometryMarker.position);
+    extendTrail(chassisTrail, physicalMarker.position);
     document.getElementById('physical-pose').textContent =
         physical.x.toFixed(2) + ' / ' + physical.z.toFixed(2) + ' m, ' +
         (physical.yaw / DEG).toFixed(1) + ' deg';
