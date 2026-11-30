@@ -786,6 +786,12 @@ request WebGPU; the status reports the active backend.
 - **Reset**: rebuild the physics world and restore the initial pose, targets,
   torque caps, gravity, camera and display options. Auto Demo and Show Physics
   Shapes start on, including after Reset, in every implemented sample.
+- **Show Tool Trail**, **Show Trails** or **Show Body Trail**, in the nine
+  samples that mark a point: the path of the point over the last 240 to 360
+  rendered frames. The trail is a tube of eight sides, about 24 mm wide at the
+  point and narrower toward its end, in one colour without shading. Each section
+  of the tube is at right angles to the motion, so the trail has the same width
+  from every side. Each test checks that the tube follows its point.
 - Drag to orbit, scroll/pinch to zoom. The control panel supports keyboard input.
 
 ### Physics model
@@ -1523,7 +1529,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Four pose presets | FK / physical tool comparison remained below 5 mm and 0.4 deg |
 | Smooth commands | Commanded joint speed changed by at most 4.1 deg/s per physics step; Auto Demo lag below 1.3 deg |
 | Ten-minute Auto Demo | Maximum position difference below 0.019 m, orientation difference below 0.7 deg |
-| FK visualization | Marker axes and trail toggled; 390 px viewport had no horizontal overflow |
+| FK visualization | Marker axes and trail toggled; the trail follows the tool point within 0.01 mm, as a tube at right angles to the motion; 390 px viewport had no horizontal overflow |
 | Reset | 20 repeats with 9 bodies / 21 meshes and no visualization or memory-object growth |
 | WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the motion rework |
 

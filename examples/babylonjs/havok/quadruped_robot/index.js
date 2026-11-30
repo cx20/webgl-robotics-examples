@@ -373,6 +373,41 @@ function createQuadruped(currentScene, shadow, groundBody) {
     };
 }
 
+// The trail of a point: a tube of eight sides around its path, drawn by a
+// TrailMesh. A TrailMesh draws each section in the XY plane of the node that
+// it follows, so the trail follows a node of its own that looks along the
+// motion. Behind the marker itself the tube is flat wherever the marker moves
+// in its XY plane. The material is not lit, so the tube has one colour.
+function createTrail(name, radius, length, hex, currentScene) {
+    const head = new BABYLON.TransformNode(name + '-head', currentScene);
+    const trail = new BABYLON.TrailMesh(name, head, currentScene,
+        { diameter: radius, length: length, sections: 8, autoStart: false });
+    trail.material = material(name + '-material', hex, currentScene);
+    trail.material.emissiveColor = trail.material.diffuseColor;
+    trail.material.disableLighting = true;
+    trail.isPickable = false;
+    trail.metadata = { head: head, started: false };
+    return trail;
+}
+
+// Adds the position of the point to its trail, once for each rendered frame.
+function extendTrail(trail, position) {
+    const head = trail.metadata.head;
+    const step = position.subtract(head.position);
+    if (trail.metadata.started && step.lengthSquared() > 1e-10) {
+        head.setDirection(step);
+    }
+    head.position.copyFrom(position);
+    head.computeWorldMatrix(true);
+    if (trail.metadata.started) {
+        trail.update();
+    } else {
+        // The mesh is created at the origin; the trail starts at the point.
+        trail.reset();
+        trail.metadata.started = true;
+    }
+}
+
 function createScene() {
     const currentScene = new BABYLON.Scene(engine);
     currentScene.clearColor = new BABYLON.Color4(0.97, 0.98, 0.99, 1);
@@ -459,9 +494,7 @@ function createScene() {
     }, currentScene);
     bodyMarker.material = material('body-com-material', '#8b5cf6', currentScene);
     bodyMarker.isPickable = false;
-    bodyTrail = new BABYLON.TrailMesh(
-        'body-trail', robot.chassis, currentScene, 0.012, 360, false);
-    bodyTrail.material = material('body-trail-material', '#8b5cf6', currentScene);
+    bodyTrail = createTrail('body-trail', 0.012, 360, '#8b5cf6', currentScene);
     task = new QuadrupedTask({ enter: enterTaskState });
     task.reset(scenario);
     physicsViewer = new BABYLON.Debug.PhysicsViewer(currentScene);
@@ -614,6 +647,7 @@ function supportMargin() {
 
 function updateReadouts() {
     bodyMarker.position.set(robot.chassis.position.x, 0.03, robot.chassis.position.z);
+    extendTrail(bodyTrail, robot.chassis.position);
     camera.target.z += (robot.chassis.position.z - camera.target.z) * 0.05;
     const euler = robot.chassis.rotationQuaternion.toEulerAngles();
     const contacts = robot.legs.filter(function (leg) { return leg.contact; }).length;

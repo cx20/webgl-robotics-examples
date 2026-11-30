@@ -268,6 +268,41 @@ function createRobot(currentScene, shadow) {
     return { joints, aggregates, constraints, axes, tool: tool };
 }
 
+// The trail of a point: a tube of eight sides around its path, drawn by a
+// TrailMesh. A TrailMesh draws each section in the XY plane of the node that
+// it follows, so the trail follows a node of its own that looks along the
+// motion. Behind the marker itself the tube is flat wherever the marker moves
+// in its XY plane. The material is not lit, so the tube has one colour.
+function createTrail(name, radius, length, hex, currentScene) {
+    const head = new BABYLON.TransformNode(name + '-head', currentScene);
+    const trail = new BABYLON.TrailMesh(name, head, currentScene,
+        { diameter: radius, length: length, sections: 8, autoStart: false });
+    trail.material = material(name + '-material', hex, currentScene);
+    trail.material.emissiveColor = trail.material.diffuseColor;
+    trail.material.disableLighting = true;
+    trail.isPickable = false;
+    trail.metadata = { head: head, started: false };
+    return trail;
+}
+
+// Adds the position of the point to its trail, once for each rendered frame.
+function extendTrail(trail, position) {
+    const head = trail.metadata.head;
+    const step = position.subtract(head.position);
+    if (trail.metadata.started && step.lengthSquared() > 1e-10) {
+        head.setDirection(step);
+    }
+    head.position.copyFrom(position);
+    head.computeWorldMatrix(true);
+    if (trail.metadata.started) {
+        trail.update();
+    } else {
+        // The mesh is created at the origin; the trail starts at the point.
+        trail.reset();
+        trail.metadata.started = true;
+    }
+}
+
 function createFKVisualization(currentScene) {
     fkMarker = BABYLON.MeshBuilder.CreateSphere('fk-tool-marker',
         { diameter: 0.075, segments: 12 }, currentScene);
@@ -287,8 +322,7 @@ function createFKVisualization(currentScene) {
         line.parent = fkAxes;
         line.isPickable = false;
     });
-    fkTrail = new BABYLON.TrailMesh('fk-tool-trail', fkMarker, currentScene, 0.012, 240, false);
-    fkTrail.material = material('fk-trail-material', '#d32955', currentScene);
+    fkTrail = createTrail('fk-tool-trail', 0.012, 240, '#d32955', currentScene);
     return { marker: fkMarker, axes: fkAxes, trail: fkTrail };
 }
 
@@ -468,6 +502,7 @@ function updateReadouts() {
         document.getElementById('orientation-error').textContent = orientationError.toFixed(2) + ' deg';
         robot.fkError = { position: positionError, orientation: orientationError };
     }
+    extendTrail(fkTrail, fkMarker.position);
 
     function formatVector(vector, units) {
         const factor = units === 'deg' ? 1 / DEG : 1;
