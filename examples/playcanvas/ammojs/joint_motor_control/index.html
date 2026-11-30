@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlayCanvas + Ammo.js Joint Motor Control</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 330px; background: #f7f9fc; }
+    main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+    #view { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    input[type="range"] { display: block; width: 100%; margin: 7px 0; accent-color: #2563a6; }
+    output { font-variant-numeric: tabular-nums; }
+    label output { float: right; }
+    .group { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 5px 0; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    select, button { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; cursor: pointer; }
+    select { margin-bottom: 12px; }
+    button:hover, select:hover { background: #e8eff8; }
+    button:disabled { cursor: default; opacity: 0.55; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0; padding-left: 18px; }
+    .guide output { display: block; margin-top: 2px; font-weight: 600; }
+    #readout { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 14px; }
+    #readout th { width: 50px; font-weight: 400; color: #64748b; text-align: right; vertical-align: bottom; padding: 3px 0 3px 6px; }
+    #readout th small { display: block; font-size: 11px; }
+    #readout th:first-child { width: auto; }
+    #readout th:first-child, #readout td:first-child { text-align: left; padding-left: 0; }
+    #readout td { text-align: right; padding: 4px 0 4px 6px; border-top: 1px solid #e3e8ef; }
+    #readout td:first-child { display: flex; align-items: baseline; gap: 6px; }
+    #readout td:first-child i { flex: none; align-self: center; margin: 0; }
+    #readout i, .chart-key i, .chart-tooltip-row i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: middle; }
+    #readout i { margin-right: 6px; }
+    #charts { position: relative; padding: 10px 16px 12px; border-top: 1px solid #d7dfe9; background: #ffffff; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 8px; font-size: 12px; color: #666666; }
+    .chart-key i { margin-right: 6px; }
+    .chart-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .chart { margin: 0; min-width: 0; }
+    .chart figcaption { margin-bottom: 2px; font-size: 12px; font-weight: 600; color: #191919; }
+    .chart figcaption small { font-size: 12px; font-weight: 400; color: #666666; }
+    .chart canvas { display: block; width: 100%; height: 132px; }
+    .chart-tooltip { position: absolute; z-index: 2; pointer-events: none; padding: 8px 10px; border: 1px solid rgba(11, 11, 11, 0.10); border-radius: 6px; background: #ffffff; box-shadow: 0 2px 8px rgba(11, 11, 11, 0.12); font-size: 12px; white-space: nowrap; }
+    .chart-tooltip-title { margin-bottom: 4px; color: #666666; }
+    .chart-tooltip-row { display: grid; grid-template-columns: 14px auto 1fr; gap: 0 8px; align-items: center; line-height: 1.6; }
+    .chart-tooltip-row strong { font-variant-numeric: tabular-nums; text-align: right; color: #191919; }
+    .chart-tooltip-row span { color: #666666; }
+    @media (max-width: 1000px) {
+      body { grid-template-columns: 1fr; height: auto; min-height: 100%; }
+      main { grid-template-rows: 55vh auto; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+    }
+    @media (max-width: 680px) {
+      .chart-row { grid-template-columns: 1fr; gap: 10px; }
+      .chart canvas { height: 112px; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.3/build/playcanvas.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="index.js?v=20261130a"></script>
+</head>
+<body>
+  <main>
+    <div id="view">
+      <canvas id="c" tabindex="0" aria-label="Four motor test stands side by side. Drag to orbit, scroll to zoom."></canvas>
+      <div id="caption">
+        <strong>Joint Motor Control</strong>
+        <span>PlayCanvas + Ammo.js</span>
+        <span>One reference, four control modes &middot; Dark needle: reference angle</span>
+      </div>
+    </div>
+    <section id="charts" aria-label="Time charts of the last 8 seconds"></section>
+  </main>
+  <aside aria-label="Joint motor controls">
+    <h1>Joint motor control</h1>
+    <p id="status" role="status">Loading renderer and Ammo.js...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li><strong>A</strong> commands the reference speed only. It keeps any angle that it loses.</li>
+        <li><strong>B</strong> commands gain &times; angle error. It lags a moving reference by speed / gain.</li>
+        <li><strong>C</strong> commands both. It follows without that lag and recovers after a stall.</li>
+        <li><strong>D</strong> is a tight position loop over the same Ammo Hinge motor, with a higher internal speed cap.</li>
+      </ol>
+      <span>Auto Demo stage</span>
+      <output id="demo-stage"></output>
+    </section>
+    <fieldset id="controls" disabled>
+      <table id="readout" aria-label="Current joint values">
+        <tr><th scope="col">Joint</th><th scope="col">Angle<small>deg</small></th><th scope="col">Error<small>deg</small></th><th scope="col">Torque<small>N m</small></th></tr>
+      </table>
+      <section class="group" aria-label="Reference">
+        <h2>Reference</h2>
+        <label for="profile">Profile</label>
+        <select id="profile"></select>
+        <label for="target">Target angle <output id="target-value"></output></label>
+        <input id="target" type="range" min="-90" max="90" step="1" value="0">
+        <div class="metric"><span>Reference speed</span><output id="reference-speed"></output></div>
+      </section>
+      <section class="group" aria-label="Controller">
+        <h2>Controller</h2>
+        <label for="gain">Position gain of B and C <output id="gain-value"></output></label>
+        <input id="gain" type="range" min="1" max="30" step="1" value="6">
+        <div class="metric"><span>Expected lag of B (speed / gain)</span><output id="predicted-lag"></output></div>
+      </section>
+      <section class="group" aria-label="Motor and load">
+        <h2>Motor and load</h2>
+        <label for="torque">Motor torque limit <output id="torque-value"></output></label>
+        <input id="torque" type="range" min="0" max="40" step="1" value="30">
+        <label for="load">Tip load <output id="load-value"></output></label>
+        <input id="load" type="range" min="0" max="3" step="0.5" value="0">
+        <div class="metric"><span>Gravity torque at 0 deg</span><output id="gravity-torque"></output></div>
+      </section>
+      <label class="toggle"><input id="gravity" type="checkbox" checked> Gravity ON / OFF</label>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="needles" type="checkbox" checked> Show Reference Needles</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <div class="metric"><span>Simulation time</span><output id="time"></output></div>
+      <button id="home" type="button">Home Joints</button>
+      <div class="buttons">
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <div class="buttons" style="grid-template-columns: 1fr;">
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, N&middot;m; angles in degrees. Every joint is a
+      torque-limited Ammo Hinge motor. A, B and C differ only in the speed that they command
+      at 240 Hz; D uses a tighter 480 deg/s position loop. 0 deg is horizontal, where gravity
+      loads the motor most.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom &middot; Point at a chart
+      to read its values</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>
