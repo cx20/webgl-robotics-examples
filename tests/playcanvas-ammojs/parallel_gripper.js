@@ -1,0 +1,94 @@
+export function runParallelGripperTests() {
+    const s = window.sample;
+    const results = [];
+    const restHeight = s.PEDESTAL_HEIGHT + s.OBJECT_HEIGHT / 2;
+    function check(condition, message, details) {
+        if (!condition) throw new Error(message + (details === undefined ? '' : ' ' + JSON.stringify(details)));
+    }
+    function reset() {
+        s.resetSimulation();
+        s.setDemo(false);
+        s.setPhysicsShapes(false);
+        s.gripperOpening = s.GRIPPER_MIN_OPENING;
+        s.gripForce = 35;
+        s.fingerFriction = 1;
+        s.objectMass = 1;
+        s.syncGripperControls();
+    }
+    s.stopLoop();
+    try {
+        reset();
+        s.gripperOpening = s.GRIPPER_MAX_OPENING;
+        s.syncGripperControls();
+        s.advanceFixed(3);
+        const open = s.fingerOffsets();
+        check(s.robot.gripper.fingers.every(finger => finger.slider.joint.type === 'slider') &&
+            Math.abs(s.getGripperOpening() - s.GRIPPER_MAX_OPENING) < 0.005,
+        'The finger constraints are not physical motorized sliders.');
+        check(Math.abs(open[0] + open[1]) < 0.006,
+            'The open fingers are not synchronized.', open);
+        results.push({ test: 'Physical symmetric sliders', opening: s.getGripperOpening() });
+
+        reset();
+        s.advanceFixed(3);
+        check(s.robot.gripper.fingers.every(finger => finger.contact) &&
+            s.graspState === 'GRASPED', 'The strong grip did not establish contact.');
+        const liftPose = s.RobotKinematics.forward(s.LIFT_JOINTS);
+        s.gripForce = 60;
+        s.syncGripperControls();
+        s.startLinearMove(liftPose, s.LINEAR_SPEED, false);
+        s.advanceFixed(8);
+        check(s.robot.gripper.objectBody.getPosition().y > restHeight + 0.08 &&
+            s.graspState === 'GRASPED',
+        'The physical grasp did not lift and hold the object off the pedestal.',
+        { height: s.robot.gripper.objectBody.getPosition().y,
+            slip: s.robot.gripper.slipDistance });
+        results.push({ test: 'Contact friction grasp and lift', slip: s.robot.gripper.slipDistance });
+
+        reset();
+        s.advanceFixed(3);
+        s.gripForce = 0;
+        s.syncGripperControls();
+        s.advanceFixed(3);
+        check(['SLIPPING', 'DROPPED'].includes(s.graspState),
+            'Removing grip force did not make the object slip.', s.graspState);
+        results.push({ test: 'Grip-force failure', state: s.graspState });
+
+        s.resetSimulation();
+        s.advanceFixed(75, () => {
+            check(s.robot.bodies.every(body =>
+                Number.isFinite(body.getPosition().length())), 'A body diverged during Auto Demo.');
+        });
+        check(s.demoCycles >= 2 &&
+            Math.abs(s.robot.gripper.objectBody.getPosition().y - restHeight) < 0.01,
+        'Auto Demo did not repeat and return the object.',
+        { cycles: s.demoCycles, height: s.robot.gripper.objectBody.getPosition().y });
+        results.push({ test: 'Repeated Auto Demo', cycles: s.demoCycles });
+
+        const imports = JSON.parse(document.querySelector(
+            'script[type="importmap"]').textContent).imports;
+        check(imports.playcanvas.includes('playcanvas@' + s.PLAYCANVAS_VERSION + '/') &&
+            Object.values(s.AMMO_URLS).every(url =>
+                url.includes('/engine@' + s.PLAYCANVAS_VERSION + '/')),
+        'PlayCanvas and Ammo are not pinned to one matching tag.', s.AMMO_URLS);
+        results.push({ test: 'Pinned renderer and physics', version: s.PLAYCANVAS_VERSION });
+
+        s.resetSimulation();
+        const first = JSON.stringify(s.counts());
+        for (let index = 0; index < 20; index++) reset();
+        s.resetSimulation();
+        check(JSON.stringify(s.counts()) === first,
+            'Reset leaked rigid bodies, constraints or render components.',
+            [first, s.counts()]);
+        check(s.autoDemo && document.getElementById('demo').checked &&
+            document.getElementById('shapes').checked &&
+            s.gripForce === 35 && s.objectMass === 1,
+        'Reset did not restore Auto Demo and defaults.');
+        results.push({ test: 'Twenty resets', counts: s.counts() });
+        console.table(results);
+        return results;
+    } finally {
+        s.resetSimulation();
+        s.startLoop();
+    }
+}

@@ -1,0 +1,214 @@
+// Run from the PlayCanvas + Ammo.js URDF Loader page's browser console.
+export function runUrdfLoaderTests() {
+    const s = window.sample;
+    const K = UrdfKinematics;
+    const results = [];
+    function check(condition, message, details) {
+        if (!condition) {
+            throw new Error(message + (details === undefined
+                ? '' : ' ' + JSON.stringify(details)));
+        }
+    }
+    function near(a, b, tolerance) {
+        return a.length === b.length && a.every(function (value, index) {
+            return Math.abs(value - b[index]) <= tolerance;
+        });
+    }
+    function joint(name) {
+        return s.robot.joints.find(function (entry) {
+            return entry.name === name;
+        });
+    }
+    s.stopLoop();
+    try {
+        const expected = {
+            arm: { links: 10, revolute: 6 },
+            scara: { links: 9, revolute: 3, prismatic: 1 },
+            cart: { links: 4, continuous: 2 }
+        };
+        for (const model of s.MODELS) {
+            const parsed = UrdfParser.parse(model.text);
+            check(parsed.robot && !parsed.errors.length &&
+                !parsed.warnings.length,
+                'A built-in URDF did not parse cleanly.',
+                [model.key, parsed.errors, parsed.warnings]);
+            const types = {};
+            for (const entry of parsed.robot.joints) {
+                types[entry.type] = (types[entry.type] || 0) + 1;
+            }
+            check(parsed.robot.links.length === expected[model.key].links &&
+                Object.keys(types).every(function (type) {
+                    return types[type] === expected[model.key][type] ||
+                        type === 'fixed';
+                }),
+                'A built-in URDF has the wrong structure.',
+                [model.key, types]);
+        }
+        results.push({
+            test: 'Parser and built-in models',
+            models: s.MODELS.length
+        });
+
+        const good = [
+            '<robot name="test">',
+            '  <link name="a"/>',
+            '  <link name="b"><inertial><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01"/></inertial></link>',
+            '  <joint name="j" type="revolute">',
+            '    <parent link="a"/><child link="b"/>',
+            '    <axis xyz="0 0 1"/>',
+            '    <limit lower="-1" upper="1" effort="5" velocity="2"/>',
+            '  </joint>',
+            '</robot>'
+        ].join('\n');
+        const invalid = UrdfParser.parse(good
+            .replace('0 0 1', '0 0 0'));
+        check(invalid.robot === null &&
+            invalid.errors.some(function (entry) {
+                return entry.message.includes('axis has no direction') &&
+                    entry.line === 4;
+            }),
+            'The parser did not report an invalid axis with its line.',
+            invalid.errors);
+        results.push({ test: 'Parser diagnostics', passed: true });
+
+        const arm = UrdfParser.parse(s.MODELS[0].text).robot;
+        const tool = function (positions) {
+            return K.forward(arm, positions).tool0.position;
+        };
+        check(near(tool({}), [0, 0, 3.70], 1e-9) &&
+            near(tool({ shoulder_lift: Math.PI / 2 }),
+                [3.10, 0, 0.60], 1e-9) &&
+            near(tool({ shoulder_pan: Math.PI / 2,
+                shoulder_lift: Math.PI / 2 }), [0, 3.10, 0.60], 1e-9),
+            'URDF forward kinematics changed.', tool({}));
+        results.push({ test: 'Forward kinematics', passed: true });
+
+        s.setDemo(false);
+        check(s.showModel('arm'), 'The arm model did not load.');
+        s.setPhysicsShapes(false);
+        joint('shoulder_pan').target = 0.7;
+        joint('shoulder_lift').target = -0.2;
+        s.advanceFixed(8);
+        check(Math.abs(joint('shoulder_pan').position - 0.7) < 0.01 &&
+            Math.abs(joint('shoulder_lift').position + 0.2) < 0.01 &&
+            s.robot.bodies.length === 7 &&
+            s.kinematicsError().position < 0.005 &&
+            s.kinematicsError().orientation < s.DEG,
+            'Rigid links and hinge motors did not follow the URDF.',
+            {
+                pan: joint('shoulder_pan').position,
+                lift: joint('shoulder_lift').position,
+                error: s.kinematicsError()
+            });
+        results.push({
+            test: 'Hinge bodies and motors',
+            positionErrorMeters: s.kinematicsError().position
+        });
+
+        const inertial = s.robot.bodies.find(function (entry) {
+            return !entry.body.fixed;
+        });
+        const axis = inertial.node.right.clone();
+        inertial.node.rigidbody.angularVelocity.set(0, 0, 0);
+        const impulse = new Ammo.btVector3(axis.x * 0.01, axis.y * 0.01,
+            axis.z * 0.01);
+        inertial.node.rigidbody.body.applyTorqueImpulse(impulse);
+        Ammo.destroy(impulse);
+        const angularSpeed = inertial.node.rigidbody.angularVelocity.dot(axis);
+        const expectedSpeed = 0.01 / inertial.principalInertia[0];
+        check(Math.abs(angularSpeed / expectedSpeed - 1) < 0.0001,
+            'URDF principal inertia was not applied to the Ammo body.',
+            [angularSpeed, expectedSpeed, inertial.principalInertia]);
+        check(s.kinematicsError().position < 0.005,
+            'Rebasing the rigid body at its URDF center of mass moved its links.',
+            s.kinematicsError());
+        s.showModel('arm');
+        results.push({
+            test: 'URDF mass properties in Ammo',
+            inertiaResponseRatio: angularSpeed / expectedSpeed
+        });
+
+        check(s.showModel('scara'), 'The SCARA model did not load.');
+        const offDiagonal = s.robot.bodies.find(function (entry) {
+            return !entry.body.fixed && (
+                Math.abs(entry.body.inertia[0][2]) > 1e-8 ||
+                Math.abs(entry.body.inertia[0][1]) > 1e-8 ||
+                Math.abs(entry.body.inertia[1][2]) > 1e-8);
+        });
+        const tensor = offDiagonal.body.inertia;
+        const sceneTensor = [
+            [tensor[0][0], tensor[0][2], -tensor[0][1]],
+            [tensor[2][0], tensor[2][2], -tensor[2][1]],
+            [-tensor[1][0], -tensor[1][2], tensor[1][1]]
+        ];
+        const expectedRotation = UrdfBodies.principalAxes(sceneTensor).rotation;
+        const actualRotation = offDiagonal.frame.rotation;
+        const actual = [actualRotation.x, actualRotation.y,
+            actualRotation.z, actualRotation.w];
+        const dot = Math.abs(actual.reduce(function (sum, value, index) {
+            return sum + value * expectedRotation[index];
+        }, 0));
+        check(dot > 0.999999,
+            'URDF principal inertia axes were converted twice.',
+            { expected: expectedRotation, actual: actual });
+        results.push({ test: 'Off-diagonal URDF inertia frame', quaternionDot: dot });
+
+        s.setPhysicsShapes(false);
+        joint('stroke').target = 0.1;
+        s.advanceFixed(5);
+        check(joint('stroke').type === 'prismatic' &&
+            Math.abs(joint('stroke').position - 0.1) < 0.004 &&
+            Boolean(s.robot.ink),
+            'The slider joint or writing surface was not created.',
+            [joint('stroke').position, !!s.robot.ink]);
+        const badLine = good.replace('0 0 1', '0 0 0');
+        const current = s.source.key;
+        check(!s.loadSource('custom', badLine, true) &&
+            s.source.key === current && s.robot.description.name === 'scara' &&
+            document.querySelectorAll('#messages li.error').length > 0,
+            'An invalid edit replaced the working robot.');
+        results.push({ test: 'Slider, ink and invalid edit', passed: true });
+
+        const imports = JSON.parse(
+            document.querySelector('script[type="importmap"]').textContent
+        ).imports;
+        check(imports.playcanvas.includes(
+            'playcanvas@' + s.PLAYCANVAS_VERSION + '/'),
+            'The PlayCanvas import is not pinned.', imports);
+        check(Object.values(s.AMMO_URLS).every(function (url) {
+            return url.includes('/engine@' + s.PLAYCANVAS_VERSION + '/');
+        }), 'Ammo is not pinned to the PlayCanvas tag.');
+        results.push({
+            test: 'Pinned renderer and physics',
+            playcanvas: s.PLAYCANVAS_VERSION
+        });
+
+        check(s.showModel('arm'), 'Could not return to the arm model.');
+        const initial = JSON.stringify(s.counts());
+        for (let index = 0; index < 5; index++) {
+            s.setPhysicsShapes(true);
+            s.advanceFixed(1);
+            s.resetSimulation();
+            s.setDemo(false);
+            s.showModel('arm');
+            s.setPhysicsShapes(false);
+        }
+        check(JSON.stringify(s.counts()) === initial,
+            'Reset leaked URDF physics or render objects.',
+            [initial, s.counts()]);
+        s.resetSimulation();
+        check(s.autoDemo &&
+            document.getElementById('demo').checked &&
+            document.getElementById('shapes').checked &&
+            document.getElementById('frames').checked &&
+            Math.abs(s.app.systems.rigidbody.gravity.y + s.GRAVITY) < 1e-6,
+            'Reset did not restore the demo defaults.');
+        results.push({ test: 'Reset cleanup', counts: s.counts() });
+
+        console.table(results);
+        return results;
+    } finally {
+        s.resetSimulation();
+        s.startLoop();
+    }
+}
