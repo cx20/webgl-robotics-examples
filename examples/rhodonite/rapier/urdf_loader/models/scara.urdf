@@ -1,0 +1,290 @@
+<?xml version="1.0"?>
+<!--
+  SCARA arm with a pen: two revolute joints in the horizontal plane, a
+  prismatic stroke that lifts and lowers the pen, and a tool rotation.
+  Frames: X forward, Y left, Z up. Units: m, kg, rad, N, N m.
+  The inertia of every link is that of its collision shapes at uniform density.
+-->
+<robot name="scara">
+
+  <material name="slate"><color rgba="0.282 0.341 0.42 1"/></material>
+  <material name="blue"><color rgba="0.22 0.478 0.808 1"/></material>
+  <material name="orange"><color rgba="0.91 0.584 0.22 1"/></material>
+  <material name="steel"><color rgba="0.769 0.8 0.839 1"/></material>
+  <material name="teal"><color rgba="0.125 0.651 0.604 1"/></material>
+  <material name="dark"><color rgba="0.357 0.42 0.502 1"/></material>
+  <material name="red"><color rgba="0.784 0.196 0.235 1"/></material>
+  <material name="black"><color rgba="0.122 0.153 0.2 1"/></material>
+  <material name="table"><color rgba="0.663 0.706 0.761 1"/></material>
+  <material name="white"><color rgba="1 1 1 1"/></material>
+
+  <!-- A robot whose root link is called "world" is fixed to the scene. -->
+  <link name="world"/>
+
+  <joint name="base_mount" type="fixed">
+    <parent link="world"/>
+    <child link="pedestal"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="pedestal">
+    <inertial>
+      <origin xyz="0 0 0.287448" rpy="0 0 0"/>
+      <mass value="14"/>
+      <inertia ixx="0.783506" ixy="0" ixz="0" iyy="0.783506" iyz="0" izz="0.171269"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.02" rpy="0 0 0"/>
+      <geometry><box size="0.44 0.44 0.04"/></geometry>
+      <material name="slate"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.37" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.11" length="0.66"/></geometry>
+      <material name="slate"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.02" rpy="0 0 0"/>
+      <geometry><box size="0.44 0.44 0.04"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 0.37" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.11" length="0.66"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="shoulder" type="revolute">
+    <parent link="pedestal"/>
+    <child link="upper_arm"/>
+    <origin xyz="0 0 0.7" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.26893" upper="2.26893" effort="60" velocity="2"/>
+  </joint>
+
+  <!-- The visual shapes are rounded; the collision shape is one box. -->
+  <link name="upper_arm">
+    <inertial>
+      <origin xyz="0.21 0 0.04" rpy="0 0 0"/>
+      <mass value="3"/>
+      <inertia ixx="0.0065" ixy="0" ixz="0" iyy="0.08" iyz="0" izz="0.0833"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.21 0 0.04" rpy="0 0 0"/>
+      <geometry><box size="0.42 0.14 0.08"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.04" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.07" length="0.08"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <visual>
+      <origin xyz="0.42 0 0.04" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.07" length="0.08"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0.21 0 0.04" rpy="0 0 0"/>
+      <geometry><box size="0.56 0.14 0.08"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="elbow" type="revolute">
+    <parent link="upper_arm"/>
+    <child link="forearm"/>
+    <origin xyz="0.42 0 0.08" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.53073" upper="2.53073" effort="30" velocity="3"/>
+  </joint>
+
+  <!-- The motor housing sits off the middle, so the inertia has an ixz term. -->
+  <link name="forearm">
+    <inertial>
+      <origin xyz="0.128409 0 0.075" rpy="0 0 0"/>
+      <mass value="2.2"/>
+      <inertia ixx="0.0103583" ixy="0" ixz="0.0060375" iyy="0.0401828" iyz="0" izz="0.0351044"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.165 0 0.04" rpy="0 0 0"/>
+      <geometry><box size="0.33 0.12 0.08"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.04" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.06" length="0.08"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <visual>
+      <origin xyz="0.33 0 0.04" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.06" length="0.08"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <visual>
+      <origin xyz="0.05 0 0.15" rpy="0 0 0"/>
+      <geometry><box size="0.12 0.12 0.14"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0.165 0 0.04" rpy="0 0 0"/>
+      <geometry><box size="0.45 0.12 0.08"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.05 0 0.15" rpy="0 0 0"/>
+      <geometry><box size="0.12 0.12 0.14"/></geometry>
+    </collision>
+  </link>
+
+  <!-- A prismatic joint slides along its axis: positive is down here. -->
+  <joint name="stroke" type="prismatic">
+    <parent link="forearm"/>
+    <child link="quill"/>
+    <origin xyz="0.33 0 0.04" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <limit lower="0" upper="0.22" effort="60" velocity="0.6"/>
+  </joint>
+
+  <link name="quill">
+    <inertial>
+      <origin xyz="0 0 0.07" rpy="0 0 0"/>
+      <mass value="0.7"/>
+      <inertia ixx="0.0103467" ixy="0" ixz="0" iyy="0.0103467" iyz="0" izz="0.0001134"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.07" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.018" length="0.42"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.07" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.018" length="0.42"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="tool_rotation" type="revolute">
+    <parent link="quill"/>
+    <child link="tool_plate"/>
+    <origin xyz="0 0 -0.14" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.96706" upper="2.96706" effort="4" velocity="6.28"/>
+  </joint>
+
+  <!-- The tool plate holds a pen on the axis of the quill. -->
+  <link name="tool_plate">
+    <inertial>
+      <origin xyz="0 0 -0.0150803" rpy="0 0 0"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.000125391" ixy="0" ixz="0" iyy="0.000685016" iyz="0" izz="0.000654236"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.01" rpy="0 0 0"/>
+      <geometry><box size="0.18 0.05 0.02"/></geometry>
+      <material name="teal"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.009" length="0.08"/></geometry>
+      <material name="red"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 -0.1075" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.003" length="0.015"/></geometry>
+      <material name="black"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.01" rpy="0 0 0"/>
+      <geometry><box size="0.18 0.05 0.02"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.009" length="0.08"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="pen_tip_mount" type="fixed">
+    <parent link="tool_plate"/>
+    <child link="pen_tip"/>
+    <origin xyz="0 0 -0.115" rpy="0 0 0"/>
+  </joint>
+
+  <!--
+    The frame at the tip of the pen. In this sample a link called "pen_tip" draws
+    on a link called "paper" while it touches it.
+  -->
+  <link name="pen_tip"/>
+
+  <!-- The table and the paper are fixed to the world, like the pedestal. -->
+  <joint name="table_mount" type="fixed">
+    <parent link="world"/>
+    <child link="table"/>
+    <origin xyz="0.5 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="table">
+    <inertial>
+      <origin xyz="0 0 0.372157" rpy="0 0 0"/>
+      <mass value="8"/>
+      <inertia ixx="0.551994" ixy="0" ixz="0" iyy="0.214436" iyz="0" izz="0.536827"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.435" rpy="0 0 0"/>
+      <geometry><box size="0.34 0.68 0.03"/></geometry>
+      <material name="table"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.14 -0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+      <material name="table"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.14 0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+      <material name="table"/>
+    </visual>
+    <visual>
+      <origin xyz="0.14 -0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+      <material name="table"/>
+    </visual>
+    <visual>
+      <origin xyz="0.14 0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+      <material name="table"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.435" rpy="0 0 0"/>
+      <geometry><box size="0.34 0.68 0.03"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.14 -0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.14 0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.14 -0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.14 0.31 0.21" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.42"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="paper_mount" type="fixed">
+    <parent link="table"/>
+    <child link="paper"/>
+    <origin xyz="-0.14 -0.3 0.45" rpy="0 0 0"/>
+  </joint>
+
+  <!-- The frame of the paper is at one of its corners. -->
+  <link name="paper">
+    <visual>
+      <origin xyz="0.14 0.3 0.001" rpy="0 0 0"/>
+      <geometry><box size="0.28 0.6 0.002"/></geometry>
+      <material name="white"/>
+    </visual>
+  </link>
+
+</robot>

@@ -1,0 +1,270 @@
+// Run from the Rhodonite + Rapier URDF Loader page's browser console.
+export function runUrdfLoaderTests() {
+    const s = window.sample;
+    const K = UrdfKinematics;
+    const results = [];
+    function check(condition, message, details) {
+        if (!condition) {
+            throw new Error(message + (details === undefined
+                ? '' : ' ' + JSON.stringify(details)));
+        }
+    }
+    function near(a, b, tolerance) {
+        return a.length === b.length && a.every(function (value, index) {
+            return Math.abs(value - b[index]) <= tolerance;
+        });
+    }
+    function joint(name) {
+        return s.robot.joints.find(function (entry) {
+            return entry.name === name;
+        });
+    }
+    s.stopLoop();
+    try {
+        const imports = JSON.parse(document.querySelector(
+            'script[type="importmap"]').textContent).imports;
+        check(imports.rhodonite.includes(
+            'rhodonite@' + s.RHODONITE_VERSION + '/') &&
+            imports.rapier3d.includes(
+                'rapier3d-compat@' + s.RAPIER_VERSION + '/'),
+        'Rhodonite and Rapier versions are not pinned.', imports);
+        results.push({
+            test: 'Pinned Rhodonite and Rapier',
+            rhodonite: s.RHODONITE_VERSION,
+            rapier: s.RAPIER_VERSION
+        });
+
+        const expected = {
+            arm: { links: 10, revolute: 6 },
+            scara: { links: 9, revolute: 3, prismatic: 1 },
+            cart: { links: 4, continuous: 2 }
+        };
+        for (const model of s.MODELS) {
+            const parsed = UrdfParser.parse(model.text);
+            const types = {};
+            for (const entry of parsed.robot?.joints || []) {
+                types[entry.type] = (types[entry.type] || 0) + 1;
+            }
+            check(parsed.robot && !parsed.errors.length &&
+                parsed.robot.links.length === expected[model.key].links &&
+                Object.keys(expected[model.key])
+                    .filter(function (key) { return key !== 'links'; })
+                    .every(function (type) {
+                        return types[type] === expected[model.key][type];
+                    }),
+            'A built-in URDF did not parse with its expected structure.',
+            [model.key, types, parsed.errors, parsed.warnings]);
+        }
+        results.push({ test: 'Parser and models', models: s.MODELS.length });
+
+        const valid = [
+            '<robot name="test">',
+            '  <link name="a"/>',
+            '  <link name="b"><inertial><mass value="1"/>' +
+                '<inertia ixx=".01" iyy=".01" izz=".01"/>' +
+                '</inertial></link>',
+            '  <joint name="j" type="revolute">',
+            '    <parent link="a"/><child link="b"/>',
+            '    <axis xyz="0 0 1"/>',
+            '    <limit lower="-1" upper="1" effort="5" velocity="2"/>',
+            '  </joint>',
+            '</robot>'
+        ].join('\n');
+        const invalid = UrdfParser.parse(
+            valid.replace('axis xyz="0 0 1"', 'axis xyz="0 0 0"'));
+        check(invalid.robot === null &&
+            invalid.errors.some(function (entry) {
+                return entry.message.includes('axis has no direction') &&
+                    entry.line === 4;
+            }), 'The parser did not return the invalid-axis line.',
+            invalid.errors);
+        const arm = UrdfParser.parse(s.MODELS[0].text).robot;
+        const tool = function (positions) {
+            return K.forward(arm, positions).tool0.position;
+        };
+        check(near(tool({}), [0, 0, 3.70], 1e-9) &&
+            near(tool({ shoulder_lift: Math.PI / 2 }),
+                [3.10, 0, 0.60], 1e-9) &&
+            near(tool({ shoulder_pan: Math.PI / 2,
+                shoulder_lift: Math.PI / 2 }), [0, 3.10, 0.60], 1e-9),
+        'URDF forward kinematics changed.', tool({}));
+        results.push({ test: 'Diagnostics and forward kinematics' });
+
+        s.setDemo(false);
+        check(s.showModel('arm'), 'The arm model did not load.');
+        s.setPhysicsShapes(false);
+        joint('shoulder_pan').target = 0.7;
+        joint('shoulder_lift').target = -0.2;
+        s.advanceFixed(8);
+        check(Math.abs(joint('shoulder_pan').position - 0.7) < 0.03 &&
+            Math.abs(joint('shoulder_lift').position + 0.2) < 0.03 &&
+        s.robot.bodies.length === 7 &&
+            s.kinematicsError().position < 0.001 &&
+            s.kinematicsError().orientation < 0.02,
+        'Rapier links and motors did not follow the URDF.',
+        {
+            pan: joint('shoulder_pan').position,
+            lift: joint('shoulder_lift').position,
+            error: s.kinematicsError()
+        });
+        const turntable = s.robot.bodies.find(function (entry) {
+            return entry.model.name === 'turntable';
+        });
+        const inertia = turntable.body.principalInertia();
+        const com = turntable.body.localCom();
+        check(Math.abs(turntable.body.mass() - 3) < 1e-5 &&
+            Math.abs(com.x) + Math.abs(com.y) + Math.abs(com.z) < 1e-5 &&
+            Math.abs(inertia.x - 0.0732) < 1e-5 &&
+            Math.abs(inertia.y - 0.0732) < 1e-5 &&
+            Math.abs(inertia.z - 0.1176) < 1e-5,
+        'Explicit URDF mass, COM or principal inertia was not applied.',
+        { inertia, com });
+        check(s.robot.allJoints.every(function (entry) {
+            return entry.type !== 'fixed' &&
+                (entry.engine.type() === 0 || entry.engine.type() === 2);
+        }), 'Fixed chains were not merged or movable URDF joints changed type.');
+        results.push({
+            test: 'Mass properties and physical joints',
+            bodies: s.robot.bodies.length,
+            joints: s.robot.allJoints.length
+        });
+
+        const massless = [
+            '<robot name="massless-fixed-child">',
+            '  <link name="base"><inertial><mass value="1"/><inertia ixx=".01" iyy=".01" izz=".01"/></inertial></link>',
+            '  <link name="joint_frame"/>',
+            '  <link name="moving_mass"><inertial><origin xyz="0.2 0 0"/><mass value="2"/><inertia ixx=".02" iyy=".02" izz=".02"/></inertial></link>',
+            '  <joint name="turn" type="revolute"><parent link="base"/><child link="joint_frame"/><axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="5" velocity="2"/></joint>',
+            '  <joint name="fixed_mass" type="fixed"><parent link="joint_frame"/><child link="moving_mass"/></joint>',
+            '</robot>'
+        ].join('\n');
+        check(s.loadSource('custom', massless, true) &&
+            s.robot.bodies.length === 2 &&
+            s.robot.joints.length === 1 &&
+            s.robot.bodies[1].model.links.map(function (link) {
+                return link.name;
+            }).join(',') === 'joint_frame,moving_mass' &&
+            Math.abs(s.robot.bodies[1].model.mass - 2) < 1e-9,
+        'A movable joint whose child starts with a massless fixed-chain link was lost.',
+        {
+            bodies: s.robot.bodies.length,
+            links: s.robot.bodies[1]?.model.links,
+            joints: s.robot.joints.length
+        });
+        joint('turn').target = 0.3;
+        s.advanceFixed(4);
+        check(Math.abs(joint('turn').position - 0.3) < 0.03,
+            'The massless-child fixed chain did not move through its revolute joint.',
+            joint('turn').position);
+        results.push({
+            test: 'Massless movable child with fixed mass descendant'
+        });
+
+        const continuous = valid.replace(
+            'type="revolute"', 'type="continuous"')
+            .replace(
+                '<limit lower="-1" upper="1" effort="5" velocity="2"/>',
+                '');
+        check(s.loadSource('custom', continuous, true) &&
+            s.robot.joints.length === 1 &&
+            s.robot.joints[0].type === 'continuous' &&
+            s.robot.joints[0].passive,
+        'A valid continuous joint without a limit crashed or acquired a motor.',
+        continuous);
+        results.push({ test: 'Continuous joint without limit' });
+
+        const rotatedSlider = [
+            '<robot name="rotated-prismatic">',
+            '  <link name="base"><inertial><mass value="1"/><inertia ixx=".01" iyy=".01" izz=".01"/></inertial></link>',
+            '  <link name="child"><inertial><mass value="1"/><inertia ixx=".01" iyy=".01" izz=".01"/></inertial></link>',
+            '  <joint name="slide" type="prismatic">',
+            '    <origin xyz="0 0 0" rpy="0 1.5707963267948966 0"/>',
+            '    <parent link="base"/><child link="child"/><axis xyz="0 0 1"/>',
+            '    <limit lower="-0.2" upper="0.2" effort="20" velocity="0.5"/>',
+            '  </joint>',
+            '</robot>'
+        ].join('\n');
+        check(s.loadSource('custom', rotatedSlider, true) &&
+            s.robot.joints.length === 1,
+        'The rotated prismatic URDF did not load.');
+        joint('slide').target = 0.1;
+        s.advanceFixed(5);
+        const slideError = s.kinematicsError();
+        check(Math.abs(joint('slide').position - 0.1) < 0.003 &&
+            slideError.position < 0.003 && slideError.orientation < 0.02,
+        'Parent and child prismatic frame axes did not map to the same world axis.',
+        { position: joint('slide').position, error: slideError });
+        results.push({
+            test: 'Rotated prismatic joint frames',
+            positionErrorMeters: slideError.position
+        });
+
+        check(s.showModel('scara'), 'The SCARA model did not load.');
+        const compound = s.robot.bodies.some(function (entry) {
+            return entry.model.collisions.length > 1 && entry.compound;
+        });
+        const forearm = s.robot.bodies.find(function (entry) {
+            return entry.model.name === 'forearm';
+        });
+        const principalFrame = forearm.body.principalInertiaLocalFrame();
+        check(compound &&
+            Math.hypot(principalFrame.x, principalFrame.y,
+                principalFrame.z) > 0.05,
+        'Compound colliders or principal inertia axes are missing.',
+        { compound, principalFrame });
+        joint('stroke').target = 0.1;
+        s.advanceFixed(5);
+        check(joint('stroke').type === 'prismatic' &&
+            Math.abs(joint('stroke').position - 0.1) < 0.004,
+        'The prismatic stroke did not settle.', joint('stroke').position);
+        const preserved = s.robot.description.name;
+        check(!s.loadSource('custom', valid.replace(
+            'axis xyz="0 0 1"', 'axis xyz="0 0 0"'), true) &&
+            s.robot.description.name === preserved &&
+            document.querySelectorAll('#messages li.error').length > 0,
+        'An invalid edit replaced the working robot.');
+        results.push({ test: 'Compound, prismatic and editor diagnostics' });
+
+        s.resetSimulation();
+        s.setDemo(true);
+        s.showModel('scara');
+        s.demoIndex = 1;
+        s.demoTicks = 0;
+        s.advanceFixed(10);
+        check(s.robot.ink && s.robot.ink.pointEntities.length > 25 &&
+            s.robot.ink.strokes >= 1,
+        'The SCARA pen did not draw ink.', {
+            points: s.robot.ink?.pointEntities.length,
+            strokes: s.robot.ink?.strokes
+        });
+        results.push({
+            test: 'SCARA ink', points: s.robot.ink.pointEntities.length
+        });
+
+        s.resetSimulation();
+        const initial = JSON.stringify(s.counts());
+        for (let index = 0; index < 3; index++) {
+            s.advanceFixed(0.5);
+            s.resetSimulation();
+        }
+        check(JSON.stringify(s.counts()) === initial,
+            'Reset leaked Rhodonite entities or Rapier objects.',
+            [initial, s.counts()]);
+        s.resetSimulation();
+        check(s.autoDemo && document.getElementById('demo').checked &&
+            document.getElementById('shapes').checked &&
+            document.getElementById('frames').checked &&
+            Math.abs(s.world.gravity.y - s.GRAVITY) < 1e-6,
+        'Reset did not restore the initial defaults.');
+        results.push({ test: 'Reset defaults and cleanup' });
+
+        check(document.getElementById('status').textContent.startsWith(
+            s.renderer), 'The renderer status is incorrect.');
+        results.push({ test: 'Graphics device', renderer: s.renderer });
+        console.table(results);
+        return results;
+    } finally {
+        s.resetSimulation();
+        s.startLoop();
+    }
+}

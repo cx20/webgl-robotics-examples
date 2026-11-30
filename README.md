@@ -5,30 +5,30 @@ Robotics examples using WebGL, WebGPU, and various physics engines.
 Compare the same robot simulations across rendering libraries and physics engines.
 Every sample exists for **Babylon.js + Havok**. The **three.js + PhysX** versions
 are being added one group at a time. **PlayCanvas + Ammo.js** now covers the
-same implemented sample table. Empty cells below are unimplemented combinations,
-not compatibility claims.
+same implemented sample table, and **Rhodonite + Rapier** covers that table too.
+Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
 
-| Sample | Screenshot | Babylon.js + Havok | three.js + PhysX | PlayCanvas + Ammo.js |
-|:--|:--|:--|:--|:--|
-| Robot Arm (3 DOF) | [<img src="assets/screenshot/robot_arm.jpg" width="240" alt="Robot Arm (3 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_arm/) |
-| Robot Arm (6 DOF) | [<img src="assets/screenshot/robot_arm_6dof.jpg" width="240" alt="Robot Arm (6 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_arm_6dof/) |
-| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/forward_kinematics/) |
-| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/inverse_kinematics/) |
-| Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/joint_motor_control/) |
-| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/payload_and_torque/) |
-| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/parallel_gripper/) |
-| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/pick_and_place/) |
-| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/vacuum_gripper/) |
-| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/tower_of_hanoi/) |
-| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/delta_robot/) |
-| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/mobile_robot/) |
-| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/quadruped_robot/) |
-| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/humanoid_robot/) |
-| URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/urdf_loader/) |
-| Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/conveyor_belt/) |
-| Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/fruit_sorting_robot/) |
+| Sample | Screenshot | Babylon.js + Havok | three.js + PhysX | PlayCanvas + Ammo.js | Rhodonite + Rapier |
+|:--|:--|:--|:--|:--|:--|
+| Robot Arm (3 DOF) | [<img src="assets/screenshot/robot_arm.jpg" width="240" alt="Robot Arm (3 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_arm/) |
+| Robot Arm (6 DOF) | [<img src="assets/screenshot/robot_arm_6dof.jpg" width="240" alt="Robot Arm (6 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_arm_6dof/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_arm_6dof/) |
+| Forward Kinematics (FK) | [<img src="assets/screenshot/forward_kinematics.jpg" width="240" alt="Forward Kinematics (FK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/forward_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/forward_kinematics/) |
+| Inverse Kinematics (IK) | [<img src="assets/screenshot/inverse_kinematics.jpg" width="240" alt="Inverse Kinematics (IK)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/inverse_kinematics/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/inverse_kinematics/) |
+| Joint Motor Control | [<img src="assets/screenshot/joint_motor_control.jpg" width="240" alt="Joint Motor Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/joint_motor_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/joint_motor_control/) |
+| Payload and Torque | [<img src="assets/screenshot/payload_and_torque.jpg" width="240" alt="Payload and Torque">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/payload_and_torque/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/payload_and_torque/) |
+| Parallel Gripper | [<img src="assets/screenshot/parallel_gripper.jpg" width="240" alt="Parallel Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/parallel_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/parallel_gripper/) |
+| Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/pick_and_place/) |
+| Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/vacuum_gripper/) |
+| Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/tower_of_hanoi/) |
+| Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/delta_robot/) |
+| Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/mobile_robot/) |
+| Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) |
+| Humanoid Robot | [<img src="assets/screenshot/humanoid_robot.jpg" width="240" alt="Humanoid Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/humanoid_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/humanoid_robot/) |
+| URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/urdf_loader/) |
+| Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/conveyor_belt/) |
+| Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/fruit_sorting_robot/) |
 
 ## Tower of Hanoi (6 DOF)
 
@@ -768,13 +768,13 @@ examples/
 | [Babylon.js](https://github.com/BabylonJS/Babylon.js) | | | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/) | | | |
 | [three.js](https://github.com/mrdoob/three.js/) | | | | | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_arm/) | |
 | [PlayCanvas](https://github.com/playcanvas/engine) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_arm/) | | | | | |
-| [Rhodonite](https://github.com/actnwit/RhodoniteTS) | | | | | | |
+| [Rhodonite](https://github.com/actnwit/RhodoniteTS) | | | | | | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_arm/) |
 | [Filament](https://github.com/google/filament) | | | | | | |
 
 The WebGL / WebGPU rows reserve future native-API implementations. The
-implemented Babylon.js and PlayCanvas samples prefer WebGPU and fall back to
-WebGL. Use `?renderer=webgl` to force WebGL, or `?renderer=webgpu` to request
-WebGPU; the status reports the active backend.
+implemented Babylon.js, PlayCanvas and Rhodonite samples prefer WebGPU and fall
+back to WebGL. Use `?renderer=webgl` to force WebGL, or `?renderer=webgpu` to
+request WebGPU; the status reports the active backend.
 
 ### Controls
 
@@ -815,6 +815,10 @@ Angles are displayed in degrees and converted as each physics API requires.
   (6 /s, capped at 2.5 rad/s).
   This avoids the rotated-frame position-target limitations of the pinned native
   position motor while still moving every link through actual constraint motors.
+- Rhodonite renders primitives and Rapier owns the rigid bodies. Each Hinge is
+  an impulse revolute joint with explicit physical limits and a force-based,
+  torque-capped velocity motor. Rapier bodies are stepped at a fixed 240 Hz;
+  measured rotations drive the GUI and no animated transform drives a link.
 - The end effector is a separate rigid body attached by a fixed constraint, not a
   fourth actuated degree of freedom. Decorative joint covers add no extra mass.
 - The collision shapes of boxes and cylinders are **convex hulls**, in every
@@ -920,6 +924,8 @@ The PlayCanvas + Ammo.js samples use the same directory names under
 `pick_and_place/`, `vacuum_gripper/`, `tower_of_hanoi/`, `delta_robot/`,
 `mobile_robot/`, `quadruped_robot/`, `humanoid_robot/`, `urdf_loader/`,
 `conveyor_belt/` and `fruit_sorting_robot/`.
+The Rhodonite + Rapier samples use the same directory names under
+`http://localhost:8000/examples/rhodonite/rapier/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
@@ -930,6 +936,8 @@ Pinned dependencies:
 - WebGPU shader translators from the Babylon.js **9.38.0** tag, also via jsDelivr.
 - PlayCanvas **2.24.3**, with its Ammo WASM glue and binary from the matching
   PlayCanvas Engine **2.24.3** tag.
+- Rhodonite **0.27.0**, loaded as ESM from jsDelivr.
+- `@dimforge/rapier3d-compat` **0.21.0**, including Rapier's bundled WASM.
 
 The Babylon.js HTML script URLs are the single source of truth for its
 dependency versions.
@@ -938,7 +946,8 @@ Havok WASM URL and Babylon shader-translator URLs from the actually loaded scrip
 URLs. Versioned query strings on that loader and each sample entry point prevent
 an older cached entry script from pairing assets from a different release. The
 PlayCanvas import map and `ammo-common.js` pin the corresponding engine and Ammo
-asset tag.
+asset tag. The Rhodonite / Rapier import maps and
+`rhodonite-rapier-common.js` pin the remaining dependency pair.
 
 ### three.js + PhysX
 
@@ -1114,6 +1123,56 @@ examples/
 Each sample directory contains its `index.html`, `index.js` and only the
 engine-independent helpers it needs.
 
+### Rhodonite + Rapier
+
+The Rhodonite ports render with the engine's ESM primitives and materials while
+Rapier owns every dynamic body and joint. `rhodonite-rapier-common.js` keeps
+Rhodonite setup, renderer fallback, primitive creation, fixed-step stepping,
+Rapier body/joint helpers, camera controls and transform synchronization in one
+place.
+
+- **Pinned modules.** Rhodonite **0.27.0** and
+  `@dimforge/rapier3d-compat` **0.21.0** are imported directly from jsDelivr.
+  The compat module includes its WASM binary, so there is no build step.
+- **Joints and motors.** Robot and mechanism links use Rapier impulse revolute,
+  prismatic, fixed, spherical or generic constraints. Revolute/prismatic
+  motors use Rapier's force-based model and `setMotorMaxForce`; hard limits are
+  explicitly installed with `setLimits`.
+- **Rendering / physics split.** Controllers update motor commands first, then
+  call `World.step()` at 1/240 s (Mobile Robot: 1/120 s). Rhodonite entity
+  transforms are copied from measured Rapier body poses only after each step.
+- **WebGPU / WebGL 2.** Rhodonite asks for `ProcessApproach.WebGPU` first and
+  retries `WebGL2` in Auto mode. `?renderer=webgpu` and `?renderer=webgl` force
+  one backend. The shared orbit camera follows the responsive parent canvas.
+- **Mass properties and reset.** Collider density derives the requested SI mass;
+  the URDF sample applies principal inertia and center of mass explicitly.
+  Reset frees the Rapier world, deletes Rhodonite entities and restores camera,
+  gravity, controls and render flags without object-count growth.
+
+```text
+examples/
+  rhodonite/
+    rapier/
+      rhodonite-rapier-common.js
+      robot_arm/
+      robot_arm_6dof/
+      forward_kinematics/
+      inverse_kinematics/
+      joint_motor_control/
+      payload_and_torque/
+      parallel_gripper/
+      pick_and_place/
+      vacuum_gripper/
+      tower_of_hanoi/
+      delta_robot/
+      mobile_robot/
+      quadruped_robot/
+      humanoid_robot/
+      urdf_loader/
+      conveyor_belt/
+      fruit_sorting_robot/
+```
+
 ## GitHub Pages
 
 Publish from **Settings > Pages > Deploy from a branch > main > / (root)**.
@@ -1125,6 +1184,10 @@ https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_ar
 The PlayCanvas + Ammo.js base URL is:
 
 https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/
+
+The Rhodonite + Rapier base URL is:
+
+https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/
 
 The 6 DOF sample URL is:
 
@@ -1314,6 +1377,28 @@ For the PlayCanvas + Ammo.js samples, from their pages:
 (await import('../../../../tests/playcanvas-ammojs/fruit_sorting_robot.js')).runFruitSortingRobotTests();
 ```
 
+For the Rhodonite + Rapier samples, from their pages:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/robot_arm.js')).runRobotArmTests();
+(await import('../../../../tests/rhodonite-rapier/robot_arm_6dof.js')).runRobotArm6DofTests();
+(await import('../../../../tests/rhodonite-rapier/forward_kinematics.js')).runForwardKinematicsTests();
+(await import('../../../../tests/rhodonite-rapier/inverse_kinematics.js')).runInverseKinematicsTests();
+(await import('../../../../tests/rhodonite-rapier/joint_motor_control.js')).runJointMotorControlTests();
+(await import('../../../../tests/rhodonite-rapier/payload_and_torque.js')).runPayloadAndTorqueTests();
+(await import('../../../../tests/rhodonite-rapier/parallel_gripper.js')).runParallelGripperTests();
+(await import('../../../../tests/rhodonite-rapier/pick_and_place.js')).runPickAndPlaceTests();
+(await import('../../../../tests/rhodonite-rapier/vacuum_gripper.js')).runVacuumGripperTests();
+(await import('../../../../tests/rhodonite-rapier/tower_of_hanoi.js')).runTowerOfHanoiTests();
+(await import('../../../../tests/rhodonite-rapier/delta_robot.js')).runDeltaRobotTests();
+(await import('../../../../tests/rhodonite-rapier/mobile_robot.js')).runMobileRobotTests();
+(await import('../../../../tests/rhodonite-rapier/quadruped_robot.js')).runQuadrupedRobotTests();
+(await import('../../../../tests/rhodonite-rapier/humanoid_robot.js')).runHumanoidRobotTests();
+(await import('../../../../tests/rhodonite-rapier/urdf_loader.js')).runUrdfLoaderTests();
+(await import('../../../../tests/rhodonite-rapier/conveyor_belt.js')).runConveyorBeltTests();
+(await import('../../../../tests/rhodonite-rapier/fruit_sorting_robot.js')).runFruitSortingRobotTests();
+```
+
 The dependency-free regression checks pause each sample's fixed-step loop,
 exercise the actual physics world, then reset and resume the sample. A failure
 throws an error. The tests directly step the selected engine only to accelerate
@@ -1381,6 +1466,30 @@ Ammo contact solve remains outside the verified scope.
 The ten-minute check is accelerated simulation time, not a wall-clock rendering
 soak. WebGL 1-only hardware, Firefox, Safari, physical mobile devices, multi-hour
 operation and real accelerator accuracy have not been verified.
+
+### Rhodonite + Rapier validation
+
+The 3 DOF baseline's full regression passed on both WebGL 2 and WebGPU.
+Every additional Rhodonite page initialized Rapier and rendered an actual
+WebGPU device without console errors; each focused physics regression was run
+on WebGL 2.
+
+| Sample group | Validation |
+|:--|:--|
+| Robot Arm (3 DOF) | Four independent targets settled within 0.082 deg; all six forced stops stayed within 0.050 deg; Auto Demo lag 0.418 deg; gravity/90 N m cap behaved physically |
+| 3 DOF endurance / renderer | Identical poses at simulated 30, 60 and 144 FPS; ten minutes had 0.00184 mm maximum anchor separation, 2.848 m maximum body distance and 0.909 rad/s maximum angular speed; 20 resets kept 6 bodies, 6 colliders, 3 joints and 47 render entities |
+| 6 DOF arm / FK / IK / motor control / payload | 6 DOF hard limits overshot at most 0.015 deg; FK was within 0.035 mm / 0.002 deg in a ten-minute run; continuous IK stayed within 8.7 mm / 0.371 deg; sine, saturation, overload, pause/step, four payload stages and reset checks passed |
+| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 1.26 mm; Pick and Place placed the object 0.78 mm from target with 5.3 mm maximum in-grip slip; vacuum placed within 0.34 mm; the 3-disk Hanoi task solved 7 moves in 73.84 s, with 1.76 mm peg-axis error and 4.21 mm slip |
+| Delta / Mobile / Quadruped / Humanoid | Delta Auto Demo stayed within 1.56 mm; mobile waypoint and safety-stop modes completed; quadruped Crawl/Trot moved 2.86 m with 169 mm stance slip; humanoid completed six contact-gated steps and 0.994 m of travel with 8.2 mm slip |
+| URDF / Conveyor / Sorting | Three URDF models parsed and moved with mass/COM/inertia; fixed descendants merge into movable bodies, and massless-intermediate, limitless-continuous and rotated-prismatic-frame cases were checked. SCARA wrote 530 ink points; conveyor delivered 6 boxes with 2.0 mm mean station error and identical 30/60/144 FPS stepping; normal sorting produced 9 correct fruit, no wrong bin, 3.7 mm platform error and physical 5.11° / 109.99° shoulder stops |
+| WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
+
+The Rhodonite Hanoi UI exposes the validated three-disk physical task; its
+engine-independent solver is checked from one to five disks. The 4/5-disk
+Rapier contact solve remains outside the verified scope. Ten-minute checks are
+accelerated simulation time rather than wall-clock rendering soaks. Firefox,
+Safari, physical mobile devices, WebGL 1-only hardware and multi-hour operation
+were not verified.
 
 ### Robot Arm (6 DOF) validation
 
@@ -1816,24 +1925,24 @@ samples.
 
 ## Roadmap
 
-- [x] Robot Arm (3 DOF) - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js
-- [x] Robot Arm (6 DOF) - Babylon.js + Havok
-- [x] Forward Kinematics (FK) - Babylon.js + Havok
-- [x] Inverse Kinematics (IK) - Babylon.js + Havok
-- [x] Joint Motor Control - Babylon.js + Havok
-- [x] Payload and Torque - Babylon.js + Havok
-- [x] Parallel Gripper - Babylon.js + Havok
-- [x] Pick and Place - Babylon.js + Havok
-- [x] Vacuum Gripper - Babylon.js + Havok
-- [x] Tower of Hanoi - Babylon.js + Havok
-- [x] Delta Robot - Babylon.js + Havok
-- [x] Mobile Robot - Babylon.js + Havok
-- [x] Quadruped Robot - Babylon.js + Havok
-- [x] Humanoid Robot - Babylon.js + Havok
-- [x] URDF Loader - Babylon.js + Havok
+- [x] Robot Arm (3 DOF) - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Robot Arm (6 DOF) - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Forward Kinematics (FK) - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Inverse Kinematics (IK) - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Joint Motor Control - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Payload and Torque - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Parallel Gripper - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Pick and Place - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Vacuum Gripper - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Tower of Hanoi - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Delta Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Mobile Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Quadruped Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Humanoid Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] URDF Loader - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [ ] glTF Physics Robot Arm
-- [x] Conveyor Belt - Babylon.js + Havok
-- [x] Fruit Sorting Robot - Babylon.js + Havok
+- [x] Conveyor Belt - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Fruit Sorting Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [ ] Robot Control API
 - [ ] Physical AI
 
