@@ -42,8 +42,9 @@ const PEG_X = [-0.64, 0, 0.64];
 const PEG_NAMES = ['A', 'B', 'C'];
 const TARGET_PEG = 2;
 // A disk is a ring. Its collision shape is a ring of boxes, which leaves the
-// hole open for the peg. The smallest disk has the outer radius `smallest`,
-// and every larger one adds `step`.
+// hole open for the peg. Each box is a convex hull of its eight corners; see
+// hullAggregate. The smallest disk has the outer radius `smallest`, and every
+// larger one adds `step`.
 const DISK = { thickness: 0.06, hole: 0.065, smallest: 0.12, step: 0.035, density: 84, segments: 24, friction: 0.8 };
 const DISK_COLORS = ['#d64b4b', '#e89538', '#d8b52a', '#20a69a', '#387ace'];
 const MIN_DISKS = 3;
@@ -245,6 +246,42 @@ function diskHeight(level) {
     return TABLE.height + DISK.thickness / 2 + level * DISK.thickness;
 }
 
+// Havok rounds the edges of a box or cylinder shape, and the physics viewer
+// draws only the core of the shape, smaller by the radius of the edges on
+// every side: 15 mm for a box and 5% of its smallest dimension for a
+// cylinder. A convex hull has a radius of 1.5% of its smallest dimension, so
+// the boxes and cylinders of this sample are convex hulls. A cylinder shape
+// of Havok is a prism with 16 sides, and so is its hull here. The body keeps
+// the mass properties of the box or the cylinder.
+function hullAggregate(mesh, shapeType, options, currentScene) {
+    const size = mesh.getBoundingInfo().boundingBox.extendSize.scale(2);
+    const round = shapeType === BABYLON.PhysicsShapeType.CYLINDER;
+    const source = round
+        ? BABYLON.MeshBuilder.CreateCylinder('hull-source',
+            { diameter: size.x, height: size.y, tessellation: 16 }, currentScene)
+        : mesh;
+    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.CONVEX_HULL,
+        Object.assign({}, options, { mesh: source }), currentScene);
+    if (round) {
+        source.dispose();
+    }
+    if (options.mass > 0) {
+        const x = size.x * size.x;
+        const y = size.y * size.y;
+        const z = size.z * size.z;
+        // Havok takes the moments of inertia for a mass of 1.
+        aggregate.body.setMassProperties({
+            mass: options.mass,
+            centerOfMass: BABYLON.Vector3.Zero(),
+            inertia: round
+                ? new BABYLON.Vector3((3 * x / 4 + y) / 12, x / 8, (3 * x / 4 + y) / 12)
+                : new BABYLON.Vector3((y + z) / 12, (x + z) / 12, (x + y) / 12),
+            inertiaOrientation: BABYLON.Quaternion.Identity()
+        });
+    }
+    return aggregate;
+}
+
 function createRobot(currentScene) {
     const plugin = currentScene.getPhysicsEngine().getPhysicsPlugin();
     const aggregates = [];
@@ -264,7 +301,7 @@ function createRobot(currentScene) {
         mesh.rotationQuaternion = rotation.clone();
         mesh.material = material(name + '-material', color, currentScene);
         shadow.addShadowCaster(mesh);
-        const aggregate = new BABYLON.PhysicsAggregate(mesh, shapeType,
+        const aggregate = hullAggregate(mesh, shapeType,
             { mass: mass, friction: 0.6, restitution: 0 }, currentScene);
         aggregate.shape.filterMembershipMask = membership;
         aggregate.shape.filterCollideMask = collide;
@@ -409,7 +446,7 @@ function createTable(currentScene) {
     top.position.set(0, TABLE.height / 2, TABLE.z);
     top.material = material('table-material', '#b9c4d2', currentScene);
     top.receiveShadows = true;
-    const tableAggregate = new BABYLON.PhysicsAggregate(top, BABYLON.PhysicsShapeType.BOX,
+    const tableAggregate = hullAggregate(top, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.8, restitution: 0 }, currentScene);
     tableAggregate.shape.filterMembershipMask = GROUP.table;
     tableAggregate.shape.filterCollideMask = GROUP.disk | GROUP.finger | GROUP.arm;
@@ -444,6 +481,19 @@ function createTable(currentScene) {
     return { aggregates: aggregates };
 }
 
+// A convex hull of the points (x, y, z, x, ...) given in the frame of the body.
+// It stands for a box shape; see hullAggregate.
+function hullShape(positions, currentScene) {
+    const source = new BABYLON.Mesh('hull-source', currentScene);
+    const data = new BABYLON.VertexData();
+    data.positions = positions;
+    data.indices = [0, 1, 2];
+    data.applyToMesh(source);
+    const shape = new BABYLON.PhysicsShapeConvexHull(source, currentScene);
+    source.dispose();
+    return shape;
+}
+
 // One disk: a ring mesh, a ring of boxes as its collision shape, and the mass
 // properties of a solid ring.
 function createDisk(size, level, currentScene) {
@@ -471,11 +521,19 @@ function createDisk(size, level, currentScene) {
     // faces touch the circle of the hole.
     const angle = Math.PI / DISK.segments;
     const reach = outer * Math.cos(angle);
+    const side = outer * Math.sin(angle);
     for (let k = 0; k < DISK.segments; k++) {
         const turn = BABYLON.Quaternion.RotationAxis(BABYLON.Axis.Y, 2 * angle * k);
-        const box = new BABYLON.PhysicsShapeBox(
-            rotate(new BABYLON.Vector3((DISK.hole + reach) / 2, 0, 0), turn), turn,
-            new BABYLON.Vector3(reach - DISK.hole, DISK.thickness, 2 * outer * Math.sin(angle)), currentScene);
+        const corners = [];
+        for (const x of [DISK.hole, reach]) {
+            for (const y of [-half, half]) {
+                for (const z of [-side, side]) {
+                    const corner = rotate(new BABYLON.Vector3(x, y, z), turn);
+                    corners.push(corner.x, corner.y, corner.z);
+                }
+            }
+        }
+        const box = hullShape(corners, currentScene);
         box.material = { friction: DISK.friction, staticFriction: DISK.friction, restitution: 0 };
         box.filterMembershipMask = GROUP.disk;
         box.filterCollideMask = GROUP.world | GROUP.table | GROUP.disk | GROUP.finger | GROUP.arm;
@@ -562,7 +620,7 @@ function createScene() {
     ground.position.y = -0.05;
     ground.material = material('floor-material', '#e2e8f0', currentScene);
     ground.receiveShadows = true;
-    const groundAggregate = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.BOX,
+    const groundAggregate = hullAggregate(ground, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.8, restitution: 0 }, currentScene);
     groundAggregate.shape.filterMembershipMask = GROUP.world;
     groundAggregate.shape.filterCollideMask = GROUP.disk | GROUP.arm;

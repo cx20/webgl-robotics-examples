@@ -43,6 +43,11 @@ grips a disk by friction, lifts it off its peg and threads it onto another peg.
 - **Disks and pegs.** A disk is a ring with a hole of 130 mm, and a peg is 60 mm
   thick. The collision shape of a disk is a ring of 24 boxes, so the hole is open
   and the peg passes through it. The disks weigh 0.16 to 1.0 kg.
+- **Convex hulls.** Each box of a ring is a convex hull of its eight corners,
+  as the other boxes and cylinders of the Babylon.js samples are (see
+  [Physics model](#physics-model)). As Havok box shapes, the boxes of a ring had
+  edges rounded with a radius of 15 mm, which left grooves of some millimetres
+  where two boxes meet, and a finger of 60 mm was drawn 30 mm wide.
 - **Grip.** Two fingers slide toward each other and hold the rim of a disk by
   friction; nothing is attached to the gripper. Each finger pushes with 35 N. The
   fingertips grip the upper 45 mm of the rim and stay 15 mm above the disk
@@ -57,7 +62,7 @@ grips a disk by friction, lifts it off its peg and threads it onto another peg.
   where it lies, and before it lowers a disk it moves the tool until the disk is
   over the axis of the peg. Without this the errors add up from move to move:
   after 31 moves the smallest disk lay 20 mm off its peg. With it, every disk
-  lands within 2.2 mm of the axis.
+  lands within 2.3 mm of the axis.
 - **Failures.** A move fails when the fingers do not reach the disk, when the
   disk leaves the gripper, or when it does not come to rest on its peg. In the
   "Weak grip" scenario each finger pushes with 1.5 N: the fingers carry the
@@ -274,9 +279,9 @@ The boxes move only through contact friction.
 | Scenario | Belt acceleration limit | Friction | Box mass | Stop on the station |
 |:--|--:|--:|--:|:--|
 | Normal | 2 m/s^2 | 0.6 | 2 kg | Within about 3 mm |
-| Hard stop | 20 m/s^2 | 0.6 | 2 kg | Slides about 31 mm past |
-| Low friction | 2 m/s^2 | 0.15 | 2 kg | Slides about 44 mm past |
-| Heavy boxes, hard stop | 20 m/s^2 | 0.6 | 10 kg | Slides about 31 mm past, as the 2 kg boxes do |
+| Hard stop | 20 m/s^2 | 0.6 | 2 kg | Slides about 32 mm past |
+| Low friction | 2 m/s^2 | 0.15 | 2 kg | Slides about 45 mm past |
+| Heavy boxes, hard stop | 20 m/s^2 | 0.6 | 10 kg | Slides about 32 mm past, as the 2 kg boxes do |
 
 Auto Demo runs the four scenarios in about 46 s. A stage waits for a running stop
 to finish, because a new acceleration limit in the middle of a stop would make the
@@ -407,6 +412,10 @@ wheel-ground contact rather than direct chassis transform updates.
   and brakes to a stop on the final goal.
 - Normal, low-friction, payload, obstacle and spin-in-place scenarios are
   available.
+- The collision shape of a wheel is a convex hull with 32 sides. A cylinder
+  shape of Havok has 16 sides, and a hull with 16 sides has sharper corners
+  than that shape: on it the odometry drifted 0.14 m over the waypoint course,
+  against 0.10 m on 32 sides.
 - Three distance rays brake the robot to rest 0.55 m before a static obstacle.
 - Wheel slip, wheel speed, position/yaw error, goal progress and safety state are
   visible in the control panel.
@@ -808,8 +817,19 @@ Angles are displayed in degrees and converted as each physics API requires.
   position motor while still moving every link through actual constraint motors.
 - The end effector is a separate rigid body attached by a fixed constraint, not a
   fourth actuated degree of freedom. Decorative joint covers add no extra mass.
-- Inertia and centers of mass are calculated by Havok from the primitive shapes;
-  the specified masses are supplied to the bodies.
+- The collision shapes of boxes and cylinders are **convex hulls**, in every
+  Babylon.js + Havok sample. Havok rounds the edges of a box or cylinder shape,
+  and the physics viewer draws only the core of the shape, smaller by the radius
+  of the edges on every side: 15 mm for a box and 5% of the smallest dimension
+  for a cylinder. A link of the arm was drawn at 81% to 90% of its size, and a
+  wall of 12 mm in the Fruit Sorting Robot without thickness. A convex hull has
+  a radius of about 1.5% of its smallest dimension, so every body is drawn at
+  96% of its size or more; each test checks this. A cylinder shape of Havok is a
+  prism with 16 sides, and its hull here is the same prism, so only the edges
+  change. The wheels of the Mobile Robot have 32 sides. Spheres and capsules are
+  drawn at their size and stay as they are.
+- Inertia and centers of mass are those of the solid boxes and cylinders, not
+  of their hulls; the specified masses are supplied to the bodies.
 - Collisions are disabled only between directly constrained neighbors.
   Non-neighbor and floor collisions remain enabled and can prevent a target
   from being reached.
@@ -997,7 +1017,7 @@ points:
 - **Calibrations of the physics.** Some values of the Babylon.js samples were
   measured on Havok, and PhysX needs its own. The wheel odometry of the Mobile
   Robot uses a rolling radius of 0.17966 m and a track width of 1.1552 m from
-  a straight-line and a spin-in-place run (Havok: 0.1775 m and 1.0785 m). The
+  a straight-line and a spin-in-place run (Havok: 0.1796 m and 1.0812 m). The
   Quadruped uses 32 solver iterations and a drive damping of 2000 N m s/rad on
   its legs: with fewer iterations the stance feet slid 0.4 m over the walk,
   and with the stiffest drive the body was kicked up when the gait settled.
@@ -1432,7 +1452,7 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Mass-to-torque relationship | 5 kg produced exactly 2.5x the estimated 2 kg joint torques |
 | Gravity and payload OFF | Estimated torque became zero; effective physical mass became 0.001 kg |
 | Motor saturation | 5 kg at Home exceeded capacity; physical tracking error reached about 1.81 m |
-| Torque cap | Reducing J2 from 90 to 0.1 N m increased tracking error from about 0.005 to 3.26 m |
+| Torque cap | Reducing J2 from 90 to 0.1 N m increased tracking error from about 0.005 to 3.27 m |
 | Auto Demo stages | 2 kg was tracked within 0.2 deg; 10 kg pulled the elbow about 120 deg off its command; the arm was back within 0.1 deg after the payload was removed |
 | Ten-minute load demo | Visited 0 / 2 / 5 / 10 kg; finite states, bounded positions, max contact overshoot below 4.4 deg |
 | Reset | 20 repeats restored 10 bodies / 26 meshes, 2 kg and demo / shapes ON |
@@ -1450,7 +1470,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Finger constraints | Two LINEAR_X velocity motors; initial 260 mm opening |
 | Symmetric open control | Left/right centers stayed symmetric within 0.01 mm; the object stayed on the pedestal |
 | Strong grasp and lift | 1 kg object lifted 0.25 m and swung 25 deg; slip about 0.3 mm, tool within 6 mm of its command |
-| Force release | Zero finger force let the object slide about 52 mm down the fingers onto the pedestal (`DROPPED`) |
+| Force release | Zero finger force let the object slide about 57 mm down the fingers onto the pedestal (`DROPPED`) |
 | Finger friction | An 8 N grip held with friction 1.4 (slip below 0.1 mm) and slipped 57 mm with friction 0.2 |
 | Object mass | 0.2-5 kg physical object mass updates at runtime; a 35 N grip lifted the 4 kg object |
 | Auto Demo cycle | Grasp, lift, slip (60 mm), recovery and release in about 22.4 s; the object returned to within 10 mm of its start |
@@ -1490,7 +1510,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 |:--|:--|
 | Task poses | Pick, carry and place poses hold the cup vertical, at least 5 deg inside the joint limits; the off-angle pose tilts it 12 deg |
 | Normal task | Completed in about 11.5 s with the object resting on the Place tray, within 3 mm of the target |
-| Motion quality | Tool stayed within 7 mm of its command; the payload slipped less than 0.1 mm under the cup and tilted about 0.3 deg |
+| Motion quality | Tool stayed within 7 mm of its command; the payload slipped less than 0.1 mm under the cup and tilted about 0.4 deg |
 | Suction model | 5.0 kPa, 80 mm cup and 95% seal produced about 23.9 N maximum force |
 | Low pressure | FAILED with insufficient suction force |
 | Heavy object | 4 kg case FAILED at the holding-capacity check |
@@ -1527,13 +1547,13 @@ Initial validation on Windows / Chromium (VS Code integrated browser):
 | Check | Result |
 |:--|:--|
 | Differential drive | Straight and spin-in-place wheel-speed conversions round-tripped |
-| Odometry calibration | Odometry matched the physical motion within 0.1% over a straight run and 0.5% over a spin in place |
-| Normal course | Four waypoints completed in about 20.0 s; the robot stopped 11 mm from the final goal and odometry stayed within 0.11 m of the physical pose |
+| Odometry calibration | Odometry matched the physical motion within 0.02% over a straight run and over a spin in place |
+| Normal course | Four waypoints completed in about 20.2 s; the robot stopped 11 mm from the final goal and odometry stayed within 0.10 m of the physical pose |
 | Smooth commands | Wheel speed commands changed by less than 0.15 rad/s per physics step |
-| Low-friction mode | Wheel slip let odometry drift about 2.2 m from the physical pose |
-| Payload mode | 7 kg total chassis mass completed the waypoint course in about 20.1 s |
+| Low-friction mode | Wheel slip let odometry drift about 1.9 m from the physical pose |
+| Payload mode | 7 kg total chassis mass completed the waypoint course in about 20.2 s |
 | Obstacle mode | Front sensor braked the robot to rest 0.55 m before the obstacle |
-| Spin in place | Stopped within 0.1 deg of the 77.3 deg target, with 5 mm of translation |
+| Spin in place | Stopped within 0.1 deg of the 77.3 deg target, with 2 mm of translation |
 | Pause / Step | Paused clock remained fixed; Step advanced the state machine |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
 | Reset | 20 repeats restored 5 physics bodies / 16 meshes and HOME state |
@@ -1562,7 +1582,7 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 |:--|:--|
 | Six-step walk | With 400 × 150 mm soles, the robot traveled 1.01 m in six alternating steps and completed its stop in 7.12 s, with 1 mm cumulative foot slip. |
 | Walk quality | Forward torso speed stayed between -0.02 and 0.25 m/s for a 0.2 m/s command; torso pitch stayed within 0.3 deg. |
-| Standing and balance | Held both feet down for 5 s, then supported the torso on each foot for about 1.46 s, with torso pitch within 0.1 deg. |
+| Standing and balance | Held both feet down for 5 s, then supported the torso on each foot for about 1.45 s, with torso pitch within 0.1 deg. |
 | Low friction | Detected 160 mm of foot slip after about 1.59 s. |
 | Low torque | Detected loss of upright posture during the initial stand after about 0.25 s. |
 | Missing touchdown | Letting the airborne sole pass through the floor prevented the first step from counting. |
@@ -1596,10 +1616,10 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 |:--|:--|
 | Line controller | The belt stopped 0.35 m after the sensor signal within 0.01 mm, inside the 2 m/s^2 limit. A sensor signal that came too late was braked at the limit, and the overshoot was reported |
 | Box inertia | An angular impulse turned a 2 kg box and a 10 kg box about each axis at the impulse divided by the inertia of a solid box, within 0.3% |
-| Belt transport | Boxes rode at the belt speed (relative error below 0.001%) with less than 0.07 mm of lateral drift; the belt bodies did not move |
+| Belt transport | Boxes rode at the belt speed (relative error below 0.001%) with less than 0.03 mm of lateral drift; the belt bodies did not move |
 | Friction-limited start | Belt at 2 m/s^2: box at 1.99 m/s^2 with 0.9 mm of slip. Belt at 20 m/s^2: box at 5.89 m/s^2 (limit 5.89) with 86 mm of slip, for 2 kg and for 10 kg. Friction 0.15: box at 1.47 m/s^2 |
-| Box spacing | A 0.5 m pitch gave 0.998 to 1.002 m on the main belt; a 0.7 m pitch gave 1.409 to 1.413 m (expected 1.4 m) |
-| Station stops | Mean error: normal 2 mm; hard stop 31 mm (predicted 30 mm); low friction 44 mm (predicted 42 mm); heavy boxes 32 mm |
+| Box spacing | A 0.5 m pitch gave 0.998 to 1.002 m on the main belt; a 0.7 m pitch gave 1.399 to 1.406 m (expected 1.4 m) |
+| Station stops | Mean error: normal 1 mm; hard stop 32 mm (predicted 30 mm); low friction 45 mm (predicted 42 mm); heavy boxes 32 mm |
 | Auto Demo loop | Four stages in 46.4 s; 15 boxes delivered, none lost |
 | Charts | 481 samples cover the last eight seconds; pointer and keyboard readouts list both series |
 | Frame-rate independence | Identical box positions and station errors at simulated 30, 60 and 144 render FPS |
@@ -1640,20 +1660,20 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Parser, wrong texts | 28 kinds of mistake, from XML that is not well-formed to a joint loop, are each reported with a message and a line. Several mistakes in one text are all reported. Five kinds of ignored content raise warnings |
 | Kinematics | Roll, pitch and yaw, and the link poses of the arm and the SCARA arm, match hand calculations. The frame conversion gives the same result before and after a rotation |
 | Rigid bodies | The 10 links of the arm form 7 bodies. Mass, centre of mass and inertia of the wrist with the tool flange match a hand calculation |
-| Mass properties in Havok | For all 13 moving bodies, the inertia from the URDF equals the inertia that Havok calculates itself from the collision shapes, within 0.0003% |
-| Shape placement | 20 rays hit the collision shapes within 0.3 mm of the hand-calculated surfaces. The visual meshes fill the calculated bounds |
+| Mass properties in Havok | For all 13 moving bodies, the inertia from the URDF equals the inertia that Havok calculates itself from box, cylinder and sphere shapes of the collision geometry, within 0.0003%. From the convex hulls of the sample it calculates up to 5.1% less, because the hull of a cylinder is a prism with 16 sides |
+| Shape placement | 20 rays hit the collision shapes within 0.2 mm of the hand-calculated surfaces. The visual meshes fill the calculated bounds |
 | Sense of rotation and sliding | 12 cases: yaw, pitch, roll, negative and oblique axes, joint frames turned by rpy, slides in four directions. Each link reaches the hand-calculated position within 0.03 mm |
 | Joint ranges | The command stops at both limits. Havok stops a joint without a motor at the upper limit for an axis of +Y and at the lower limit for -Y. A range of +/-270 deg is kept by the controller |
 | Effort and velocity | 6 N m hold a load of 2.94 N m; 2 N m let it sag to 46.5 deg (calculated 47.2 deg). 30 N hold a block of 19.6 N; 15 N drop it. A joint moves at its velocity limit within 1% |
-| Cart | It rests on the floor. With 4 rad/s on both wheels it rolls 1.77 m in 5 s (calculated 1.78 m). With a faster right wheel it turns left at 95% of the calculated yaw rate. With the root link fixed it does not move |
-| Collisions | Links pass through each other. The floor stops a link within 3 mm. A link without a collision shape still moves |
+| Cart | It rests on the floor. With 4 rad/s on both wheels it rolls 1.76 m in 5 s (calculated 1.78 m). With a faster right wheel it turns left at 94% of the calculated yaw rate. With the root link fixed it does not move |
+| Collisions | Links pass through each other. The floor stops a link within 1 mm. A link without a collision shape still moves |
 | Editing | Load builds an edited text. A text with two mistakes lists both with their lines and leaves the robot and all object counts unchanged. A click on an error selects its line. Names from the text are shown as text, not as HTML. The edited text survives a model change and Reset |
 | Syntax colours | Tags, attributes, values, comments and punctuation have five different colours, with a contrast of at least 5:1 on the editor background. A text that is not well-formed is coloured as well. The coloured copy has the same text, font and scroll position as the editor, and text from the editor is not inserted as HTML |
 | Writing, planned | "hello" is five pen strokes. The inverse kinematics agrees with the URDF kinematics. The planned motion stays inside every joint range, uses at most 46% of a joint speed limit and draws at 0.12 m/s |
 | Writing, in Havok | The ink has five lines. It lies within 1.3 mm of the planned strokes, and every planned stroke has ink within 1.3 mm. The pen tip is 1.0 to 2.6 mm below the paper surface while it draws and at least 22 mm above it while it travels. The texture shows ink on a line and none 20 mm beside it |
 | Drawing by hand | With the sliders, a turn of the shoulder by 30 deg with the pen down draws an arc of 29.9 deg at a radius of 0.597 m (calculated 0.5975 m). The lifted pen draws nothing |
 | Model changes | After 24 changes, the counts of meshes, materials, textures, nodes, bodies, Havok shapes and Havok constraints are the same as after the first three |
-| Auto Demo loop | Three models in 67 s. Frames and bodies differ by at most 9.9 mm and 0.39 deg on the arm, 2.9 mm on the SCARA arm and 0.3 mm on the cart. Joints stay within 0.22 deg of their commands on the arm and within 0.33 deg and 0.7 mm on the SCARA arm |
+| Auto Demo loop | Three models in 67 s. Frames and bodies differ by at most 9.9 mm and 0.39 deg on the arm, 2.9 mm on the SCARA arm and 0.4 mm on the cart. Joints stay within 0.22 deg of their commands on the arm and within 0.33 deg and 0.7 mm on the SCARA arm |
 | Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
 | Pause / Step / Resume | Paused physics did not advance; Step advanced one tick |
 | Ten simulated minutes | 26 model changes, and "hello" written nine times; frames and bodies differ by at most 9.9 mm on the arm; no object was left behind |
@@ -1669,16 +1689,16 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Puzzle rule and solver | Moves against the rule are refused. From the start the solver needs 2^n - 1 moves for 1 to 8 disks. From each of the 81 positions of four disks it takes as many moves as a search over all positions finds to be the fewest |
 | Phases of a move | The twelve phases follow in order; a lift needs both fingers on the disk, and the gripper leaves only a disk that rests. Six kinds of failure are reported |
 | Tool poses and clearances | The closed-form joint angles put the tool point on its target within 0.0001 mm, with the gripper pointing down and its fingers across the row of pegs. Pegs, disks and fingers leave the planned gaps |
-| Disks and pegs in the physics | Five disks of 0.16 to 1.0 kg. An angular impulse turns each one as a ring of its size and mass does, within 1%. A ray through the hole of the tower ends on the table, and rays find the rim, the peg top and the peg side where they belong |
-| Three disks | Solved in 7 moves and 73 s without a failure. Disks land within 1.8 mm of the peg axis and slip 0.5 mm between the fingers; the tool stays within 10.6 mm of its command |
-| Five disks | Solved in 31 moves and 312 s without a failure. Disks land within 2.2 mm of the peg axis and slip 0.8 mm; the tool stays within 12.0 mm of its command; the finished tower is within 1.6 mm of the axis |
+| Disks and pegs in the physics | Five disks of 0.16 to 1.0 kg. An angular impulse turns each one as a ring of its size and mass does, within 1%. A ray through the hole of the tower ends on the table, and rays find the rim, the peg top and the peg side where they belong. The top of the collision ring is flat within 0.03 mm where two of its boxes meet. The physics viewer draws the ring within 0.6 mm of its size, and each of the 21 bodies at 96% of the size of its mesh or more |
+| Three disks | Solved in 7 moves and 73 s without a failure. Disks land within 1.9 mm of the peg axis and slip 0.5 mm between the fingers; the tool stays within 10.7 mm of its command |
+| Five disks | Solved in 31 moves and 312 s without a failure. Disks land within 2.3 mm of the peg axis and slip 0.8 mm; the tool stays within 12.0 mm of its command; the finished tower is within 1.7 mm of the axis |
 | Looking at the disk | A disk that lay 25 mm off its peg axis was put down 1.1 mm off the axis of the next peg |
 | Manual moves | A move by hand is carried out; a larger disk onto a smaller one and a move from an empty peg are refused. Next Move makes the move of the solver, and Solve finishes the puzzle: together the 7 moves that the position was away from the goal |
 | Weak grip | With 1.5 N the first disk is moved; the second slips out during the lift and falls back onto its peg. The move is reported as failed, and Restart Puzzle builds the tower again |
-| Auto Demo loop | Three disks solved after 73.9 s; the next loop starts 3 s later with the same number of objects |
+| Auto Demo loop | Three disks solved after 73.8 s; the next loop starts 3 s later with the same number of objects |
 | Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
 | Pause / Step / Resume | Paused physics did not advance; Step advanced one tick |
-| Ten simulated minutes | The puzzle was solved seven times without a failure; disks within 1.9 mm of the peg axis; no object was left behind |
+| Ten simulated minutes | The puzzle was solved seven times without a failure; disks within 2.0 mm of the peg axis; no object was left behind |
 | Reset | 20 repeats restored the same object counts and the default settings |
 | Real-time run | One loop with the render loop solved the puzzle at the same time as the stepped test, without console errors |
 | Responsive layout | No horizontal overflow in a 390 px wide viewport |
@@ -1734,8 +1754,8 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | Vacuum Gripper | Normal task | Done in 11.5 s; the object rests 0.005 mm from the target; tool within 3.7 mm of its command; the payload moved 0.006 mm under the cup and tilted 0.001 deg |
 | | Suction | 5.0 kPa, an 80 mm cup and a 95% seal give 23.9 N; low pressure, the 4 kg object, a developing leak and a tilted cup fail as designed |
 | Tower of Hanoi | Disks and pegs | Five disks of 0.16 to 1.0 kg with the moment of inertia of a ring; rays pass the hole and find rim, peg top and peg side where they belong |
-| | Three disks | 7 moves in 73 s; disks land within 0.7 mm of the peg axis and slip 0.008 mm; tool within 3.4 mm of its command (Havok: 1.8 mm, 0.5 mm, 10.6 mm) |
-| | Five disks | 31 moves in 312 s; disks within 0.7 mm of the axis, slip 0.012 mm, tool within 3.4 mm (Havok: 2.2 mm, 0.8 mm, 12.0 mm) |
+| | Three disks | 7 moves in 73 s; disks land within 0.7 mm of the peg axis and slip 0.008 mm; tool within 3.4 mm of its command (Havok: 1.9 mm, 0.5 mm, 10.7 mm) |
+| | Five disks | 31 moves in 312 s; disks within 0.7 mm of the axis, slip 0.012 mm, tool within 3.4 mm (Havok: 2.3 mm, 0.8 mm, 12.0 mm) |
 | | Looking at the disk | A disk 25 mm off its peg axis was put down 0.26 mm off the next one (Havok: 1.1 mm) |
 | | Weak grip and Auto Demo | 1.5 N lets the second disk slip during the lift; Auto Demo solves three disks in 73.8 s and starts again 3 s later; seven solves without a failure in ten simulated minutes |
 | All four | Reset | 20 repeats; the same number of PhysX shapes, three.js meshes and wireframes |
@@ -1747,8 +1767,8 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | | Full demo | All stages in 34.5 s; the platform at most 0.74 mm behind its path, the rod joints at most 0.04 mm apart (Havok: 1 mm and 0.3 mm) |
 | | Torque loss | Zero shoulder torque was reported as "Platform lost the commanded path" |
 | Mobile Robot | Odometry calibration | With the PhysX calibration, odometry matched the physical motion within 0.02% straight and 0.03% in a spin |
-| | Courses | The four waypoints in 20.2 s, stopping 11 mm from the goal with odometry within 0.11 m; 7 kg payload course in 20.3 s; the obstacle stop 0.549 m before the obstacle; the spin stopped on its target yaw with 12 mm of translation (Havok: 5 mm) |
-| | Low friction | Wheel slip let odometry drift 1.55 m from the physical pose (Havok: 2.2 m) |
+| | Courses | The four waypoints in 20.2 s, stopping 11 mm from the goal with odometry within 0.11 m; 7 kg payload course in 20.3 s; the obstacle stop 0.549 m before the obstacle; the spin stopped on its target yaw with 12 mm of translation (Havok: 2 mm) |
+| | Low friction | Wheel slip let odometry drift 1.55 m from the physical pose (Havok: 1.9 m) |
 | Quadruped | Stand and walk | Four feet down with the body still (0.002 m/s); 2.76 m walked in 29.0 s for 2.71 m commanded, with 72 mm of stance-foot slip and pitch within 0.17 deg (Havok: 2.91 m, 49 mm, 0.2 deg) |
 | | Failures | The low-friction floor fails the crawl after 0.58 m of slip; the low torque cannot stand |
 | Humanoid | Six-step walk | 1.03 m in six alternating steps, stopped after 7.11 s, with 0.4 mm of foot slip; torso speed between -0.001 and 0.22 m/s and pitch within 0.12 deg (Havok: 1 mm, -0.02 to 0.25 m/s, 0.3 deg) |
@@ -1759,18 +1779,18 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | Sample | Check | Result |
 |:--|:--|:--|
 | Conveyor Belt | Box inertia | PhysX holds the principal moments of a solid box for 2 kg and 10 kg boxes, along the axes of the box |
-| | Belt transport | Boxes rode at the belt speed (relative error 0.013%) with 3.4 mm of lateral drift; the belts did not move (Havok: 0.001% and 0.07 mm) |
+| | Belt transport | Boxes rode at the belt speed (relative error 0.013%) with 3.4 mm of lateral drift; the belts did not move (Havok: 0.001% and 0.03 mm) |
 | | Friction-limited start | Belt at 2 m/s^2: box at 1.99 m/s^2 with 0.08 mm of slip. Belt at 20 m/s^2: box at 5.76 m/s^2 (limit 5.89) with 86 mm of slip, for 2 kg and for 10 kg. Friction 0.15: box at 1.46 m/s^2 |
-| | Spacing and station stops | A 0.5 m pitch gave 0.999 to 1.002 m and a 0.7 m pitch 1.404 to 1.409 m. Mean station error: normal 1 mm; hard stop 31 mm (predicted 30 mm); low friction 45 mm (predicted 42 mm); heavy boxes 31 mm (Havok: 2, 31, 44 and 32 mm) |
+| | Spacing and station stops | A 0.5 m pitch gave 0.999 to 1.002 m and a 0.7 m pitch 1.404 to 1.409 m. Mean station error: normal 1 mm; hard stop 31 mm (predicted 30 mm); low friction 45 mm (predicted 42 mm); heavy boxes 31 mm (Havok: 1, 32, 45 and 32 mm) |
 | | Auto Demo and ten minutes | Four stages in 46.4 s with 15 boxes delivered; in ten simulated minutes 228 boxes delivered, none lost, worst station error 44 mm (Havok: 46 mm) |
 | Fruit Sorting Robot | Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; 5 undersized fruit left on the belt. Mean cycle 2.06 s; cup at most 1.1 mm off the fruit centre at the grip (Havok: 1.9 mm) |
 | | Robot motion | Platform within 3.9 mm of its command; rod joints at most 0.04 mm apart (Havok: 3.7 mm and below 1 mm) |
 | | Failure scenarios | Fast belt: 17 sorted and 10 passed unsorted. No tracking: 11 grips failed. Weak vacuum: 11 fruit lost, 6 limes sorted and no apple or orange. The same counts as with Havok |
 | | Auto Demo and ten minutes | Four stages in 76 s: 17 sorted, 10 passed, 5 failed grips, 3 lost; in ten simulated minutes 135 sorted, none into a wrong bin, at most 56 bodies |
 | URDF Loader | Mass properties | For all 13 moving bodies, the inertia from the URDF equals the inertia that PhysX calculates from the collision shapes within 0.32%; the difference is the volume of the cylinder hulls |
-| | Shape placement and joints | 20 rays hit the collision shapes within 0.17 mm of the hand-calculated surfaces; 12 joint cases reach the hand-calculated positions within 0.004 mm (Havok: 0.3 mm and 0.03 mm) |
+| | Shape placement and joints | 20 rays hit the collision shapes within 0.17 mm of the hand-calculated surfaces; 12 joint cases reach the hand-calculated positions within 0.004 mm (Havok: 0.2 mm and 0.03 mm) |
 | | Ranges, effort and velocity | The free joints stop at their limits; 2 N m let the bar sag to 46.5 deg (calculated 47.2 deg); a joint moves at its velocity limit within 0.1% |
-| | Cart | With 4 rad/s on both wheels it rolls 1.78 m (calculated 1.78 m); with a faster right wheel it turns left at 91% of the calculated yaw rate (Havok: 95%); with the root link fixed it does not move |
+| | Cart | With 4 rad/s on both wheels it rolls 1.78 m (calculated 1.78 m); with a faster right wheel it turns left at 91% of the calculated yaw rate (Havok: 94%); with the root link fixed it does not move |
 | | Writing | The ink lies within 0.001 mm of the planned strokes and covers them within 0.08 mm; the pen tip is within 0.001 mm of the paper surface while it draws (Havok: 1.3 mm, 1.3 mm, and 1.0 to 2.6 mm below the surface). By hand, a 30 deg turn of the shoulder draws an arc of 30.0 deg at 0.5975 m |
 | | Auto Demo and ten minutes | URDF frames and PhysX links differ by at most 0.002 mm and 0.00003 deg (Havok: 9.9 mm and 0.39 deg on the arm). Joints stay within 0.22 deg of their commands on the arm and within 0.33 deg and 0.65 mm on the SCARA arm; 26 model changes in ten simulated minutes leave no object behind |
 | All three | Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |

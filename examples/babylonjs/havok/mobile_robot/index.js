@@ -1,6 +1,9 @@
 const TIME_STEP = 1 / 120;
 const DEG = Math.PI / 180;
 const WHEEL_TORQUE_DEFAULT = 30;
+// Sides of the collision shape of a wheel. Havok keeps all 64 corners of this
+// hull.
+const WHEEL_SIDES = 32;
 const CHASSIS_MASS = 3;
 const PAYLOAD_MASS = 4;
 const SENSOR_LENGTH = 3;
@@ -136,6 +139,51 @@ function alignFromYAxis(direction) {
         axis.normalize(), Math.acos(BABYLON.Scalar.Clamp(BABYLON.Axis.Y.dot(normalized), -1, 1)));
 }
 
+// Havok rounds the edges of a box or cylinder shape, and the physics viewer
+// draws only the core of the shape, smaller by the radius of the edges on
+// every side: 15 mm for a box and 5% of its smallest dimension for a
+// cylinder. A convex hull has a radius of 1.5% of its smallest dimension, so
+// the boxes and cylinders of this sample are convex hulls. A cylinder shape
+// of Havok is a prism with 16 sides. The hull of a wheel has 32 sides, which
+// roll more smoothly. The body keeps the mass properties of the box or the
+// cylinder.
+function hullAggregate(mesh, shapeType, options, currentScene) {
+    const size = mesh.getBoundingInfo().boundingBox.extendSize.scale(2);
+    const round = shapeType === BABYLON.PhysicsShapeType.CYLINDER;
+    const source = round
+        ? BABYLON.MeshBuilder.CreateCylinder('hull-source',
+            { diameter: size.x, height: size.y, tessellation: WHEEL_SIDES }, currentScene)
+        : mesh;
+    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.CONVEX_HULL,
+        Object.assign({}, options, { mesh: source }), currentScene);
+    if (round) {
+        source.dispose();
+    }
+    if (options.mass > 0) {
+        const x = size.x * size.x;
+        const y = size.y * size.y;
+        const z = size.z * size.z;
+        // Havok takes the moments of inertia for a mass of 1.
+        aggregate.body.setMassProperties({
+            mass: options.mass,
+            centerOfMass: BABYLON.Vector3.Zero(),
+            inertia: round
+                ? new BABYLON.Vector3((3 * x / 4 + y) / 12, x / 8, (3 * x / 4 + y) / 12)
+                : new BABYLON.Vector3((y + z) / 12, (x + z) / 12, (x + y) / 12),
+            inertiaOrientation: BABYLON.Quaternion.Identity()
+        });
+    }
+    return aggregate;
+}
+
+// Changes the mass of a body and keeps its moments of inertia for a mass of 1,
+// which are those of the box or the cylinder and not those of its hull.
+function setBodyMass(body, mass) {
+    const properties = body.getMassProperties();
+    properties.mass = mass;
+    body.setMassProperties(properties);
+}
+
 function createRobot(currentScene, shadow) {
     const aggregates = [];
     const constraints = [];
@@ -148,7 +196,7 @@ function createRobot(currentScene, shadow) {
     chassis.material = material('robot-chassis-material', '#387ace', currentScene);
     chassis.receiveShadows = true;
     shadow.addShadowCaster(chassis);
-    const chassisAggregate = new BABYLON.PhysicsAggregate(
+    const chassisAggregate = hullAggregate(
         chassis, BABYLON.PhysicsShapeType.BOX,
         { mass: CHASSIS_MASS + payloadMass, friction: 0.75, restitution: 0 }, currentScene);
     chassisAggregate.body.setLinearDamping(0.08);
@@ -172,7 +220,7 @@ function createRobot(currentScene, shadow) {
         mesh.material = material(name + '-material', color, currentScene);
         mesh.receiveShadows = true;
         shadow.addShadowCaster(mesh);
-        const aggregate = new BABYLON.PhysicsAggregate(
+        const aggregate = hullAggregate(
             mesh, BABYLON.PhysicsShapeType.CYLINDER,
             { mass: 0.45, friction: wheelFriction, restitution: 0 }, currentScene);
         aggregate.body.setLinearDamping(0.02);
@@ -286,6 +334,8 @@ function createScene() {
     }, currentScene);
     ground.material = material('ground-material', '#e2e8f0', currentScene);
     ground.receiveShadows = true;
+    // The ground is a flat plane: a box without thickness has no edges to
+    // round, and no convex hull.
     const groundAggregate = new BABYLON.PhysicsAggregate(
         ground, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: wheelFriction, restitution: 0 }, currentScene);
@@ -309,7 +359,7 @@ function createScene() {
         obstacle.receiveShadows = true;
         obstacle.metadata = { obstacle: true };
         shadow.addShadowCaster(obstacle);
-        const obstacleAggregate = new BABYLON.PhysicsAggregate(
+        const obstacleAggregate = hullAggregate(
             obstacle, BABYLON.PhysicsShapeType.BOX,
             { mass: 0, friction: 0.8, restitution: 0 }, currentScene);
         obstacleAggregate.shape.filterMembershipMask = 4;
@@ -728,7 +778,7 @@ function setupControls() {
     });
     document.getElementById('payload').addEventListener('input', function (event) {
         payloadMass = Number(event.target.value);
-        robot.chassisAggregate.body.setMassProperties({ mass: CHASSIS_MASS + payloadMass });
+        setBodyMass(robot.chassisAggregate.body, CHASSIS_MASS + payloadMass);
         document.getElementById('payload-value').textContent = payloadMass.toFixed(1) + ' kg';
     });
     for (const wheel of robot.wheels) {

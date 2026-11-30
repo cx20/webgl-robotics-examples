@@ -245,6 +245,50 @@ function addRotation(rotation, axis, degrees) {
     return rotation.multiply(BABYLON.Quaternion.RotationAxis(axisVector(axis), degrees * DEG));
 }
 
+// Havok rounds the edges of a box or cylinder shape, and the physics viewer
+// draws only the core of the shape, smaller by the radius of the edges on
+// every side: 15 mm for a box and 5% of its smallest dimension for a
+// cylinder. A convex hull has a radius of 1.5% of its smallest dimension, so
+// the boxes and cylinders of this sample are convex hulls. A cylinder shape
+// of Havok is a prism with 16 sides, and so is its hull here. The body keeps
+// the mass properties of the box or the cylinder.
+function hullAggregate(mesh, shapeType, options, currentScene) {
+    const size = mesh.getBoundingInfo().boundingBox.extendSize.scale(2);
+    const round = shapeType === BABYLON.PhysicsShapeType.CYLINDER;
+    const source = round
+        ? BABYLON.MeshBuilder.CreateCylinder('hull-source',
+            { diameter: size.x, height: size.y, tessellation: 16 }, currentScene)
+        : mesh;
+    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.CONVEX_HULL,
+        Object.assign({}, options, { mesh: source }), currentScene);
+    if (round) {
+        source.dispose();
+    }
+    if (options.mass > 0) {
+        const x = size.x * size.x;
+        const y = size.y * size.y;
+        const z = size.z * size.z;
+        // Havok takes the moments of inertia for a mass of 1.
+        aggregate.body.setMassProperties({
+            mass: options.mass,
+            centerOfMass: BABYLON.Vector3.Zero(),
+            inertia: round
+                ? new BABYLON.Vector3((3 * x / 4 + y) / 12, x / 8, (3 * x / 4 + y) / 12)
+                : new BABYLON.Vector3((y + z) / 12, (x + z) / 12, (x + y) / 12),
+            inertiaOrientation: BABYLON.Quaternion.Identity()
+        });
+    }
+    return aggregate;
+}
+
+// Changes the mass of a body and keeps its moments of inertia for a mass of 1,
+// which are those of the box or the cylinder and not those of its hull.
+function setBodyMass(body, mass) {
+    const properties = body.getMassProperties();
+    properties.mass = mass;
+    body.setMassProperties(properties);
+}
+
 function createRobot(currentScene, shadow) {
     const aggregates = [];
     const constraints = [];
@@ -264,7 +308,7 @@ function createRobot(currentScene, shadow) {
         mesh.material = material(name + '-material', color, currentScene);
         mesh.receiveShadows = true;
         shadow.addShadowCaster(mesh);
-        const aggregate = new BABYLON.PhysicsAggregate(mesh, shapeType,
+        const aggregate = hullAggregate(mesh, shapeType,
             { mass: mass, friction: 0.6, restitution: 0 }, currentScene);
         if (mass > 0) {
             aggregate.body.setLinearDamping(0.06);
@@ -513,7 +557,7 @@ function createScene() {
     ground.position.y = -0.05;
     ground.material = material('floor-material', '#e2e8f0', currentScene);
     ground.receiveShadows = true;
-    const groundAggregate = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.BOX,
+    const groundAggregate = hullAggregate(ground, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.8, restitution: 0 }, currentScene);
     const lines = [];
     for (let i = -6; i <= 6; i++) {
@@ -534,7 +578,7 @@ function createScene() {
     pedestal.material = material('pedestal-material', '#35a76f', currentScene);
     pedestal.receiveShadows = true;
     shadow.addShadowCaster(pedestal);
-    const pedestalAggregate = new BABYLON.PhysicsAggregate(pedestal, BABYLON.PhysicsShapeType.BOX,
+    const pedestalAggregate = hullAggregate(pedestal, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.9, restitution: 0 }, currentScene);
     robot.gripper.objectAggregate.body.setCollisionCallbackEnabled(true);
     robot.gripper.objectAggregate.body.getCollisionObservable().add(function (event) {
@@ -861,6 +905,9 @@ function updateGraspState(dt) {
             graspState = weak || slipSpeed > SLIP_SPEED ? 'SLIPPING' : 'GRASPED';
         }
     } else if (everGrasped && closed) {
+        // The fingers have lost the object. It goes on drifting from the
+        // place where it was gripped.
+        gripper.slipDistance = BABYLON.Vector3.Distance(graspAnchorLocal, relative);
         graspState = objectPoint.y < PEDESTAL_HEIGHT || gripper.objectOnPedestal
             ? 'DROPPED' : 'SLIPPING';
     } else {
@@ -1159,7 +1206,7 @@ function syncGripperControls() {
     document.getElementById('object-mass').value = objectMass;
     document.getElementById('object-mass-value').textContent = objectMass.toFixed(1) + ' kg';
     if (robot && robot.gripper) {
-        robot.gripper.objectAggregate.body.setMassProperties({ mass: objectMass });
+        setBodyMass(robot.gripper.objectAggregate.body, objectMass);
         robot.gripper.fingerAggregates.forEach(function (aggregate) {
             aggregate.shape.material = {
                 friction: fingerFriction,

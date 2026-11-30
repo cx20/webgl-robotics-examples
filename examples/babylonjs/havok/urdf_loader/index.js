@@ -191,21 +191,55 @@ function clamp(value, minimum, maximum) {
     return Math.min(Math.max(value, minimum), maximum);
 }
 
+// A convex hull of points given in the frame of a shape, which lies at
+// `center` with `rotation` in the frame of its body.
+function hullShape(points, center, rotation, currentScene) {
+    const positions = [];
+    for (const point of points) {
+        const placed = center.add(rotate(point, rotation));
+        positions.push(placed.x, placed.y, placed.z);
+    }
+    const source = new BABYLON.Mesh('hull-source', currentScene);
+    const data = new BABYLON.VertexData();
+    data.positions = positions;
+    data.indices = [0, 1, 2];
+    data.applyToMesh(source);
+    const shape = new BABYLON.PhysicsShapeConvexHull(source, currentScene);
+    source.dispose();
+    return shape;
+}
+
 // Collision shape of one <collision> element, in the frame of its body.
+// Havok rounds the edges of a box or cylinder shape, and the physics viewer
+// draws only the core of the shape, smaller by the radius of the edges on
+// every side: 15 mm for a box and 5% of its smallest dimension for a
+// cylinder. A convex hull has a radius of 1.5% of its smallest dimension, so
+// boxes and cylinders are convex hulls here. A cylinder shape of Havok is a
+// prism with 16 sides, and so is its hull.
 function createShape(collision, currentScene) {
     const center = toVector(collision.transform.position);
     const rotation = toQuaternion(collision.transform.rotation);
     const geometry = collision.geometry;
+    const points = [];
     let shape;
     if (geometry.type === 'box') {
         // The sizes along Y and Z swap with the axes.
-        shape = new BABYLON.PhysicsShapeBox(center, rotation,
-            new BABYLON.Vector3(geometry.size[0], geometry.size[2], geometry.size[1]), currentScene);
+        for (const x of [-0.5, 0.5]) {
+            for (const y of [-0.5, 0.5]) {
+                for (const z of [-0.5, 0.5]) {
+                    points.push(new BABYLON.Vector3(x * geometry.size[0], y * geometry.size[2], z * geometry.size[1]));
+                }
+            }
+        }
+        shape = hullShape(points, center, rotation, currentScene);
     } else if (geometry.type === 'cylinder') {
         // A URDF cylinder lies along Z, which is Y here.
-        const half = rotate(new BABYLON.Vector3(0, geometry.length / 2, 0), rotation);
-        shape = new BABYLON.PhysicsShapeCylinder(center.subtract(half), center.add(half),
-            geometry.radius, currentScene);
+        for (let side = 0; side < 16; side++) {
+            const x = geometry.radius * Math.cos(side * Math.PI / 8);
+            const z = geometry.radius * Math.sin(side * Math.PI / 8);
+            points.push(new BABYLON.Vector3(x, -geometry.length / 2, z), new BABYLON.Vector3(x, geometry.length / 2, z));
+        }
+        shape = hullShape(points, center, rotation, currentScene);
     } else {
         shape = new BABYLON.PhysicsShapeSphere(center, geometry.radius, currentScene);
     }
@@ -575,8 +609,9 @@ function createScene() {
     ground.position.y = -0.05;
     ground.material = material('floor-material', '#e2e8f0', currentScene);
     ground.receiveShadows = true;
-    floor = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.BOX,
-        { mass: 0, friction: DEFAULT_FRICTION, restitution: 0 }, currentScene);
+    // A convex hull, as the shapes of the robots; see createShape.
+    floor = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.CONVEX_HULL,
+        { mass: 0, friction: DEFAULT_FRICTION, restitution: 0, mesh: ground }, currentScene);
     floor.shape.filterMembershipMask = GROUP_WORLD;
     floor.shape.filterCollideMask = GROUP_WORLD | GROUP_ROBOT;
     const lines = [];

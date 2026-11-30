@@ -2,13 +2,13 @@ const DifferentialDrive = (function () {
     // wheelRadius and wheelSeparation are the geometry of the model. The
     // kinematics uses rollingRadius and trackWidth, which come from a
     // straight-line and a spin-in-place calibration run, as on a real robot:
-    // the cylinder wheels roll on a slightly smaller radius and scrub on a
-    // wider track while turning.
+    // the wheels, prisms with 32 sides, roll on a slightly smaller radius and
+    // scrub on a wider track while turning.
     const constants = {
         wheelRadius: 0.18,
         wheelSeparation: 1.04,
-        rollingRadius: 0.1775,
-        trackWidth: 1.0785
+        rollingRadius: 0.1796,
+        trackWidth: 1.0812
     };
 
     function wheelSpeeds(linear, angular) {

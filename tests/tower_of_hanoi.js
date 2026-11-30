@@ -288,7 +288,69 @@ export function runTowerOfHanoiTests() {
                 Math.abs(PEG_X[2] - pegSide.x - PEG.radius) < 0.002,
                 'The shapes of disks and pegs are not as designed.',
                 [throughHole.y, onDisk.y, PEG_X[0] - rim.x, pegTop.y, PEG_X[2] - pegSide.x]);
-            results.push({ test: 'Disks and pegs in the physics', disks: report });
+            // The top of the collision ring is flat where two of its boxes
+            // meet: a point 20 mm above it is 20 mm away, on a box and at
+            // the joint. Havok box shapes have edges rounded with a radius
+            // of 15 mm, which leaves grooves of some millimetres there.
+            const plugin = scene.getPhysicsEngine().getPhysicsPlugin();
+            const smallest = disks[0];
+            let surfaceError = 0;
+            for (const part of [0, 0.5, 1]) {
+                const turn = part * Math.PI / DISK.segments;
+                const near = new BABYLON.ProximityCastResult();
+                plugin.pointProximity({
+                    position: smallest.mesh.position.add(new BABYLON.Vector3(
+                        0.10 * Math.cos(turn), DISK.thickness / 2 + 0.02, 0.10 * Math.sin(turn))),
+                    maxDistance: 0.1,
+                    collisionFilter: { membership: GROUP.disk, collideWith: GROUP.disk },
+                    shouldHitTriggers: false
+                }, near);
+                check(near.hasHit, 'No collision shape was found under a point above the top disk.');
+                surfaceError = Math.max(surfaceError, Math.abs(near.hitDistance - 0.02));
+            }
+            // The physics viewer draws the ring at its size.
+            const drawn = smallest.body.getGeometry().positions;
+            let drawnRadius = 0;
+            let drawnHalfHeight = 0;
+            for (let index = 0; index < drawn.length; index += 3) {
+                drawnRadius = Math.max(drawnRadius, Math.hypot(drawn[index], drawn[index + 2]));
+                drawnHalfHeight = Math.max(drawnHalfHeight, Math.abs(drawn[index + 1]));
+            }
+            check(surfaceError < 0.0005 && smallest.radius - drawnRadius < 0.001 &&
+                DISK.thickness / 2 - drawnHalfHeight < 0.001,
+                'The collision ring of a disk is rounded or drawn too small.',
+                [surfaceError, drawnRadius, drawnHalfHeight]);
+            // So it does every other body: arm, gripper, table, pegs and
+            // floor. A Havok box shape is drawn 15 mm smaller on every side,
+            // which is half the width of a finger.
+            let smallestDrawnRatio = 1;
+            let bodiesDrawn = 0;
+            for (const mesh of scene.meshes) {
+                if (!mesh.physicsBody) {
+                    continue;
+                }
+                const points = mesh.physicsBody.getGeometry().positions;
+                const box = mesh.getBoundingInfo().boundingBox;
+                ['x', 'y', 'z'].forEach(function (axis, offset) {
+                    let low = Infinity;
+                    let high = -Infinity;
+                    for (let index = offset; index < points.length; index += 3) {
+                        low = Math.min(low, points[index]);
+                        high = Math.max(high, points[index]);
+                    }
+                    const ratio = (high - low) / (box.maximum[axis] - box.minimum[axis]);
+                    check(ratio > 0.95 && ratio < 1.001, 'The physics viewer does not draw a body at the size of its mesh.',
+                        [mesh.name, axis, ratio]);
+                    smallestDrawnRatio = Math.min(smallestDrawnRatio, ratio);
+                });
+                bodiesDrawn++;
+            }
+            check(bodiesDrawn === 16 + MAX_DISKS, 'Not every body has a physics shape to draw.', bodiesDrawn);
+            results.push({
+                test: 'Disks and pegs in the physics', disks: report,
+                largestSurfaceErrorMeters: surfaceError, drawnRadiusMeters: drawnRadius, drawnHalfHeightMeters: drawnHalfHeight,
+                bodiesDrawn: bodiesDrawn, smallestDrawnRatio: smallestDrawnRatio
+            });
         }
 
         // The robot solves the puzzle.

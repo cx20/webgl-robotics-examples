@@ -74,8 +74,44 @@ function box(name, width, height, depth, mat) {
     return mesh;
 }
 
+// Havok rounds the edges of a box or cylinder shape, and the physics viewer
+// draws only the core of the shape, smaller by the radius of the edges on
+// every side: 15 mm for a box and 5% of its smallest dimension for a
+// cylinder. A convex hull has a radius of 1.5% of its smallest dimension, so
+// the boxes and cylinders of this sample are convex hulls. A cylinder shape
+// of Havok is a prism with 16 sides, and so is its hull here. The body keeps
+// the mass properties of the box or the cylinder.
+function hullAggregate(mesh, shapeType, options, currentScene) {
+    const size = mesh.getBoundingInfo().boundingBox.extendSize.scale(2);
+    const round = shapeType === BABYLON.PhysicsShapeType.CYLINDER;
+    const source = round
+        ? BABYLON.MeshBuilder.CreateCylinder('hull-source',
+            { diameter: size.x, height: size.y, tessellation: 16 }, currentScene)
+        : mesh;
+    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.CONVEX_HULL,
+        Object.assign({}, options, { mesh: source }), currentScene);
+    if (round) {
+        source.dispose();
+    }
+    if (options.mass > 0) {
+        const x = size.x * size.x;
+        const y = size.y * size.y;
+        const z = size.z * size.z;
+        // Havok takes the moments of inertia for a mass of 1.
+        aggregate.body.setMassProperties({
+            mass: options.mass,
+            centerOfMass: BABYLON.Vector3.Zero(),
+            inertia: round
+                ? new BABYLON.Vector3((3 * x / 4 + y) / 12, x / 8, (3 * x / 4 + y) / 12)
+                : new BABYLON.Vector3((y + z) / 12, (x + z) / 12, (x + y) / 12),
+            inertiaOrientation: BABYLON.Quaternion.Identity()
+        });
+    }
+    return aggregate;
+}
+
 function rigid(mesh, mass, group, mask, friction = 0.9) {
-    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.BOX,
+    const aggregate = hullAggregate(mesh, BABYLON.PhysicsShapeType.BOX,
         { mass, friction, restitution: 0 }, scene);
     aggregate.shape.filterMembershipMask = group;
     aggregate.shape.filterCollideMask = mask;

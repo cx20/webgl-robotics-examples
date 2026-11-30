@@ -375,6 +375,36 @@ export function runFruitSortingRobotTests() {
             physicsTicks === 0 && stats.correct === 0 && !held,
             'Reset did not restore the initial state.');
         results.push({ test: 'Twenty resets', passed: true });
+        // The physics viewer draws every body at the size of its collision
+        // shape. It draws a Havok box or cylinder shape without its rounded
+        // edges: a box 15 mm smaller on every side. The sample therefore
+        // uses convex hulls.
+        {
+            let smallestRatio = 1;
+            let bodies = 0;
+            for (const body of scene.getPhysicsEngine().getBodies()) {
+                const points = body.getGeometry().positions;
+                const box = body.shape.getBoundingBox();
+                ['x', 'y', 'z'].forEach(function (axis, offset) {
+                    const size = box.maximum[axis] - box.minimum[axis];
+                    // A flat ground has no thickness.
+                    if (size < 0.001) {
+                        return;
+                    }
+                    let low = Infinity;
+                    let high = -Infinity;
+                    for (let index = offset; index < points.length; index += 3) {
+                        low = Math.min(low, points[index]);
+                        high = Math.max(high, points[index]);
+                    }
+                    smallestRatio = Math.min(smallestRatio, (high - low) / size);
+                });
+                bodies++;
+            }
+            check(bodies > 0 && smallestRatio > 0.95,
+                'The physics viewer draws a collision shape smaller than it is.', [bodies, smallestRatio]);
+            results.push({ test: 'Size of the drawn physics shapes', bodies: bodies, smallestRatio: smallestRatio });
+        }
         console.table(results);
         return results;
     } finally {
