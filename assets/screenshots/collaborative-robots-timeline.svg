@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200" viewBox="0 0 600 1200" role="img" aria-labelledby="title desc">
+  <title id="title">協調ロボットの並列タスクタイムライン</title>
+  <desc id="desc">時間が下に進むタイムライン。AとBが並列で準備し、4秒から6秒に同期して受け渡した後、Aは退避しBは締め付ける。</desc>
+  <rect width="600" height="1200" fill="#f6f7ff"/>
+  <g font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif" fill="#182744">
+    <text x="36" y="58" font-size="17" font-weight="700" fill="#6657ce">PARALLEL TIMELINE / 04</text>
+    <text x="36" y="110" font-size="34" font-weight="800">並列タスクの流れ</text>
+    <text x="36" y="146" font-size="19" fill="#50637c">時間は上から下へ ・ 秒数は一例</text>
+    <rect x="28" y="178" width="544" height="715" rx="26" fill="#fff" stroke="#dce6f3" stroke-width="2"/>
+    <text x="49" y="221" font-size="17" font-weight="700" fill="#607289">時間</text>
+    <rect x="115" y="196" width="192" height="41" rx="20" fill="#d9f1ff"/>
+    <text x="211" y="223" text-anchor="middle" font-size="19" font-weight="800" fill="#116da9">ロボット A</text>
+    <rect x="331" y="196" width="192" height="41" rx="20" fill="#ffeadb"/>
+    <text x="427" y="223" text-anchor="middle" font-size="19" font-weight="800" fill="#b9541f">ロボット B</text>
+    <g stroke="#dce6f3" stroke-width="2">
+      <path d="M91 260H537 M91 356H537 M91 452H537 M91 548H537 M91 644H537 M91 740H537 M91 836H537"/>
+    </g>
+    <g font-size="17" fill="#607289" text-anchor="end">
+      <text x="81" y="266">0秒</text><text x="81" y="362">2秒</text><text x="81" y="458">4秒</text>
+      <text x="81" y="554">6秒</text><text x="81" y="650">8秒</text><text x="81" y="746">10秒</text><text x="81" y="842">12秒</text>
+    </g>
+    <rect x="115" y="266" width="192" height="84" rx="14" fill="#cfeeff"/>
+    <text x="211" y="302" text-anchor="middle" font-size="19" font-weight="700" fill="#116da9">部品を把持</text>
+    <text x="211" y="330" text-anchor="middle" font-size="15" fill="#365d78">フィクスチャ</text>
+    <rect x="115" y="362" width="192" height="84" rx="14" fill="#b7e3fb"/>
+    <text x="211" y="398" text-anchor="middle" font-size="19" font-weight="700" fill="#116da9">待機点へ搬送</text>
+    <text x="211" y="426" text-anchor="middle" font-size="15" fill="#365d78">共有域を確保</text>
+    <rect x="331" y="266" width="192" height="180" rx="14" fill="#ffeadb"/>
+    <text x="427" y="330" text-anchor="middle" font-size="19" font-weight="700" fill="#b9541f">工具を準備</text>
+    <text x="427" y="360" text-anchor="middle" font-size="17" fill="#775c52">安全位置で待機</text>
+    <text x="427" y="389" text-anchor="middle" font-size="15" fill="#775c52">A の搬送を妨げない</text>
+    <rect x="108" y="457" width="422" height="86" rx="16" fill="#ffdf72" stroke="#e5a817" stroke-width="3"/>
+    <text x="319" y="492" text-anchor="middle" font-size="20" font-weight="800" fill="#785506">受け渡し・同期</text>
+    <text x="319" y="521" text-anchor="middle" font-size="16" fill="#785506">A 保持 → B 把持確認 → A 解放</text>
+    <rect x="115" y="554" width="192" height="84" rx="14" fill="#cfeeff"/>
+    <text x="211" y="589" text-anchor="middle" font-size="19" font-weight="700" fill="#116da9">共有域から退避</text>
+    <text x="211" y="617" text-anchor="middle" font-size="15" fill="#365d78">干渉回避</text>
+    <rect x="331" y="554" width="192" height="84" rx="14" fill="#ffeadb"/>
+    <text x="427" y="589" text-anchor="middle" font-size="19" font-weight="700" fill="#b9541f">締付位置へ搬送</text>
+    <text x="427" y="617" text-anchor="middle" font-size="15" fill="#775c52">経路を調整</text>
+    <rect x="115" y="650" width="192" height="180" rx="14" fill="#e6f5ff"/>
+    <text x="211" y="720" text-anchor="middle" font-size="19" font-weight="700" fill="#116da9">次の作業を準備</text>
+    <text x="211" y="750" text-anchor="middle" font-size="16" fill="#365d78">共有域の外で作業</text>
+    <rect x="331" y="650" width="192" height="180" rx="14" fill="#ffd8bb"/>
+    <text x="427" y="720" text-anchor="middle" font-size="19" font-weight="700" fill="#b9541f">工具交換・締付</text>
+    <text x="427" y="750" text-anchor="middle" font-size="16" fill="#775c52">締付ステーション</text>
+
+    <rect x="36" y="918" width="528" height="232" rx="22" fill="#342b70"/>
+    <text x="60" y="960" font-size="21" font-weight="700" fill="#fff">干渉を避けるために</text>
+    <circle cx="69" cy="996" r="6" fill="#7dd3fc"/><text x="89" y="1002" font-size="17" fill="#eeeaff">独立した準備は同時に進める</text>
+    <circle cx="69" cy="1033" r="6" fill="#ffdf72"/><text x="89" y="1039" font-size="17" fill="#eeeaff">受け渡しは両者の状態を同期</text>
+    <circle cx="69" cy="1070" r="6" fill="#ffc599"/><text x="89" y="1076" font-size="17" fill="#eeeaff">退避・搬送の経路と距離を監視</text>
+    <text x="60" y="1120" font-size="15" fill="#ded6ff">共有域は通常排他。受け渡しは調整された例外。</text>
+  </g>
+</svg>

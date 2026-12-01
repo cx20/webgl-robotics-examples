@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1320" viewBox="0 0 600 1320" role="img" aria-labelledby="title desc">
+  <title id="title">協調ロボットのワークスペース管理</title>
+  <desc id="desc">XY平面の4つのゾーンとXYZ座標範囲、干渉回避のための安全マージンの例。</desc>
+  <defs><marker id="axis" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#41536d"/></marker></defs>
+  <rect width="600" height="1320" fill="#f3f8ff"/>
+  <g font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif" fill="#182744">
+    <text x="36" y="58" font-size="17" font-weight="700" fill="#6657ce">WORKSPACE MANAGEMENT / 03</text>
+    <text x="36" y="110" font-size="34" font-weight="800">ワークスペース管理</text>
+    <text x="36" y="146" font-size="19" fill="#50637c">上から見たゾーン配置と座標の例</text>
+
+    <rect x="28" y="180" width="544" height="526" rx="26" fill="#fff" stroke="#dce6f3" stroke-width="2"/>
+    <text x="54" y="220" font-size="19" font-weight="700">平面図（XY）</text>
+    <text x="390" y="220" font-size="16" fill="#607289">単位：m</text>
+    <rect x="100" y="265" width="200" height="400" fill="#d9efff"/>
+    <rect x="300" y="265" width="200" height="400" fill="#ffe9d7"/>
+    <rect x="100" y="265" width="400" height="400" fill="none" stroke="#94a7ba" stroke-width="2"/>
+    <path d="M300 265V665" stroke="#fff" stroke-width="3" stroke-dasharray="8 8"/>
+    <text x="160" y="310" text-anchor="middle" font-size="17" font-weight="700" fill="#116da9">A 専用</text>
+    <text x="440" y="310" text-anchor="middle" font-size="17" font-weight="700" fill="#b9541f">B 専用</text>
+    <rect x="260" y="365" width="80" height="100" fill="#977eea" fill-opacity=".72" stroke="#684cc7" stroke-width="3"/>
+    <rect x="280" y="385" width="40" height="40" fill="#ffd566" stroke="#b57b00" stroke-width="3"/>
+    <path d="M338 370L393 343" stroke="#684cc7" stroke-width="2"/><text x="397" y="346" font-size="16" font-weight="700" fill="#5945b3">共有組立</text>
+    <path d="M319 405L393 405" stroke="#b57b00" stroke-width="2"/><text x="397" y="410" font-size="16" font-weight="700" fill="#805800">受渡し</text>
+    <path d="M100 665h416" stroke="#41536d" stroke-width="2" marker-end="url(#axis)"/>
+    <path d="M100 665V248" stroke="#41536d" stroke-width="2" marker-end="url(#axis)"/>
+    <text x="520" y="672" font-size="17">X</text><text x="91" y="240" font-size="17">Y</text>
+    <text x="91" y="689" font-size="15">−1</text><text x="294" y="689" font-size="15">0</text><text x="494" y="689" font-size="15">1</text>
+    <text x="64" y="670" font-size="15">0</text><text x="64" y="470" font-size="15">1</text><text x="64" y="270" font-size="15">2</text>
+
+    <text x="36" y="753" font-size="22" font-weight="800">ゾーンの座標範囲（m）</text>
+    <rect x="36" y="775" width="528" height="82" rx="15" fill="#d9efff"/>
+    <text x="55" y="804" font-size="18" font-weight="700" fill="#116da9">A 主作業域</text>
+    <text x="55" y="834" font-size="16">X: −1 ～ 0　 Y: 0 ～ 2　 Z: 0 ～ 1.5</text>
+    <rect x="36" y="868" width="528" height="82" rx="15" fill="#ffe9d7"/>
+    <text x="55" y="897" font-size="18" font-weight="700" fill="#b9541f">B 主作業域</text>
+    <text x="55" y="927" font-size="16">X: 0 ～ 1　 Y: 0 ～ 2　 Z: 0 ～ 1.5</text>
+    <rect x="36" y="961" width="528" height="82" rx="15" fill="#e9e1ff"/>
+    <text x="55" y="990" font-size="18" font-weight="700" fill="#5945b3">共有組立ゾーン</text>
+    <text x="55" y="1020" font-size="16">X: −0.2 ～ 0.2　 Y: 1 ～ 1.5　 Z: 0.3 ～ 0.8</text>
+    <rect x="36" y="1054" width="528" height="82" rx="15" fill="#fff0bf"/>
+    <text x="55" y="1083" font-size="18" font-weight="700" fill="#805800">受け渡しゾーン（共有内）</text>
+    <text x="55" y="1113" font-size="16">X: −0.1 ～ 0.1　 Y: 1.2 ～ 1.4　 Z: 0.4 ～ 0.7</text>
+
+    <rect x="36" y="1155" width="528" height="125" rx="18" fill="#342b70"/>
+    <text x="56" y="1188" font-size="19" font-weight="700" fill="#fff">安全マージン：50 mm（例）</text>
+    <text x="56" y="1217" font-size="16" fill="#eeeaff">共有域は通常排他。受渡し時は両者を同期。</text>
+    <text x="56" y="1242" font-size="16" fill="#eeeaff">距離と動作を監視し、必要なら待機・停止。</text>
+    <text x="56" y="1267" font-size="15" fill="#ded6ff">数値は説明用。実機では別途安全設計が必要。</text>
+  </g>
+</svg>
