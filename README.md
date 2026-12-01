@@ -6,7 +6,6 @@ Compare the same robot simulations across rendering libraries and physics engine
 Every sample exists for **Babylon.js + Havok**. The **three.js + PhysX** versions
 are being added one group at a time. **PlayCanvas + Ammo.js** now covers the
 same implemented sample table, and **Rhodonite + Rapier** covers that table too.
-The newest sample, the Cube Solver Hand, exists for Babylon.js + Havok only.
 Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
@@ -23,7 +22,7 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/pick_and_place/) |
 | Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/vacuum_gripper/) |
 | Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/tower_of_hanoi/) |
-| Cube Solver Hand | [<img src="assets/screenshot/cube_solver_hand.jpg" width="240" alt="Cube Solver Hand">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cube_solver_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cube_solver_hand/) | | | |
+| Cube Solver Hand | [<img src="assets/screenshot/cube_solver_hand.jpg" width="240" alt="Cube Solver Hand">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cube_solver_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cube_solver_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cube_solver_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cube_solver_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cube_solver_hand/) |
 | Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/delta_robot/) |
 | Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/mobile_robot/) |
 | Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) |
@@ -95,7 +94,12 @@ cube over, which brings another face to the bottom.
   state, and **New Scramble** puts a new cube into the palm: any state, 8 or 4
   random moves, or a solved cube.
 - `cube_solver.js`, `hand_kinematics.js` and `cube_task.js` do not depend on
-  Babylon.js or Havok.
+  Babylon.js or Havok. The three.js, PlayCanvas and Rhodonite versions use the
+  same three files (with `export` added where the stack needs ES modules), the
+  same dimensions, forces, timings and panel, and the same tests.
+- **Other engines.** Each needs a few things of its own; see the sections of the
+  stacks under [Structure and local use](#structure-and-local-use). All three
+  draw the same picture as the Babylon.js sample, not its mirror image.
 
 | Motion | Time |
 |:--|--:|
@@ -1014,14 +1018,14 @@ The three.js + PhysX samples use the same directory names under
 `joint_motor_control/`, `payload_and_torque/`, `parallel_gripper/`,
 `pick_and_place/`, `vacuum_gripper/`, `tower_of_hanoi/`, `delta_robot/`,
 `mobile_robot/`, `quadruped_robot/`, `humanoid_robot/`, `urdf_loader/`,
-`conveyor_belt/` and `fruit_sorting_robot/`.
+`conveyor_belt/`, `fruit_sorting_robot/` and `cube_solver_hand/`.
 The PlayCanvas + Ammo.js samples use the same directory names under
 `http://localhost:8000/examples/playcanvas/ammojs/`: `robot_arm/`,
 `robot_arm_6dof/`, `forward_kinematics/`, `inverse_kinematics/`,
 `joint_motor_control/`, `payload_and_torque/`, `parallel_gripper/`,
 `pick_and_place/`, `vacuum_gripper/`, `tower_of_hanoi/`, `delta_robot/`,
 `mobile_robot/`, `quadruped_robot/`, `humanoid_robot/`, `urdf_loader/`,
-`conveyor_belt/` and `fruit_sorting_robot/`.
+`conveyor_belt/`, `fruit_sorting_robot/` and `cube_solver_hand/`.
 The Rhodonite + Rapier samples use the same directory names under
 `http://localhost:8000/examples/rhodonite/rapier/`.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
@@ -1143,6 +1147,14 @@ points:
   mirrored scene is a proper rotation, (x, y, z) to (x, z, -y), so a joint
   turns and slides in the sense of the URDF about the turned axis, and its
   joint position is the URDF joint position.
+- **Cube Solver Hand.** The hand is one articulation of 22 links on its base.
+  PhysX has no joint that slides and turns, so a link of 5 g without a shape
+  sits between each fingertip and its pad. The hand and the cube use 32
+  position and 8 velocity iterations: with the default 4 and 1 the fingers did
+  not reach the height of a lift. The two halves of a cube with an unlocked
+  layer are joined by a D6 joint; its drive with the target 0 is the dry
+  friction, with the limit given as an impulse per step. A wall of the cup is
+  two boxes, upright and leaning, with the inner faces of the Babylon.js hull.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -1193,6 +1205,20 @@ or task controller.
 - **Reset.** The robot entity hierarchy is destroyed and rebuilt. Counts of
   rigid bodies, collision components, joints and render components stay fixed
   across resets, and gravity, controls, display flags and camera are restored.
+- **Cube Solver Hand.** This Ammo build binds no angular motor of a slider, so
+  a plate of 20 g between each fingertip and its pad slides, and the pad turns
+  on it. A slider takes its force limit unscaled, and this Bullet build turns
+  it into F / step^2, so the sample passes F * step^2; the test measures 12.0 N
+  per pad. The disks of the pads and the palm are 16-sided prisms of 8 boxes:
+  on Bullet cylinders the cube crept by 1 to 2 mm. Bullet multiplies two
+  frictions, so the cube has 0.6 and everything it touches 1.0. The solver uses
+  100 iterations, two friction directions, split impulse for every overlap and
+  a slop of 0.05 mm. The build binds neither the friction mode nor the slop:
+  the sample writes them into `btContactSolverInfo` after it has checked the
+  layout of that structure, and stops with an error if the layout differs.
+  Without two friction directions a held cube slid down at about 4 cm/s.
+  Reset makes a new Bullet world, so a run after Reset does not depend on what
+  happened before it.
 - **Physics shapes.** Show Physics Shapes draws every collision shape as a
   white wireframe, as the Babylon.js and three.js samples do: a mesh of the
   size of the shape at the place of its body, drawn with
@@ -1254,6 +1280,15 @@ place.
   the URDF sample applies principal inertia and center of mass explicitly.
   Reset frees the Rapier world, deletes Rhodonite entities and restores camera,
   gravity, controls and render flags without object-count growth.
+- **Cube Solver Hand.** The generic joint of Rapier 0.21 has no motor, so each
+  pad turns on a carrier body of 10 g that slides on a prismatic joint. Before
+  every step the colliders of the cube are given their own size again, which
+  makes Rapier drop the contacts of the step before: without that the cube came
+  to rest on contacts that no longer existed, 11.7 mm above the floor of the
+  cup, and rolls failed about half the time. The world uses 32 substeps, 4 PGS
+  passes, a contact frequency of 240 Hz and a prediction distance of 2 mm. A new
+  cube starts 0.5 mm above the cup. Colours are converted from sRGB, and the
+  sample has its own camera and lights for a hand of 0.6 m.
 - **Physics shapes.** Show Physics Shapes draws every Rapier collider as a
   wireframe of lines: the edges of a box and a diagonal of each face, the rims
   and spokes of a cylinder, meridians and parallels of a sphere. A compound
@@ -1466,6 +1501,7 @@ For the three.js + PhysX samples, from their pages:
 (await import('../../../../tests/threejs-physx/pick_and_place.js')).runPickAndPlaceTests();
 (await import('../../../../tests/threejs-physx/vacuum_gripper.js')).runVacuumGripperTests();
 (await import('../../../../tests/threejs-physx/tower_of_hanoi.js')).runTowerOfHanoiTests();
+(await import('../../../../tests/threejs-physx/cube_solver_hand.js')).runCubeSolverHandTests();
 (await import('../../../../tests/threejs-physx/delta_robot.js')).runDeltaRobotTests();
 (await import('../../../../tests/threejs-physx/mobile_robot.js')).runMobileRobotTests();
 (await import('../../../../tests/threejs-physx/quadruped_robot.js')).runQuadrupedRobotTests();
@@ -1488,6 +1524,7 @@ For the PlayCanvas + Ammo.js samples, from their pages:
 (await import('../../../../tests/playcanvas-ammojs/pick_and_place.js')).runPickAndPlaceTests();
 (await import('../../../../tests/playcanvas-ammojs/vacuum_gripper.js')).runVacuumGripperTests();
 (await import('../../../../tests/playcanvas-ammojs/tower_of_hanoi.js')).runTowerOfHanoiTests();
+(await import('../../../../tests/playcanvas-ammojs/cube_solver_hand.js')).runCubeSolverHandTests();
 (await import('../../../../tests/playcanvas-ammojs/delta_robot.js')).runDeltaRobotTests();
 (await import('../../../../tests/playcanvas-ammojs/mobile_robot.js')).runMobileRobotTests();
 (await import('../../../../tests/playcanvas-ammojs/quadruped_robot.js')).runQuadrupedRobotTests();
@@ -1510,6 +1547,7 @@ For the Rhodonite + Rapier samples, from their pages:
 (await import('../../../../tests/rhodonite-rapier/pick_and_place.js')).runPickAndPlaceTests();
 (await import('../../../../tests/rhodonite-rapier/vacuum_gripper.js')).runVacuumGripperTests();
 (await import('../../../../tests/rhodonite-rapier/tower_of_hanoi.js')).runTowerOfHanoiTests();
+(await import('../../../../tests/rhodonite-rapier/cube_solver_hand.js')).runCubeSolverHandTests();
 (await import('../../../../tests/rhodonite-rapier/delta_robot.js')).runDeltaRobotTests();
 (await import('../../../../tests/rhodonite-rapier/mobile_robot.js')).runMobileRobotTests();
 (await import('../../../../tests/rhodonite-rapier/quadruped_robot.js')).runQuadrupedRobotTests();
@@ -1959,6 +1997,26 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Responsive layout | No horizontal overflow in a narrow viewport |
 | WebGL 2 | Full regression passed without console errors; WebGPU not validated |
 
+The three other versions pass the same test file of their stack (headless
+Chrome, WebGL 2):
+
+| Check | three.js + PhysX | PlayCanvas + Ammo.js | Rhodonite + Rapier |
+|:--|:--|:--|:--|
+| Solver | 40 states in 19 to 22 moves | The same | The same |
+| Quarter turn / half turn / roll and quarter turn | 1.58 / 1.98 / 4.26 s | 1.58 / 1.98 / 4.28 s | 1.59 / 1.99 / 4.28 s |
+| Layer out of line before it locks | 1.65 deg | 1.72 deg | 0.57 deg |
+| Slip between the pads in a roll | 0.23 mm | 0.37 mm | 1.5 mm |
+| Friction grip | 4.0 N lifts, 2.0 N does not | 4.0 N lifts (the cube creeps 5 mm between the pads), 2.0 N does not | 4.0 N lifts, 2.0 N does not |
+| Twenty random states | 20 solved, 18 to 22 moves, 81 to 99 s | 20 solved, 18 to 22 moves, 81 to 100 s | 20 solved, 18 to 22 moves, 81 to 100 s |
+| Ten simulated minutes | 6 cubes, no failure | 6 cubes, no failure | 6 cubes, no failure |
+| 30 / 60 / 144 FPS, Pause and Step, twenty resets | Identical results; no leaked objects | The same | The same |
+| Physics shapes | 20 bodies drawn at their size | 67 shapes, each with its wireframe | 28 colliders (29 with an unlocked layer), each with its wireframe within 1.6 mm |
+| Real-time run | One loop solved a cube and started the next. With SwiftShader the page drew 10 FPS, and the simulation ran at 0.92 of the clock | The same, at 4.4 FPS and 0.44 of the clock | The same, at 1.7 FPS and 0.16 of the clock |
+
+In the real-time runs the shared loops of the stacks advance the physics by at
+most 0.1 s per frame, so the simulation falls behind the clock when the
+software renderer draws fewer than 10 frames a second. A real GPU was not used.
+
 ### three.js + PhysX validation
 
 Headless Chrome with WebGL 2, PhysX 5.12.0.
@@ -2081,7 +2139,7 @@ samples.
 - [x] Pick and Place - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Vacuum Gripper - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Tower of Hanoi - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
-- [x] Cube Solver Hand - Babylon.js + Havok
+- [x] Cube Solver Hand - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Delta Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Mobile Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Quadruped Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
