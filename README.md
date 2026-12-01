@@ -6,6 +6,7 @@ Compare the same robot simulations across rendering libraries and physics engine
 Every sample exists for **Babylon.js + Havok**. The **three.js + PhysX** versions
 are being added one group at a time. **PlayCanvas + Ammo.js** now covers the
 same implemented sample table, and **Rhodonite + Rapier** covers that table too.
+The newest sample, the Cube Solver Hand, exists for Babylon.js + Havok only.
 Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
@@ -22,6 +23,7 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | Pick and Place | [<img src="assets/screenshot/pick_and_place.jpg" width="240" alt="Pick and Place">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/pick_and_place/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/pick_and_place/) |
 | Vacuum Gripper | [<img src="assets/screenshot/vacuum_gripper.jpg" width="240" alt="Vacuum Gripper">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/vacuum_gripper/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/vacuum_gripper/) |
 | Tower of Hanoi | [<img src="assets/screenshot/tower_of_hanoi.jpg" width="240" alt="Tower of Hanoi">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/tower_of_hanoi/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/tower_of_hanoi/) |
+| Cube Solver Hand | [<img src="assets/screenshot/cube_solver_hand.jpg" width="240" alt="Cube Solver Hand">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cube_solver_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cube_solver_hand/) | | | |
 | Delta Robot | [<img src="assets/screenshot/delta_robot.jpg" width="240" alt="Delta Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/delta_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/delta_robot/) |
 | Mobile Robot | [<img src="assets/screenshot/mobile_robot.jpg" width="240" alt="Mobile Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/mobile_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/mobile_robot/) |
 | Quadruped Robot | [<img src="assets/screenshot/quadruped_robot.jpg" width="240" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/quadruped_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) |
@@ -29,6 +31,94 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | URDF Loader | [<img src="assets/screenshot/urdf_loader.jpg" width="240" alt="URDF Loader">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/urdf_loader/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/urdf_loader/) |
 | Conveyor Belt | [<img src="assets/screenshot/conveyor_belt.jpg" width="240" alt="Conveyor Belt">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/conveyor_belt/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/conveyor_belt/) |
 | Fruit Sorting Robot | [<img src="assets/screenshot/fruit_sorting_robot.jpg" width="240" alt="Fruit Sorting Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/fruit_sorting_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/fruit_sorting_robot/) |
+
+## Cube Solver Hand (21 DOF)
+
+A robot hand with four fingers solves a 3x3x3 cube puzzle that lies in its palm.
+A solver plans about 20 face turns, and the hand carries them out with two
+motions: the palm turns the bottom layer of the cube, and two fingers roll the
+cube over, which brings another face to the bottom.
+
+- **Puzzle.** A cube of 0.18 m and 0.30 kg with 26 pieces and colours of its
+  own. `cube_solver.js` holds its state and its 18 moves: a quarter turn
+  clockwise, a half turn or a quarter turn counterclockwise of one of the faces
+  U, D, R, L, F and B. F is the face toward the viewer. The moves are those of
+  the usual notation; the test compares them with the published tables.
+- **Solver.** Two phases, after H. Kociemba. Phase 1 brings the puzzle into the
+  set of states that U, D, R2, L2, F2 and B2 can solve, and phase 2 solves it
+  with those moves. Both are iterative-deepening searches with tables of lower
+  bounds, which the page builds in 0.6 s when it loads. A solution takes about
+  0.1 s. The search has a budget of 300,000 positions, not of time, so a state
+  gets the same solution on every computer. In the tests every state needs 22
+  moves or fewer, 20 to 21 on average, and a scramble of up to six moves gets
+  a solution of no more moves.
+- **Hand.** The palm is a turntable with a shallow cup, which holds the bottom
+  layer of the cube between four low walls. Four fingers stand around it. A
+  finger has three hinges and a pad at its tip, which slides out by up to 30 mm
+  and turns about the same line. That makes 21 joints: 12 hinges, 4 slides and
+  4 turns of the pads, and the palm. All are torque-limited Havok motors; a
+  pad pushes with 12 N. `hand_kinematics.js` gives the joint angles that hold a
+  fingertip level at a place.
+- **A turn.** The hand can turn one layer only: the bottom one. The four pads
+  close on the upper two layers and hold them by friction, and the palm turns
+  the layer in its cup by a quarter or a half turn. The cup has 1.5 mm of
+  clearance, so the layer ends up to 1.9 deg out of line.
+- **The mechanism of the cube.** The cube is one rigid body. While its bottom
+  layer turns, it is two bodies on a hinge: the layer and the rest. The hinge
+  has a dry friction of 0.02 N m and a detent of 0.05 N m toward every quarter
+  turn. A layer that is in line within 4 deg locks: its pieces take their new
+  places exactly, as the pieces of a real cube click into place. Only the layer
+  in the cup is ever unlocked; the sample does not model a layer that slips
+  somewhere else.
+- **A roll.** A face that is not at the bottom comes there by a roll of the
+  whole cube. Two opposite fingers pinch the cube at the middle of two faces,
+  lift it by 90 mm, turn their pads by a quarter or a half turn, and put the
+  cube back into the cup. The other two fingers move out of the way. The walls
+  of the cup lean back at the top, which guides the cube when it comes down.
+  Nothing is attached to the pads: two pads of 12 N carry 14 N by friction, and
+  the cube weighs 2.9 N.
+- **A move.** `cube_task.js` runs the phases of a roll and of a turn, and the
+  sample plans them from where the face of the move is: a roll about X or Z if
+  it is not at the bottom, then the turn. Two moves in a row never turn the same
+  face, so nearly every move needs a roll.
+- **What the hand knows.** The hand knows the state of the puzzle; it has no
+  camera. After each move it compares the places of the pieces with the state
+  that the move leads to, and it measures the layer before it locks, the slip
+  between the pads and the place of the cube in the cup.
+- **Failures.** An action fails when a pad does not reach the cube, when the
+  layer does not turn with the palm, when the cube slips out of the pads, or
+  when it does not come to rest in the cup. In the "Weak grip" scenario a pad
+  pushes with 0.6 N: two pads carry 0.7 N, less than the weight of the cube, so
+  the fingers rise without it and the cube stays in the cup.
+- **By hand.** With Auto Demo off, **Turn Face** makes one move, **Next Move**
+  makes one move of the solver, **Solve** finishes the puzzle from the present
+  state, and **New Scramble** puts a new cube into the palm: any state, 8 or 4
+  random moves, or a solved cube.
+- `cube_solver.js`, `hand_kinematics.js` and `cube_task.js` do not depend on
+  Babylon.js or Havok.
+
+| Motion | Time |
+|:--|--:|
+| Quarter turn of the bottom layer | 1.6 s |
+| Half turn of the bottom layer | 2.0 s |
+| Roll by a quarter turn, then a quarter turn of the layer | 4.3 s |
+| A whole solution of 18 to 22 moves | 81 to 100 s |
+
+Auto Demo solves a scrambled cube, shows it for 3 s and starts again with a new
+one. **Pause** freezes physics, **Step** advances one 1/240 s tick, and **Reset**
+restores the initial state.
+
+```text
+examples/
+  babylonjs/
+    havok/
+      cube_solver_hand/
+        index.html
+        index.js
+        cube_solver.js
+        cube_task.js
+        hand_kinematics.js
+```
 
 ## Tower of Hanoi (6 DOF)
 
@@ -916,6 +1006,8 @@ The URDF Loader sample uses
 `http://localhost:8000/examples/babylonjs/havok/urdf_loader/`.
 The Tower of Hanoi sample uses
 `http://localhost:8000/examples/babylonjs/havok/tower_of_hanoi/`.
+The Cube Solver Hand sample uses
+`http://localhost:8000/examples/babylonjs/havok/cube_solver_hand/`.
 The three.js + PhysX samples use the same directory names under
 `http://localhost:8000/examples/threejs/physx/`: `robot_arm/`,
 `robot_arm_6dof/`, `forward_kinematics/`, `inverse_kinematics/`,
@@ -1353,6 +1445,12 @@ For the Tower of Hanoi sample:
 
 ```javascript
 (await import('../../../../tests/tower_of_hanoi.js')).runTowerOfHanoiTests();
+```
+
+For the Cube Solver Hand sample:
+
+```javascript
+(await import('../../../../tests/cube_solver_hand.js')).runCubeSolverHandTests();
 ```
 
 For the three.js + PhysX samples, from their pages:
@@ -1837,6 +1935,30 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 | WebGL 2 | Full regression passed without console errors; WebGPU not validated |
 
+### Cube Solver Hand validation
+
+Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
+
+| Check | Result |
+|:--|:--|
+| Moves of the puzzle | The corner and edge tables of U, R and F are those of the usual notation. Every face returns after four quarter turns, and R U R' U' after six times. A swap of two corners, a twisted corner and a flipped edge are refused as states that the puzzle cannot reach |
+| Solver | 40 random states solved in 19 to 22 moves, 21 at the median. 36 scrambles of one to six moves got solutions of no more moves than the scramble |
+| Finger kinematics | Inverse and forward kinematics agree within 1e-9 m over the workspace. The physical fingers follow a move within 2.3 mm and rest within 1 mm of their place, with the fingertip level within 0.02 deg |
+| Turns of the bottom layer | Quarter turns both ways and a half turn end in the state that the move leads to; the palm turns by 90 or 180 deg; the layer is at most 1.9 deg out of line before it locks, and the cube stays within 0.1 mm of the middle of the cup. The front face turns clockwise as the viewer sees it |
+| Rolls and all 18 moves | Every face comes to the bottom, and each of the 18 moves ends in the state that the puzzle has after it. The cube slips at most 1.4 mm between the pads, lands within 0.3 mm of the middle of the cup and is level within 0.2 deg. The pieces stand within 0.1 mm and 0.05 deg of the places that the state gives |
+| Friction grip | Pads of 4.0 N lift the cube and pads of 2.0 N do not: 4.8 N and 2.4 N of friction against 2.9 N of weight. With the weak grip of 0.6 N the roll is reported as failed, the cube rests in the cup, and the pads open |
+| A whole solution | A random state solved in 19 moves and 82.5 s; every face shows one colour; the cube is one body again |
+| Twenty solutions | 20 random states solved without a failure in 18 to 22 moves and 81 to 100 s: 406 turns and 403 rolls, the layer at most 1.9 deg out of line, at most 1.9 mm of slip |
+| Manual moves | Turn Face makes the move; Next Move makes one move of the solver and Solve the rest; a scramble of four moves is solved in at most four; the buttons are disabled during a move |
+| Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
+| Pause / Step / Resume | Paused physics did not advance; Step advanced one tick; the solution went on after Resume |
+| Ten simulated minutes | Six cubes solved in 122 moves without a failure; no object was left behind between two moves |
+| Reset | 20 repeats restored the same object counts and the default settings |
+| Real-time run | One loop with the render loop solved a cube in 22 moves and 98.4 s. Simulated time kept pace with the clock (102.6 s of each), and the next loop started 3 s later, without console errors |
+| Size of the drawn physics shapes | All 20 bodies are drawn at 96% of the size of their collision shapes or more |
+| Responsive layout | No horizontal overflow in a narrow viewport |
+| WebGL 2 | Full regression passed without console errors; WebGPU not validated |
+
 ### three.js + PhysX validation
 
 Headless Chrome with WebGL 2, PhysX 5.12.0.
@@ -1959,6 +2081,7 @@ samples.
 - [x] Pick and Place - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Vacuum Gripper - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Tower of Hanoi - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Cube Solver Hand - Babylon.js + Havok
 - [x] Delta Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Mobile Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Quadruped Robot - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
