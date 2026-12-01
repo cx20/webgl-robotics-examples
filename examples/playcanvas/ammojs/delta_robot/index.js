@@ -3,7 +3,7 @@ import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, createShapeOverlay, destroyEntity, destroyMaterial, loadAmmo,
     material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import * as DeltaKinematics from './delta_kinematics.js?v=20261130b';
 import * as DeltaTrajectory from './delta_trajectory.js?v=20261130b';
 import { DeltaTask } from './task_state_machine.js?v=20261130b';
@@ -104,7 +104,7 @@ function createMaterials() {
     materials.teal = material(device, COLORS[2]);
     materials.platform = material(device, '#d64b4b');
     materials.tool = material(device, '#f59e0b');
-    materials.shape = material(device, '#2563a6', { opacity: 0.24 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.grid = material(device, '#bac7d8');
     materials.ideal = material(device, '#139b64');
     materials.physical = material(device, '#2563eb');
@@ -499,6 +499,13 @@ function createDeltaRobot() {
             material: materials.shape
         });
         result.overlays.push({ entity: overlay, body: body });
+    });
+    result.overlays.push({
+        entity: createShapeOverlay(app, root, {
+            name: 'floor-shape', type: 'box', scale: new pc.Vec3(10, 0.1, 10),
+            material: materials.shape
+        }),
+        body: floor
     });
     result.ideal = createMarker(root, 'ideal-position', materials.ideal);
     result.physical = createMarker(root, 'physical-position', materials.physical);

@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage, disposeEntities,
     loadRapier, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, subtractVector
-} from '../rhodonite-rapier-common.js?v=20261201l';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const JOINT_GAIN = 12;
@@ -80,6 +80,7 @@ let stage;
 let world;
 let robot = null;
 let floor;
+let floorOverlay;
 let source = { key: DEFAULT_MODEL, text: '' };
 let customText = null;
 let fixRoot = false;
@@ -216,6 +217,13 @@ function createStaticScene() {
         position: point(0, -0.05, 0),
         material: materialForHex('#e2e8f0', { shadow: true })
     }));
+    // The floor is a physics shape too. It stays when a robot is loaded.
+    floorOverlay = createMesh(app.engine, {
+        type: 'box', size: point(12, 0.1, 12),
+        position: point(0, -0.05, 0),
+        material: materialForHex('#ff2bd6', { wireframe: true })
+    });
+    staticEntities.push(floorOverlay);
     const gridMaterial = materialForHex('#bac7d8', { lighting: false });
     for (let index = -6; index <= 6; index++) {
         staticEntities.push(
@@ -356,7 +364,7 @@ function buildWorldBody(bodyModel, poses, base) {
             ? DEFAULT_FRICTION : collision.friction);
         const overlay = createShapeMesh(
             collision.geometry,
-            materialForHex('#257de0', { opacity: 0.22 }));
+            materialForHex('#ff2bd6', { wireframe: true }));
         record.overlays.push({ entity: overlay, local,
             name: 'urdf-collision-' + record.overlays.length });
     }
@@ -1265,6 +1273,7 @@ function setPhysicsShapes(visible) {
             overlay.entity.getSceneGraph().isVisible = visible;
         }
     }
+    floorOverlay.getSceneGraph().isVisible = visible;
     document.getElementById('shapes').checked = visible;
 }
 

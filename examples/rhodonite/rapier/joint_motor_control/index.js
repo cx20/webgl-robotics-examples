@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, jointAngle, loadRapier,
     localAxis, localPoint, normalizeVector, quaternionFromAxis,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201r1';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import { JointControl } from './joint_controller.js';
 import { TimeCharts } from './time_chart.js';
 
@@ -50,6 +50,7 @@ const DEMO_STAGES = [
 ];
 const canvas = document.getElementById('c');
 const staticEntities = [];
+let floorOverlay;
 let app;
 let stage;
 let materials;
@@ -124,7 +125,7 @@ function createMaterials() {
         reference: createMaterial(app.engine, '#1f2733'),
         hub: createMaterial(app.engine, '#d4dce6'),
         load: createMaterial(app.engine, '#3f4a5a'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.22 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bac7d8', { lighting: false })
     };
     for (const mode of JointControl.MODES) {
@@ -137,6 +138,12 @@ function createStaticScene() {
         type: 'box', size: point(12, 0.10, 12),
         position: point(0, -0.05, 0), material: materials.floor
     }));
+    // The floor is a physics shape too.
+    floorOverlay = createMesh(app.engine, {
+        type: 'box', size: point(12, 0.10, 12),
+        position: point(0, -0.05, 0), material: materials.shape
+    });
+    staticEntities.push(floorOverlay);
     for (let index = -6; index <= 6; index++) {
         staticEntities.push(createMesh(app.engine, {
             type: 'box', size: point(0.008, 0.004, 12),
@@ -511,6 +518,7 @@ function setPhysicsShapes(visible) {
         setEntityVisible(stand.overlays[2].entity,
             visible && loadMass > 0);
     });
+    floorOverlay.getSceneGraph().isVisible = visible;
     document.getElementById('shapes').checked = visible;
 }
 

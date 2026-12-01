@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, quaternionFromAxis, refreshEntities, render, rotateVector,
     setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import * as DifferentialDrive from './differential_drive.js?v=20261201a';
 import { MobileTask } from './task_state_machine.js?v=20261201a';
 
@@ -120,7 +120,7 @@ function createMaterials() {
         sensor: createMaterial(app.engine, '#22c55e'),
         warning: createMaterial(app.engine, '#f59e0b'),
         danger: createMaterial(app.engine, '#ef4444'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.22 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bdc9d8', { lighting: false })
     };
 }

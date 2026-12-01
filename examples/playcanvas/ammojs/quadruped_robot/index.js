@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import * as QuadrupedKinematics from './quadruped_kinematics.js?v=20261130c';
 import * as QuadrupedGait from './gait_controller.js?v=20261130c';
 import { QuadrupedTask } from './task_state_machine.js?v=20261130c';
@@ -180,7 +180,7 @@ function createMaterials() {
     materials.rearRight = material(device, COLORS[3]);
     materials.foot = material(device, '#f2c94c');
     materials.target = material(device, '#8b5cf6');
-    materials.shape = material(device, '#2563a6', { opacity: 0.22 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.grid = material(device, '#bdc9d8');
 }
 
@@ -480,6 +480,9 @@ function createQuadruped() {
             type: body.collision.type,
             material: materials.shape
         });
+        overlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
+        overlay.render.castShadows = false;
+        overlay.render.receiveShadows = false;
         overlay.setLocalScale(body.getLocalScale());
         root.addChild(overlay);
         robot.overlays.push({ entity: overlay, body: body });

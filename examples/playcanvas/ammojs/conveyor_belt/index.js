@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics, createApp,
     destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = 9.81;
@@ -44,6 +44,7 @@ let belts;
 let boxes;
 let fixedBodies;
 let overlays;
+let floorOverlay;
 let beam;
 let line;
 let sensor;
@@ -96,7 +97,7 @@ function createMaterials() {
     materials.tracked = material(device, COLORS.box);
     materials.grid = material(device, '#bac7d8');
     materials.window = material(device, '#1f7a4d');
-    materials.shape = material(device, '#257de0', { opacity: 0.24 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.beam = material(device, '#dc3c3d');
 }
 
@@ -117,6 +118,7 @@ function addRender(root, name, type, scale, position, look, rotation) {
 function addOverlay(body, type, scale) {
     const overlay = addRender(body, body.name + '-shape', type, scale,
         pc.Vec3.ZERO, materials.shape);
+    overlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
     overlay.render.castShadows = false;
     overlay.render.receiveShadows = false;
     overlay.enabled = shapesVisible;
@@ -148,7 +150,7 @@ function boxBody(name, size, position, options) {
     entity.render.receiveShadows = options.receiveShadows ?? true;
     worldRoot.addChild(entity);
     if (options.overlay !== false) {
-        addOverlay(entity, 'box', new pc.Vec3(1.005, 1.005, 1.005));
+        addOverlay(entity, 'box', new pc.Vec3(1, 1, 1));
     }
     if (options.type === 'static' || !options.mass) {
         fixedBodies.push(entity);
@@ -228,6 +230,12 @@ function createStage() {
     });
     floor.render.receiveShadows = true;
     app.root.addChild(floor);
+    // The floor stays when the scene is rebuilt, and so does its wireframe.
+    floorOverlay = addRender(floor, 'floor-shape', 'box', new pc.Vec3(1, 1, 1),
+        pc.Vec3.ZERO, materials.shape);
+    floorOverlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
+    floorOverlay.render.castShadows = false;
+    floorOverlay.render.receiveShadows = false;
     const grid = new pc.Entity('grid');
     for (let index = -7; index <= 7; index++) {
         addRender(grid, 'grid-x-' + index, 'box', new pc.Vec3(0.006, 0.004, 12),
@@ -357,7 +365,7 @@ function createWorld() {
     worldRoot = new pc.Entity('conveyor-world');
     app.root.addChild(worldRoot);
     fixedBodies = [];
-    overlays = [];
+    overlays = [floorOverlay];
     createLine();
     const settings = Conveyor.SCENARIOS.find(function (entry) {
         return entry.key === scenario;

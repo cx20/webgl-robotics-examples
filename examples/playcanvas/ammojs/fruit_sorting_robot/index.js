@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -67,6 +67,7 @@ let worldRoot;
 let materials = {};
 let fixedBodies;
 let overlays;
+let floorOverlay;
 let robot;
 let belt;
 let ring;
@@ -141,7 +142,7 @@ function createMaterials() {
     materials.window = material(device, '#1f7a4d');
     materials.grid = material(device, '#bac7d8');
     materials.ring = material(device, '#ffffff');
-    materials.shape = material(device, '#257de0', { opacity: 0.22 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.fruit = {};
     materials.bins = {};
     for (const kind of Sorting.KINDS) {
@@ -176,6 +177,7 @@ function addRender(root, name, type, scale, position, look, rotation) {
 function addOverlay(body, type, scale) {
     const entity = addRender(body, body.name + '-shape', type, scale,
         pc.Vec3.ZERO, materials.shape);
+    entity.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
     entity.render.castShadows = false;
     entity.render.receiveShadows = false;
     entity.enabled = shapesVisible;
@@ -203,7 +205,7 @@ function makeBox(name, size, position, options) {
     });
     worldRoot.addChild(entity);
     if (options.overlay !== false) {
-        addOverlay(entity, 'box', new pc.Vec3(1.005, 1.005, 1.005));
+        addOverlay(entity, 'box', new pc.Vec3(1, 1, 1));
     }
     return entity;
 }
@@ -227,7 +229,7 @@ function makeCylinder(name, radius, height, position, rotation, options) {
     });
     worldRoot.addChild(entity);
     if (options.overlay !== false) {
-        addOverlay(entity, 'cylinder', new pc.Vec3(1.005, 1.005, 1.005));
+        addOverlay(entity, 'cylinder', new pc.Vec3(1, 1, 1));
     }
     return entity;
 }
@@ -533,6 +535,12 @@ function createStage() {
         type: 'static', mass: 0, friction: 0.8, restitution: 0
     });
     app.root.addChild(floor);
+    // The floor stays when the scene is rebuilt, and so does its wireframe.
+    floorOverlay = addRender(floor, 'floor-shape', 'box', new pc.Vec3(1, 1, 1),
+        pc.Vec3.ZERO, materials.shape);
+    floorOverlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
+    floorOverlay.render.castShadows = false;
+    floorOverlay.render.receiveShadows = false;
     const grid = new pc.Entity('grid');
     for (let index = -7; index <= 7; index++) {
         addRender(grid, 'grid-x-' + index, 'box',
@@ -599,7 +607,7 @@ function createWorld() {
     worldRoot = new pc.Entity('sorting-world');
     app.root.addChild(worldRoot);
     fixedBodies = [];
-    overlays = [];
+    overlays = [floorOverlay];
     createCell();
     createDeltaRobot();
     const settings = Sorting.SCENARIOS.find(function (entry) {
@@ -696,7 +704,7 @@ function feedFruit(x) {
     worldRoot.addChild(entity);
     entity.rigidbody.linearVelocity = new pc.Vec3(belt.speed, 0, 0);
     setInertia(entity, spec.mass * FRUIT_INERTIA_PER_MASS);
-    addOverlay(entity, 'sphere', new pc.Vec3(1.005, 1.005, 1.005));
+    addOverlay(entity, 'sphere', new pc.Vec3(1, 1, 1));
     const record = {
         id: nextFruitId++, kind: spec.kind, diameter: spec.diameter,
         mass: spec.mass, accept: Sorting.classify(spec.kind, spec.diameter).accept,

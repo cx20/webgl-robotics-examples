@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, refreshEntities, render, rotateVector,
     setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -17,7 +17,7 @@ import {
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
     syncFrame
-} from './arm.js';
+} from './arm.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -195,7 +195,7 @@ function createMaterials() {
         j5: createMaterial(app.engine, '#d14f7f'),
         j6: createMaterial(app.engine, '#c77f16'),
         tool: createMaterial(app.engine, '#65758c'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.24 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bac7d8', { lighting: false }),
         cup: createMaterial(app.engine, '#1f9d8a'),
         bellows: createMaterial(app.engine, '#64748b'),
@@ -220,7 +220,7 @@ function createStaticScene() {
     });
     floorOverlay = createMesh(app.engine, {
         type: 'box',
-        size: plain(12.01, 0.101, 12.01),
+        size: plain(12, 0.10, 12),
         position: plain(0, -0.05, 0),
         material: materials.shape
     });

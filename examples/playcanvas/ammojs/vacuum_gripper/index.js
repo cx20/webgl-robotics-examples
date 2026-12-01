@@ -3,7 +3,7 @@ import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics, createApp,
     createBoxBody, createFixed, createShapeOverlay, destroyEntity, destroyMaterial,
     loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector
 } from './kinematics.js';
@@ -14,7 +14,7 @@ import {
     createTrail, driveRobotMotors, formatVector, fromPcQuaternion, fromPcVector,
     getJointAngle, jointAnchorGap, physicalToolPose, quaternionAngle, setFilter,
     syncArmVisuals, toPcQuaternion, toPcVector
-} from './arm.js';
+} from './arm.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -176,7 +176,8 @@ function createMaterials() {
         j5: material(device, '#d14f7f'),
         j6: material(device, '#c77f16'),
         tool: material(device, '#65758c'),
-        shape: material(device, '#2563a6', { opacity: 0.24 }),
+        shape: material(device, '#ffffff', { wireframe: true }),
+        grid: material(device, '#bac7d8'),
         cup: material(device, '#1f9d8a'),
         bellows: material(device, '#64748b'),
         object: material(device, '#d64b4b'),
@@ -214,18 +215,18 @@ function createStage() {
     setFilter(floor, GROUP.world, GROUP.object | GROUP.gripper | GROUP.arm);
     floorOverlay = createShapeOverlay(app, app.root, {
         name: 'floor-shape', type: 'box', material: materials.shape,
-        scale: new pc.Vec3(12.01, 0.101, 12.01)
+        scale: new pc.Vec3(12, 0.10, 12)
     });
     floorOverlay.setPosition(0, -0.05, 0);
     const grid = new pc.Entity('grid');
     for (let index = -6; index <= 6; index++) {
         const xLine = new pc.Entity('grid-x-' + index);
-        xLine.addComponent('render', { type: 'box', material: materials.shape });
+        xLine.addComponent('render', { type: 'box', material: materials.grid });
         xLine.setLocalScale(0.006, 0.004, 12);
         xLine.setPosition(index, 0.002, 0);
         grid.addChild(xLine);
         const zLine = new pc.Entity('grid-z-' + index);
-        zLine.addComponent('render', { type: 'box', material: materials.shape });
+        zLine.addComponent('render', { type: 'box', material: materials.grid });
         zLine.setLocalScale(12, 0.004, 0.006);
         zLine.setPosition(0, 0.002, index);
         grid.addChild(zLine);
@@ -274,6 +275,16 @@ function setupOrbitCamera(target, radius) {
     }, { passive: false });
     update();
     return { reset() { yaw = 8; elevation = 18; distance = radius; update(); } };
+}
+
+// The wireframes follow their bodies: those of the arm, and those of the
+// gripper and the objects of the task.
+function syncVisuals() {
+    syncArmVisuals(robot);
+    for (const overlay of robot.extraOverlays) {
+        overlay.entity.setPosition(overlay.source.getPosition());
+        overlay.entity.setRotation(overlay.source.getRotation());
+    }
 }
 
 function addOverlay(body, name, type, scale) {
@@ -1065,16 +1076,16 @@ window.sample = {
     counts,
     bodyBottom,
     bodyVelocity(entity) { return entity.rigidbody.linearVelocity; },
-    advanceFrame(milliseconds) { loop.advance(milliseconds / 1000); syncArmVisuals(robot); updateReadouts(); },
+    advanceFrame(milliseconds) { loop.advance(milliseconds / 1000); syncVisuals(); updateReadouts(); },
     advanceFixed(seconds, inspect) {
         for (let index = 0; index < Math.round(seconds / TIME_STEP); index++) {
             stepPhysics(TIME_STEP);
             if (inspect) inspect(index);
         }
-        syncArmVisuals(robot);
+        syncVisuals();
         updateReadouts();
     },
-    draw() { syncArmVisuals(robot); updateReadouts(); },
+    draw() { syncVisuals(); updateReadouts(); },
     stopLoop() { manualMode = true; loop.stop(); },
     startLoop() { manualMode = false; loop.start(); }
 };
@@ -1097,11 +1108,7 @@ async function init() {
     loop = new FixedStepLoop(TIME_STEP, stepPhysics);
     app.on('update', dt => {
         if (!manualMode) loop.advance(dt);
-        syncArmVisuals(robot);
-        for (const overlay of robot.extraOverlays) {
-            overlay.entity.setPosition(overlay.source.getPosition());
-            overlay.entity.setRotation(overlay.source.getRotation());
-        }
+        syncVisuals();
         updateReadouts();
     });
     resizeCanvas();

@@ -3,7 +3,7 @@ import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics, createApp,
     createBoxBody, createFixed, createHinge, createShapeOverlay, destroyEntity,
     destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import { JointControl } from './joint_controller.js';
 import { TimeCharts } from './time_chart.js';
 
@@ -110,7 +110,7 @@ function createMaterials() {
     materials.reference = material(device, '#1f2733');
     materials.hub = material(device, '#d4dce6');
     materials.load = material(device, '#3f4a5a');
-    materials.shape = material(device, '#2563a6', { opacity: 0.22 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.grid = material(device, '#bac7d8');
     JointControl.MODES.forEach(function (mode) {
         materials[mode.key] = material(device, COLORS[mode.key]);
@@ -220,7 +220,7 @@ function createStage() {
         name: 'floor-shape',
         type: 'box',
         material: materials.shape,
-        scale: new pc.Vec3(12.01, 0.101, 12.01)
+        scale: new pc.Vec3(12, 0.10, 12)
     });
     floorOverlay.setPosition(0, -0.05, 0);
     createGrid();
@@ -383,7 +383,7 @@ function applyLoad(stand) {
     stand.load.rigidbody.gravityScale = active ? 1 : 0;
     stand.load.setLocalScale(size, size, size);
     stand.load.render.enabled = active;
-    stand.overlays[2].entity.setLocalScale(size * 1.01, size * 1.01, size * 1.01);
+    stand.overlays[2].entity.setLocalScale(size, size, size);
     stand.overlays[2].entity.enabled = active &&
         document.getElementById('shapes').checked;
 }

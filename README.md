@@ -1101,6 +1101,14 @@ or task controller.
 - **Reset.** The robot entity hierarchy is destroyed and rebuilt. Counts of
   rigid bodies, collision components, joints and render components stay fixed
   across resets, and gravity, controls, display flags and camera are restored.
+- **Physics shapes.** Show Physics Shapes draws every collision shape as a
+  white wireframe, as the Babylon.js and three.js samples do: a mesh of the
+  size of the shape at the place of its body, drawn with
+  `RENDERSTYLE_WIREFRAME`. The floor is a shape too. The materials of the
+  meshes are drawn a little deeper (`depthBias`), so a mesh does not hide the
+  wireframe of a shape of its own size. The shapes used to be translucent blue
+  surfaces of the size of the meshes, which could not be told from the meshes.
+  The Humanoid Robot has no such switch.
 
 ```text
 examples/
@@ -1154,6 +1162,14 @@ place.
   the URDF sample applies principal inertia and center of mass explicitly.
   Reset frees the Rapier world, deletes Rhodonite entities and restores camera,
   gravity, controls and render flags without object-count growth.
+- **Physics shapes.** Show Physics Shapes draws every Rapier collider as a
+  wireframe of lines: the edges of a box and a diagonal of each face, the rims
+  and spokes of a cylinder, meridians and parallels of a sphere. A compound
+  collider is drawn as its parts, and the floor is a shape too. The lines are
+  magenta, because white lines, as in the other stacks, do not show on the
+  light surfaces of these samples. They are 1 mm outside the shape, so a mesh
+  of the same size does not hide them. The shapes used to be translucent
+  surfaces of the size of the meshes, which were not drawn at all.
 
 ```text
 examples/
@@ -1459,6 +1475,7 @@ WebGPU; no console errors were reported. Results include:
 | Delta Robot / Mobile Robot / Quadruped / Humanoid | Closed-chain Delta tracking stayed within 3.38 mm; the mobile course finished in 20.3 s with 0.111 m odometry error; quadruped Crawl/Trot and low-friction/low-torque failures completed; the humanoid made six physical, contact-gated steps and finished a 1.056 m walk |
 | URDF Loader / Conveyor Belt / Fruit Sorting | Three built-in URDF models parsed and moved, the SCARA ink/slider paths ran, belt spacing was 0.9998 m at a 0.5 m pitch, and the normal fruit stage sorted 17 good fruit into the correct bins with zero wrong or lost fruit |
 | Renderer / cleanup | Every one of the 16 pages reported an actual WebGPU device and a populated Ammo world. Each focused suite exercised Reset; counts returned to the initial rigid bodies, collisions, joints and render components |
+| Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
 
 Ammo's Bullet constraints remain softer than the PhysX articulation at some
 high-load contacts. In particular, an engaged Hanoi disk can settle against the
@@ -1489,6 +1506,7 @@ on WebGL 2.
 | Delta / Mobile / Quadruped / Humanoid | Delta Auto Demo stayed within 1.56 mm; mobile waypoint and safety-stop modes completed; quadruped Crawl/Trot moved 2.86 m with 169 mm stance slip; humanoid completed six contact-gated steps and 0.994 m of travel with 8.2 mm slip |
 | URDF / Conveyor / Sorting | Three URDF models parsed and moved with mass/COM/inertia; fixed descendants merge into movable bodies, and massless-intermediate, limitless-continuous and rotated-prismatic-frame cases were checked. SCARA wrote the whole "hello" (1.62 m of line) with 739 ink points and no gap above 1.3 mm, and a second text on top by moving the oldest of its 1200 points; conveyor delivered 6 boxes with 2.0 mm mean station error and identical 30/60/144 FPS stepping; normal sorting produced 9 correct fruit, no wrong bin, 3.7 mm platform error and physical 5.11° / 109.99° shoulder stops |
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
+| Physics shapes (WebGL 2) | In all 17 samples every collider, and every part of a compound collider, has a wireframe of its size at its place: 5 to 88 shapes for each sample, the floor included. The largest difference is 1.8 mm, of which 1 mm is the distance of the lines from the shape. The switch hides all of them |
 
 The Rhodonite Hanoi UI exposes the validated three-disk physical task; its
 engine-independent solver is checked from one to five disks. The 4/5-disk

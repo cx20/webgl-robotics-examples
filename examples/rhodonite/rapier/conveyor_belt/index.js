@@ -4,7 +4,7 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL, FixedStepLoop,
     createApp, createMaterial, createMesh, createStage, disposeEntities,
     loadRapier, quaternionFromAxis, refreshEntities, render, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201l';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const BELT = { top: 0.8, width: 0.5, thickness: 0.06 };
@@ -55,6 +55,7 @@ let entities = [];
 let belts;
 let boxes;
 let overlays;
+let floorOverlay;
 let beam;
 let line;
 let sensor;
@@ -112,7 +113,7 @@ function createMaterials() {
     materials.box = createMaterial(app.engine, '#c79a5f');
     materials.tracked = createMaterial(app.engine, COLORS.box);
     materials.grid = createMaterial(app.engine, '#bac7d8', { lighting: false });
-    materials.shape = createMaterial(app.engine, '#257de0', { opacity: 0.24 });
+    materials.shape = createMaterial(app.engine, '#ff2bd6', { wireframe: true });
     materials.beam = createMaterial(app.engine, '#dc3c3d', { opacity: 0.65 });
 }
 
@@ -121,6 +122,12 @@ function createStaticScene() {
         type: 'box', size: point(14, 0.1, 12),
         position: point(0, -0.05, 0), material: materials.floor
     }));
+    // The floor is a physics shape too. It stays when the scene is rebuilt.
+    floorOverlay = createMesh(app.engine, {
+        type: 'box', size: point(14, 0.1, 12),
+        position: point(0, -0.05, 0), material: materials.shape
+    });
+    staticEntities.push(floorOverlay);
     for (let index = -7; index <= 7; index++) {
         staticEntities.push(
             createMesh(app.engine, {
@@ -196,8 +203,7 @@ function bodyRecord(options) {
     let overlay = null;
     if (options.overlay !== false) {
         overlay = addMesh(options.name + '-shape', options.type || 'box', {
-            size: point(options.size.x * 1.005,
-                options.size.y * 1.005, options.size.z * 1.005),
+            size: options.size,
             material: materials.shape,
             position: options.position, rotation: options.rotation
         });
@@ -686,6 +692,7 @@ function stepOnce() {
 function setPhysicsShapes(visible) {
     shapesVisible = visible;
     for (const overlay of overlays) setVisible(overlay, visible);
+    setVisible(floorOverlay, visible);
     document.getElementById('shapes').checked = visible;
 }
 

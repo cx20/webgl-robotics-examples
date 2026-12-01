@@ -6,7 +6,7 @@ import {
     loadRapier, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose,
     subtractVector
-} from '../rhodonite-rapier-common.js?v=20261201l';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const JOINT_TORQUE = 180;
@@ -85,6 +85,7 @@ let stage;
 let world;
 let entities = [];
 let overlays = [];
+let floorOverlay;
 let robot;
 let belt;
 let ring;
@@ -192,7 +193,7 @@ function createMaterials() {
     materials.window = createMaterial(app.engine, '#1f7a4d');
     materials.grid = createMaterial(app.engine, '#bac7d8', { lighting: false });
     materials.ring = createMaterial(app.engine, '#ffffff', { opacity: 0.9 });
-    materials.shape = createMaterial(app.engine, '#257de0', { opacity: 0.22 });
+    materials.shape = createMaterial(app.engine, '#ff2bd6', { wireframe: true });
     materials.fruit = {};
     materials.bins = {};
     for (const kind of Sorting.KINDS) {
@@ -216,6 +217,12 @@ function createStaticScene() {
         type: 'box', size: point(14, 0.1, 12),
         position: point(0, -0.05, 0), material: materials.floor
     }));
+    // The floor is a physics shape too. It stays when the scene is rebuilt.
+    floorOverlay = createMesh(app.engine, {
+        type: 'box', size: point(14, 0.1, 12),
+        position: point(0, -0.05, 0), material: materials.shape
+    });
+    staticEntities.push(floorOverlay);
     for (let index = -7; index <= 7; index++) {
         staticEntities.push(
             createMesh(app.engine, {
@@ -300,13 +307,10 @@ function bodyRecord(type, dimensions, position, options) {
     let overlay = null;
     if (options.overlay !== false) {
         overlay = addMesh(type, {
-            size: type === 'box'
-                ? point(dimensions.x * 1.005, dimensions.y * 1.005,
-                    dimensions.z * 1.005) : undefined,
+            size: type === 'box' ? dimensions : undefined,
             radius: type === 'cylinder' || type === 'sphere'
-                ? dimensions.radius * 1.005 : undefined,
-            height: type === 'cylinder'
-                ? dimensions.height * 1.005 : undefined,
+                ? dimensions.radius : undefined,
+            height: type === 'cylinder' ? dimensions.height : undefined,
             material: materials.shape,
             position, rotation: options.rotation
         });
@@ -1050,6 +1054,7 @@ function stepOnce() {
 function setPhysicsShapes(visible) {
     shapesVisible = visible;
     for (const overlay of overlays) setVisible(overlay, visible);
+    setVisible(floorOverlay, visible);
     document.getElementById('shapes').checked = visible;
 }
 

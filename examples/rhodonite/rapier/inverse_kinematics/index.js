@@ -7,7 +7,7 @@ import {
     jointAnchorGap, jointAngle, loadRapier, localAxis, localPoint,
     normalizeVector, quaternionFromAxis, quaternionMultiply, refreshEntities,
     render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201r1';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import {
     RobotKinematics, distance as mathDistance,
     quaternionAngle as mathQuaternionAngle, fromEulerAngles, toEulerAngles
@@ -52,6 +52,7 @@ const TRACKING_IK = {
 };
 const canvas = document.getElementById('c');
 const staticEntities = [];
+let floorOverlay;
 let app;
 let stage;
 let materials;
@@ -112,7 +113,7 @@ function createMaterials() {
         floor: createMaterial(app.engine, '#e2e8f0', { shadow: true }),
         base: createMaterial(app.engine, '#48576b'),
         tool: createMaterial(app.engine, '#65758c'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.22 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bac7d8', { lighting: false }),
         marker: createMaterial(app.engine, '#d32955'),
         trail: createMaterial(app.engine, '#d32955', { opacity: 0.55 }),
@@ -132,6 +133,12 @@ function createStaticScene() {
         position: point(0, -0.05, 0), material: materials.floor
     });
     staticEntities.push(floor);
+    // The floor is a physics shape too.
+    floorOverlay = createMesh(app.engine, {
+        type: 'box', size: point(12, 0.10, 12),
+        position: point(0, -0.05, 0), material: materials.shape
+    });
+    staticEntities.push(floorOverlay);
     for (let index = -6; index <= 6; index++) {
         staticEntities.push(createMesh(app.engine, {
             type: 'box', size: point(0.008, 0.004, 12),
@@ -724,6 +731,7 @@ function setPhysicsShapes(visible) {
     for (const overlay of robot.overlays) {
         overlay.entity.getSceneGraph().isVisible = visible;
     }
+    floorOverlay.getSceneGraph().isVisible = visible;
     document.getElementById('shapes').checked = visible;
 }
 
