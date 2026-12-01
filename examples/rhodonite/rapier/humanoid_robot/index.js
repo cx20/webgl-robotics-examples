@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, normalizeVector, quaternionFromAxis, quaternionMultiply,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import {
     HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, WalkingTask, legAngles
 } from './walking_task.js?v=20261201c';
@@ -99,7 +99,7 @@ function createMaterials() {
         com: createMaterial(app.engine, '#ac287b'),
         interval: createMaterial(app.engine, '#167856'),
         grid: createMaterial(app.engine, '#a2b5c2', { lighting: false }),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.22 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         axis: createMaterial(app.engine, '#6b7f92')
     };
 }

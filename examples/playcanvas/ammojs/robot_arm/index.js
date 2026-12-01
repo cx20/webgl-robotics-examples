@@ -3,7 +3,7 @@ import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, createBoxBody, createCylinderBody, createFixed, createHinge,
     createShapeOverlay, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -74,7 +74,7 @@ function createMaterials() {
     materials.j3 = material(device, '#20a69a');
     materials.tool = material(device, '#7c63b6');
     materials.cover = material(device, '#d4dce6');
-    materials.shape = material(device, '#2563a6', { opacity: 0.24 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.grid = material(device, '#bac7d8');
 }
 
@@ -134,7 +134,7 @@ function createStage() {
         name: 'floor-shape',
         type: 'box',
         material: materials.shape,
-        scale: new pc.Vec3(12.01, 0.101, 12.01)
+        scale: new pc.Vec3(12, 0.10, 12)
     });
     floorOverlay.setPosition(0, -0.05, 0);
     createGrid();

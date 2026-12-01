@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -160,7 +160,7 @@ function alignX(direction) {
 function createMaterials() {
     materials.floor = material(device, '#e2e8f0');
     materials.grid = material(device, '#bac7d8');
-    materials.shape = material(device, '#257de0', { opacity: 0.22 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.inkLine = material(device, INK_COLOR);
     for (const entry of Object.entries(JOINT_COLORS)) {
         materials['joint-' + entry[0]] = material(device, entry[1]);
@@ -281,8 +281,9 @@ function createStage() {
     floor.render.receiveShadows = true;
     app.root.addChild(floor);
     floorOverlay = addRender(app.root, 'floor-shape', 'box',
-        new pc.Vec3(12.01, 0.101, 12.01),
+        new pc.Vec3(12, 0.10, 12),
         new pc.Vec3(0, -0.05, 0), materials.shape);
+    floorOverlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
     floorOverlay.render.castShadows = false;
     floorOverlay.render.receiveShadows = false;
     const grid = new pc.Entity('grid');
@@ -367,6 +368,7 @@ function collisionEntity(collision, index, parent, overlays, frame) {
     entity.addComponent('render', {
         type: type, material: materials.shape
     });
+    entity.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
     entity.setLocalScale(scale);
     entity.render.castShadows = false;
     entity.render.receiveShadows = false;

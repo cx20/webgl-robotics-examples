@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     alignFromY, createBoxBody, createCylinderBody, createFixed, createHinge,
     createShapeOverlay
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import { DEG, LeftHanded, RobotKinematics, rotateVector } from './kinematics.js';
 
 export const GROUP = Object.freeze({

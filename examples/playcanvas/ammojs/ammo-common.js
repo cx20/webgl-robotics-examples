@@ -35,6 +35,18 @@ export function material(device, hex, options) {
         result.blendType = pc.BLEND_NORMAL;
         result.depthWrite = false;
     }
+    if (properties.wireframe) {
+        // The lines of a physics shape: one colour, without lighting.
+        result.diffuse = new pc.Color(0, 0, 0);
+        result.specular = new pc.Color(0, 0, 0);
+        result.emissive = color(hex);
+        result.useLighting = false;
+    } else {
+        // A surface is drawn a little deeper, so the lines of a physics
+        // shape of the same size are not hidden by it.
+        result.depthBias = 1;
+        result.slopeDepthBias = 1;
+    }
     result.update();
     return result;
 }
@@ -155,13 +167,34 @@ export function createCylinderBody(app, root, options) {
     return entity;
 }
 
+// Draws the mesh of a physics shape as the lines of its wireframe.
+function showAsWireframe(entity) {
+    entity.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
+    entity.render.castShadows = false;
+    entity.render.receiveShadows = false;
+    return entity;
+}
+
+// The wireframe of a physics shape: a box, cylinder or sphere of unit size
+// with options.scale, or a capsule of options.radius and options.height. A
+// scaled capsule has ends that are not round, so its mesh is made at its size.
 export function createShapeOverlay(app, root, options) {
     const entity = new pc.Entity(options.name);
-    entity.addComponent('render', {
-        type: options.type,
-        material: options.material
-    });
-    entity.setLocalScale(options.scale);
+    if (options.type === 'capsule') {
+        const mesh = pc.Mesh.fromGeometry(app.graphicsDevice, new pc.CapsuleGeometry({
+            radius: options.radius, height: options.height
+        }));
+        entity.addComponent('render', {
+            meshInstances: [new pc.MeshInstance(mesh, options.material)]
+        });
+    } else {
+        entity.addComponent('render', {
+            type: options.type,
+            material: options.material
+        });
+        entity.setLocalScale(options.scale);
+    }
+    showAsWireframe(entity);
     root.addChild(entity);
     return entity;
 }

@@ -1,8 +1,9 @@
 import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics, createApp,
-    createBoxBody, createFixed, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+    createBoxBody, createFixed, createShapeOverlay, destroyEntity, destroyMaterial, loadAmmo,
+    material
+} from '../ammo-common.js?v=20261201w';
 import { DEG, LeftHanded, RobotKinematics, rotateVector } from './kinematics.js';
 import { InverseKinematics } from './inverse_kinematics.js';
 import { Hanoi } from './hanoi_solver.js';
@@ -11,7 +12,7 @@ import {
     GROUP, alignX, clamp, createArm, createBox, createCylinder, createSlider,
     driveRobotMotors, fromPcQuaternion, fromPcVector, getJointAngle,
     physicalToolPose, setFilter, syncArmVisuals, toPcVector
-} from './arm.js';
+} from './arm.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -142,7 +143,7 @@ function createMaterials() {
         j5: material(device, '#d14f7f'),
         j6: material(device, '#c77f16'),
         tool: material(device, '#65758c'),
-        shape: material(device, '#2563a6', { opacity: 0.24 }),
+        shape: material(device, '#ffffff', { wireframe: true }),
         table: material(device, '#b9c4d2'),
         peg: material(device, '#5b6b80'),
         palm: material(device, '#f0b429'),
@@ -236,6 +237,15 @@ function diskHeight(level) {
     return TABLE.height + DISK.thickness / 2 + level * DISK.thickness;
 }
 
+// The wireframe of the collision shape of a body. It follows the body with
+// the wireframes of the arm.
+function addShape(body, type, size) {
+    const overlay = createShapeOverlay(app, worldRoot, Object.assign({
+        name: body.name + '-shape', type: type, material: materials.shape
+    }, type === 'capsule' ? size : { scale: size }));
+    robot.overlays.push({ entity: overlay, source: body });
+}
+
 function addGripper() {
     const toolRotation = robot.tool.getRotation().clone();
     const palmCenter = robot.toolEnd.clone().add(
@@ -274,6 +284,10 @@ function addGripper() {
         return { side, body, slider, contact: false, lastContactTick: -100000 };
     });
     robot.bodies.push(palm, ...fingers.map(finger => finger.body));
+    addShape(palm, 'box', new pc.Vec3(GRIPPER_MAX_GAP + 2 * FINGER.width + 0.04, 0.10, 0.20));
+    for (const finger of fingers) {
+        addShape(finger.body, 'box', new pc.Vec3(FINGER.width, FINGER.length, FINGER.depth));
+    }
     robot.jointEntities.push(palmFixed, ...fingers.map(finger => finger.slider));
     return { palm, palmBody: palm, fingers };
 }
@@ -305,18 +319,20 @@ function createTable() {
         new pc.Vec3(TABLE.width, TABLE.height, TABLE.depth),
         new pc.Vec3(0, TABLE.height / 2, TABLE.z), materials.table,
         { group: GROUP.table, mask: GROUP.object | GROUP.gripper | GROUP.arm }));
+    addShape(bodies[0], 'box', new pc.Vec3(TABLE.width, TABLE.height, TABLE.depth));
     for (let index = 0; index < PEG_X.length; index++) {
         const peg = new pc.Entity('peg-' + PEG_NAMES[index]);
         peg.setPosition(PEG_X[index], TABLE.height + PEG.height / 2, TABLE.z);
         peg.addComponent('render', { type: 'cylinder', material: materials.peg });
         peg.setLocalScale(PEG.radius * 2, PEG.height, PEG.radius * 2);
         peg.addComponent('collision', {
-            type: 'capsule', radius: PEG.radius, height: PEG.height - PEG.radius * 2, axis: 1
+            type: 'capsule', radius: PEG.radius, height: PEG.height, axis: 1
         });
         peg.addComponent('rigidbody', { type: 'static', friction: 0.3 });
         worldRoot.addChild(peg);
         setFilter(peg, GROUP.table, GROUP.object | GROUP.gripper | GROUP.arm);
         bodies.push(peg);
+        addShape(peg, 'capsule', { radius: PEG.radius, height: PEG.height });
     }
     return { bodies };
 }
@@ -354,6 +370,9 @@ function createDisk(size, level) {
         overlay.setLocalRotation(rotation);
         overlay.setLocalScale(sizeVector);
         overlay.addComponent('render', { type: 'box', material: materials.shape });
+        overlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
+        overlay.render.castShadows = false;
+        overlay.render.receiveShadows = false;
         body.addChild(overlay);
         overlays.push(overlay);
     }
@@ -412,6 +431,7 @@ function createWorld() {
     lastToolPosition = null;
     toolSpeed = 0;
     robot = createRobot();
+    addShape(floor, 'box', new pc.Vec3(12, 0.1, 12));
     table = createTable();
     stats = null;
     resetPuzzle(diskCount);
@@ -783,6 +803,7 @@ function stepOnce() {
 function setPhysicsShapes(visible) {
     shapesVisible = visible;
     for (const disk of disks) disk.overlays.forEach(overlay => { overlay.enabled = visible; });
+    for (const overlay of robot.overlays) overlay.entity.enabled = visible;
     document.getElementById('shapes').checked = visible;
 }
 

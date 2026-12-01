@@ -1,3 +1,5 @@
+import * as pc from 'playcanvas';
+
 export function runTowerOfHanoiTests() {
     const s = window.sample;
     const results = [];
@@ -90,6 +92,89 @@ export function runTowerOfHanoiTests() {
             s.stats.failures === 0 && s.diskCount === 3,
         'Reset did not restore the puzzle and Auto Demo.');
         results.push({ test: 'Twenty resets', counts: s.counts() });
+        // Show Physics Shapes draws every collision shape as the wireframe of
+        // a mesh of its size, at its place. The shapes were drawn as
+        // translucent surfaces of the size of the meshes, which did not show.
+        {
+            s.resetSimulation();
+            s.advanceFixed(0.5);
+            const boundsOf = function (position, rotation, half) {
+                const matrix = new pc.Mat4().setTRS(pc.Vec3.ZERO, rotation, pc.Vec3.ONE).data;
+                const reach = [0, 1, 2].map(function (row) {
+                    return Math.abs(matrix[row]) * half[0] + Math.abs(matrix[4 + row]) * half[1] +
+                        Math.abs(matrix[8 + row]) * half[2];
+                });
+                return [position.x - reach[0], position.y - reach[1], position.z - reach[2],
+                    position.x + reach[0], position.y + reach[1], position.z + reach[2]];
+            };
+            const shapes = [];
+            for (const collision of s.app.root.findComponents('collision')) {
+                if (!collision.enabled || !collision.entity.enabled || collision.type === 'compound') {
+                    continue;
+                }
+                const half = collision.type === 'box'
+                    ? [collision.halfExtents.x, collision.halfExtents.y, collision.halfExtents.z]
+                    : [collision.radius, collision.radius, collision.radius];
+                if (collision.type !== 'box' && collision.type !== 'sphere') {
+                    half[collision.axis] = collision.height / 2;
+                }
+                // A part that is switched off keeps a shape of 1 mm.
+                if (Math.max.apply(null, half) < 0.002) {
+                    continue;
+                }
+                shapes.push({
+                    name: collision.entity.name,
+                    bounds: boundsOf(collision.entity.getPosition(), collision.entity.getRotation(), half)
+                });
+            }
+            const wireframes = function () {
+                const list = [];
+                for (const render of s.app.root.findComponents('render')) {
+                    if (render.renderStyle !== pc.RENDERSTYLE_WIREFRAME || !render.enabled ||
+                        !render.entity.enabled) {
+                        continue;
+                    }
+                    for (const instance of render.meshInstances) {
+                        const center = instance.aabb.center;
+                        const reach = instance.aabb.halfExtents;
+                        list.push([center.x - reach.x, center.y - reach.y, center.z - reach.z,
+                            center.x + reach.x, center.y + reach.y, center.z + reach.z]);
+                    }
+                }
+                return list;
+            };
+            const drawn = wireframes();
+            let largest = 0;
+            let worst = '';
+            for (const shape of shapes) {
+                let nearest = Infinity;
+                for (const bounds of drawn) {
+                    nearest = Math.min(nearest, Math.max.apply(null, bounds.map(function (value, index) {
+                        return Math.abs(value - shape.bounds[index]);
+                    })));
+                }
+                if (nearest > largest) {
+                    largest = nearest;
+                    worst = shape.name;
+                }
+            }
+            const toggle = document.getElementById('shapes');
+            toggle.checked = false;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+            const hidden = wireframes().length;
+            toggle.checked = true;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+            check(shapes.length > 0 && largest < 0.001 && hidden === 0 &&
+                wireframes().length === drawn.length,
+            'Show Physics Shapes does not draw the collision shapes.',
+            { shapes: shapes.length, wireframes: drawn.length, largest: largest, worst: worst, hidden: hidden });
+            results.push({
+                test: 'Physics shapes',
+                shapes: shapes.length,
+                wireframes: drawn.length,
+                largestDifferenceMillimeters: largest * 1000
+            });
+        }
         console.table(results);
         return results;
     } finally {

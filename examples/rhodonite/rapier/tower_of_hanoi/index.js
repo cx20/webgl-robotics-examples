@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, quaternionMultiply, refreshEntities, render,
     rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -16,7 +16,7 @@ import {
     GROUP, clamp, collidersTouch, createArm, createBody, createCompoundBody,
     createFixedJoint, createPrismaticJoint, createStaticWorldBody,
     driveRobotMotors, getJointAngle, physicalToolPose, syncArmVisuals
-} from './arm.js';
+} from './arm.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -188,7 +188,7 @@ function createMaterials() {
         j5: createMaterial(app.engine, '#d14f7f'),
         j6: createMaterial(app.engine, '#c77f16'),
         tool: createMaterial(app.engine, '#65758c'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.24 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bac7d8', { lighting: false }),
         table: createMaterial(app.engine, '#b9c4d2'),
         peg: createMaterial(app.engine, '#5b6b80'),
@@ -211,7 +211,7 @@ function createStaticScene() {
     });
     floorOverlay = createMesh(app.engine, {
         type: 'box',
-        size: point(12.01, 0.101, 12.01),
+        size: point(12, 0.10, 12),
         position: point(0, -0.05, 0),
         material: materials.shape
     });
@@ -515,22 +515,15 @@ function createDisk(size, level) {
             sidewall: true
         });
         robot.visualEntities.push(visual);
+        // The physics shape of a disk is this ring of boxes.
+        const overlay = createMesh(app.engine, {
+            type: 'box',
+            size: point(radialWidth, DISK.thickness, tangentialWidth),
+            material: materials.shape
+        });
+        overlays.push({ entity: overlay, local, rotation });
+        robot.visualEntities.push(overlay);
     }
-    const ringRadius = (outer + DISK.hole) / 2;
-    const ringThickness = (outer - DISK.hole) / 2;
-    const overlay = Rn.MeshHelper.createRing(app.engine, {
-        radius: ringRadius,
-        thickness: ringThickness,
-        segments: DISK.segments,
-        axis: 'y',
-        material: materials.shape
-    });
-    overlays.push({
-        entity: overlay,
-        local: point(0, DISK.thickness / 2 + 0.0005, 0),
-        rotation: identity()
-    });
-    robot.visualEntities.push(overlay);
     const mass = DISK.density * Math.PI *
         (outer * outer - DISK.hole * DISK.hole) *
         DISK.thickness;

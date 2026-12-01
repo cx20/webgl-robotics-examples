@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, jointAnchorGap, jointAngle,
     loadRapier, localAxis, localPoint, normalizeVector, quaternionFromAxis,
     quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -34,6 +34,7 @@ let demoTime = 0;
 let manualMode = false;
 let lastFrameTime = 0;
 const staticEntities = [];
+let floorOverlay;
 
 function reportError(error) {
     console.error(error);
@@ -82,7 +83,7 @@ function createMaterials() {
         j3: createMaterial(app.engine, '#20a69a'),
         tool: createMaterial(app.engine, '#7c63b6'),
         cover: createMaterial(app.engine, '#d4dce6'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.24 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bac7d8', { lighting: false }),
         shadow: createMaterial(app.engine, '#26384c', {
             opacity: 0.12, lighting: false
@@ -98,6 +99,12 @@ function createStaticScene() {
         material: materials.floor
     });
     staticEntities.push(floor);
+    // The floor is a physics shape too.
+    floorOverlay = createMesh(app.engine, {
+        type: 'box', size: point(12, 0.10, 12),
+        position: point(0, -0.05, 0), material: materials.shape
+    });
+    staticEntities.push(floorOverlay);
     stage.camera.position = Rn.Vector3.fromCopy3(0, 3.0, 5.2);
     for (let index = -6; index <= 6; index++) {
         const xLine = createMesh(app.engine, {
@@ -433,6 +440,7 @@ function setPhysicsShapes(visible) {
     for (const overlay of robot.overlays) {
         overlay.entity.getSceneGraph().isVisible = visible;
     }
+    floorOverlay.getSceneGraph().isVisible = visible;
     document.getElementById('shapes').checked = visible;
 }
 

@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import * as DifferentialDrive from './differential_drive.js?v=20261130d';
 import { MobileTask } from './task_state_machine.js?v=20261130c';
 
@@ -186,7 +186,7 @@ function createMaterials() {
     materials.sensor = material(device, '#22c55e');
     materials.sensorWarning = material(device, '#f59e0b');
     materials.sensorDanger = material(device, '#ef4444');
-    materials.shape = material(device, '#2563a6', { opacity: 0.22 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.grid = material(device, '#bdc9d8');
 }
 
@@ -440,6 +440,9 @@ function createWorld() {
             type: body.collision.type,
             material: materials.shape
         });
+        overlay.render.renderStyle = pc.RENDERSTYLE_WIREFRAME;
+        overlay.render.castShadows = false;
+        overlay.render.receiveShadows = false;
         overlay.setLocalScale(size);
         root.addChild(overlay);
         robot.overlays.push({ entity: overlay, body: body });

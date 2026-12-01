@@ -76,11 +76,20 @@ export function render(app) {
     app.engine.process([app.expression]);
 }
 
+// Materials of physics shapes: createMesh draws a mesh with such a material
+// as the lines of its wireframe. The samples use magenta lines: white lines,
+// as in the samples of the other engines, do not show on their light surfaces.
+const wireframeMaterials = new WeakSet();
+// A wireframe is drawn this much outside its shape, so the surface of a mesh
+// of the same size does not hide it.
+const WIREFRAME_MARGIN = 0.001;
+
 export function createMaterial(engine, hex, options) {
     const material = Rn.MaterialHelper.createPbrUberMaterial(engine, {
-        isLighting: options?.lighting ?? true,
+        isLighting: options?.wireframe ? false : options?.lighting ?? true,
         isShadow: options?.shadow ?? false
     });
+    if (options?.wireframe) wireframeMaterials.add(material);
     const value = Number.parseInt(hex.replace('#', ''), 16);
     const opacity = options?.opacity ?? 1;
     material.setParameter('baseColorFactor', Rn.Vector4.fromCopy4(
@@ -97,9 +106,83 @@ export function createMaterial(engine, hex, options) {
     return material;
 }
 
+// The lines of the wireframe of a box, cylinder or sphere, as pairs of points:
+// the edges of a box and a diagonal of each face, the rims and spokes of a
+// cylinder (axis along Y), and meridians and parallels of a sphere.
+function wireframeLines(options) {
+    const lines = [];
+    const add = function (a, b) { lines.push(a[0], a[1], a[2], b[0], b[1], b[2]); };
+    const circle = function (radius, place) {
+        const segments = 32;
+        for (let index = 0; index < segments; index++) {
+            const from = index / segments * Math.PI * 2;
+            const to = (index + 1) / segments * Math.PI * 2;
+            add(place(radius * Math.cos(from), radius * Math.sin(from)),
+                place(radius * Math.cos(to), radius * Math.sin(to)));
+        }
+    };
+    if (options.type === 'box') {
+        const x = options.size.x / 2 + WIREFRAME_MARGIN;
+        const y = options.size.y / 2 + WIREFRAME_MARGIN;
+        const z = options.size.z / 2 + WIREFRAME_MARGIN;
+        for (const a of [-1, 1]) {
+            for (const b of [-1, 1]) {
+                add([-x, a * y, b * z], [x, a * y, b * z]);
+                add([a * x, -y, b * z], [a * x, y, b * z]);
+                add([a * x, b * y, -z], [a * x, b * y, z]);
+            }
+            add([a * x, -y, -z], [a * x, y, z]);
+            add([-x, a * y, -z], [x, a * y, z]);
+            add([-x, -y, a * z], [x, y, a * z]);
+        }
+    } else if (options.type === 'cylinder') {
+        const radius = options.radius + WIREFRAME_MARGIN;
+        const y = options.height / 2 + WIREFRAME_MARGIN;
+        for (const side of [-1, 1]) {
+            circle(radius, function (u, v) { return [u, side * y, v]; });
+        }
+        for (let index = 0; index < 12; index++) {
+            const angle = index / 12 * Math.PI * 2;
+            const u = radius * Math.cos(angle);
+            const v = radius * Math.sin(angle);
+            add([u, -y, v], [u, y, v]);
+            add([0, -y, 0], [u, -y, v]);
+            add([0, y, 0], [u, y, v]);
+        }
+    } else if (options.type === 'sphere') {
+        const radius = options.radius + WIREFRAME_MARGIN;
+        for (let index = 0; index < 4; index++) {
+            const angle = index / 4 * Math.PI;
+            circle(radius, function (u, v) {
+                return [u * Math.cos(angle), v, u * Math.sin(angle)];
+            });
+        }
+        for (const latitude of [-Math.PI / 4, 0, Math.PI / 4]) {
+            circle(radius * Math.cos(latitude), function (u, v) {
+                return [u, radius * Math.sin(latitude), v];
+            });
+        }
+    } else {
+        throw new Error('No wireframe for the Rhodonite mesh type: ' + options.type);
+    }
+    return lines;
+}
+
+function createWireframe(engine, options) {
+    const primitive = Rn.Primitive.createPrimitive(engine, {
+        attributes: [new Float32Array(wireframeLines(options))],
+        attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
+        primitiveMode: Rn.PrimitiveMode.Lines,
+        material: options.material
+    });
+    return Rn.MeshHelper.createShape(engine, primitive);
+}
+
 export function createMesh(engine, options) {
     let entity;
-    if (options.type === 'box') {
+    if (wireframeMaterials.has(options.material)) {
+        entity = createWireframe(engine, options);
+    } else if (options.type === 'box') {
         entity = Rn.MeshHelper.createCube(engine, {
             widthVector: Rn.Vector3.fromCopy3(
                 options.size.x, options.size.y, options.size.z),

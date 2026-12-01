@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, normalizeVector, quaternionFromAxis, refreshEntities, render,
     rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import * as DeltaKinematics from './delta_kinematics.js?v=20261201a';
 import * as DeltaTrajectory from './delta_trajectory.js?v=20261201a';
 import { DeltaTask } from './task_state_machine.js?v=20261201a';
@@ -103,7 +103,7 @@ function createMaterials() {
         teal: createMaterial(app.engine, COLORS[2]),
         platform: createMaterial(app.engine, '#d64b4b'),
         tool: createMaterial(app.engine, '#f59e0b'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.24 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bac7d8', { lighting: false }),
         ideal: createMaterial(app.engine, '#139b64'),
         physical: createMaterial(app.engine, '#2563eb'),

@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import * as QuadrupedKinematics from
     './quadruped_kinematics.js?v=20261201a';
 import * as QuadrupedGait from './gait_controller.js?v=20261201a';
@@ -100,7 +100,7 @@ function createMaterials() {
         rearRight: createMaterial(app.engine, COLORS[3]),
         foot: createMaterial(app.engine, '#f2c94c'),
         target: createMaterial(app.engine, '#8b5cf6'),
-        shape: createMaterial(app.engine, '#2563a6', { opacity: 0.22 }),
+        shape: createMaterial(app.engine, '#ff2bd6', { wireframe: true }),
         grid: createMaterial(app.engine, '#bdc9d8', { lighting: false })
     };
 }

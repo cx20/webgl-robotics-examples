@@ -3,7 +3,7 @@ import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, createBoxBody, createCylinderBody, createFixed, createHinge,
     createShapeOverlay, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import {
     RobotKinematics, distance as mathDistance, quaternionAngle as mathQuaternionAngle,
     fromEulerAngles, toEulerAngles
@@ -131,7 +131,7 @@ function createMaterials() {
         materials[spec.name] = material(device, spec.color);
     });
     materials.tool = material(device, '#65758c');
-    materials.shape = material(device, '#2563a6', { opacity: 0.22 });
+    materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.grid = material(device, '#bac7d8');
     materials.marker = material(device, '#d32955');
     materials.trail = material(device, '#d32955', { opacity: 0.55 });
@@ -245,7 +245,7 @@ function createStage() {
         name: 'floor-shape',
         type: 'box',
         material: materials.shape,
-        scale: new pc.Vec3(12.01, 0.101, 12.01)
+        scale: new pc.Vec3(12, 0.10, 12)
     });
     floorOverlay.setPosition(0, -0.05, 0);
     createGrid();

@@ -5,7 +5,7 @@ import {
     jointAnchorGap, localAxis, localPoint, normalizeVector,
     quaternionFromAxis, quaternionInverse, quaternionMultiply, rotateVector,
     setEntityPose, subtractVector
-} from '../rhodonite-rapier-common.js?v=20261201j';
+} from '../rhodonite-rapier-common.js?v=20261201w';
 import {
     LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';

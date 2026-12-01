@@ -179,6 +179,114 @@ export function runFruitSortingRobotTests() {
         check(document.getElementById('status').textContent.startsWith(
             s.renderer), 'Renderer status is incorrect.');
         results.push({ test: 'Graphics device', renderer: s.renderer });
+        // Show Physics Shapes draws every Rapier collider as the wireframe of
+        // a shape of its size, at its place. The shapes were drawn as
+        // translucent surfaces of the size of the meshes, which did not show.
+        {
+            s.resetSimulation();
+            s.advanceFixed(0.5);
+            const Rn = s.app.Rn;
+            const boundsOf = function (position, q, half) {
+                const rows = [
+                    [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.y - q.z * q.w), 2 * (q.x * q.z + q.y * q.w)],
+                    [2 * (q.x * q.y + q.z * q.w), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z - q.x * q.w)],
+                    [2 * (q.x * q.z - q.y * q.w), 2 * (q.y * q.z + q.x * q.w), 1 - 2 * (q.x * q.x + q.y * q.y)]
+                ];
+                const reach = rows.map(function (row) {
+                    return Math.abs(row[0]) * half[0] + Math.abs(row[1]) * half[1] + Math.abs(row[2]) * half[2];
+                });
+                return [position.x - reach[0], position.y - reach[1], position.z - reach[2],
+                    position.x + reach[0], position.y + reach[1], position.z + reach[2]];
+            };
+            const multiply = function (a, b) {
+                return {
+                    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+                    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+                    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+                    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+                };
+            };
+            const shapes = [];
+            // A body that was moved by hand takes its colliders along in the next step.
+            s.world.propagateModifiedBodyPositionsToColliders();
+            s.world.colliders.forEach(function (collider) {
+                const position = collider.translation();
+                const rotation = collider.rotation();
+                // A compound shape is drawn as its parts.
+                const parts = collider.shape.shapes ? collider.shape.shapes.map(function (part, index) {
+                    const local = collider.shape.positions[index];
+                    const offset = multiply(multiply(rotation, { x: local.x, y: local.y, z: local.z, w: 0 }),
+                        { x: -rotation.x, y: -rotation.y, z: -rotation.z, w: rotation.w });
+                    return {
+                        shape: part,
+                        position: { x: position.x + offset.x, y: position.y + offset.y, z: position.z + offset.z },
+                        rotation: multiply(rotation, collider.shape.rotations[index])
+                    };
+                }) : [{ shape: collider.shape, position: position, rotation: rotation }];
+                for (const part of parts) {
+                    const half = part.shape.halfExtents
+                        ? [part.shape.halfExtents.x, part.shape.halfExtents.y, part.shape.halfExtents.z]
+                        : [part.shape.radius,
+                            part.shape.halfHeight === undefined ? part.shape.radius : part.shape.halfHeight,
+                            part.shape.radius];
+                    // A part that is switched off keeps a shape of 1 mm.
+                    if (!collider.isEnabled() || Math.max.apply(null, half) < 0.002) {
+                        continue;
+                    }
+                    shapes.push({
+                        handle: collider.handle,
+                        bounds: boundsOf(part.position, part.rotation, half)
+                    });
+                }
+            });
+            const wireframes = function () {
+                const list = [];
+                for (const entity of s.app.renderPass.entities) {
+                    const component = entity.getMesh && entity.getMesh();
+                    const primitive = component && component.mesh && component.mesh.primitives[0];
+                    const node = entity.getSceneGraph();
+                    if (!primitive || primitive.primitiveMode !== Rn.PrimitiveMode.Lines || !node.isVisible) {
+                        continue;
+                    }
+                    const box = node.worldMergedAABB;
+                    list.push([box.minPoint.x, box.minPoint.y, box.minPoint.z,
+                        box.maxPoint.x, box.maxPoint.y, box.maxPoint.z]);
+                }
+                return list;
+            };
+            const drawn = wireframes();
+            let largest = 0;
+            let worst = -1;
+            for (const shape of shapes) {
+                let nearest = Infinity;
+                for (const bounds of drawn) {
+                    nearest = Math.min(nearest, Math.max.apply(null, bounds.map(function (value, index) {
+                        return Math.abs(value - shape.bounds[index]);
+                    })));
+                }
+                if (nearest > largest) {
+                    largest = nearest;
+                    worst = shape.handle;
+                }
+            }
+            const toggle = document.getElementById('shapes');
+            toggle.checked = false;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+            const hidden = wireframes().length;
+            toggle.checked = true;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+            // A wireframe is drawn 1 mm outside its shape.
+            check(shapes.length > 0 && largest < 0.002 && hidden === 0 &&
+                wireframes().length === drawn.length,
+            'Show Physics Shapes does not draw the colliders.',
+            { shapes: shapes.length, wireframes: drawn.length, largest: largest, worst: worst, hidden: hidden });
+            results.push({
+                test: 'Physics shapes',
+                shapes: shapes.length,
+                wireframes: drawn.length,
+                largestDifferenceMillimeters: largest * 1000
+            });
+        }
         console.table(results);
         return results;
     } finally {

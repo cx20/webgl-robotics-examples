@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics,
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js';
+} from '../ammo-common.js?v=20261201w';
 import {
     HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, STEP_LIFT, WalkingTask, legAngles
 } from './walking_task.js?v=20261130c';
