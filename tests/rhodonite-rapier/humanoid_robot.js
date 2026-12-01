@@ -10,6 +10,49 @@ export function runHumanoidRobotTests() {
         s.el('scenario').value = name;
         s.el('scenario').dispatchEvent(new Event('change'));
     }
+    function physicalPivot(child, jointIndex) {
+        const bodyPosition = child.body.translation();
+        const q = child.body.rotation();
+        const localY = jointIndex < 2 ? -s.LINK_LENGTH / 2 : 0;
+        return {
+            x: bodyPosition.x +
+                2 * (q.x * q.y - q.z * q.w) * localY,
+            y: bodyPosition.y +
+                (1 - 2 * (q.x * q.x + q.z * q.z)) * localY,
+            z: bodyPosition.z +
+                2 * (q.y * q.z + q.x * q.w) * localY
+        };
+    }
+    function visualJointError() {
+        let maximumHub = 0;
+        let maximumAxis = 0;
+        s.legs.forEach(function (leg) {
+            check(leg.hubs.length === 3 && leg.axes.length === 3 &&
+                leg.joints.length === 3,
+            'A humanoid leg does not have three visual joints.');
+            leg.joints.forEach(function (joint, index) {
+                const expected = physicalPivot(joint.child, index);
+                const hub = leg.hubs[index].position;
+                const axis = leg.axes[index].position;
+                maximumHub = Math.max(maximumHub, Math.hypot(
+                    expected.x - hub.x,
+                    expected.y - hub.y,
+                    expected.z - hub.z));
+                maximumAxis = Math.max(maximumAxis, Math.hypot(
+                    expected.x - axis.x,
+                    expected.y - axis.y,
+                    expected.z - axis.z));
+            });
+        });
+        return { hub: maximumHub, axis: maximumAxis };
+    }
+    function checkVisualJoints(stage) {
+        const error = visualJointError();
+        check(error.hub < 1e-5 && error.axis < 1e-5,
+            'The humanoid hubs or joint axes detached from their physical pivots.',
+            { stage, error });
+        return error;
+    }
     function run(name) {
         select(name);
         let maximumPitch = 0;
@@ -75,6 +118,11 @@ export function runHumanoidRobotTests() {
             normal.maximumPitch < 6,
         'The six-step humanoid walk failed.', normal);
         results.push({ test: 'Six-step physical walk', result: normal });
+        const afterWalk = checkVisualJoints('after six-step walk');
+        results.push({
+            test: 'Six visible joint hubs and axes',
+            maximumErrorMeters: afterWalk
+        });
 
         const balance = run('balance');
         check(balance.phase === 'Complete' &&
@@ -140,6 +188,7 @@ export function runHumanoidRobotTests() {
             document.getElementById('status').textContent.startsWith(
                 s.renderer),
         'Humanoid body count or renderer status changed.', s.counts());
+        checkVisualJoints('after reset');
         results.push({
             test: 'Reset cleanup and renderer',
             counts: JSON.parse(counts),

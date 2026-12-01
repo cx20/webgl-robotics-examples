@@ -13,6 +13,8 @@ const ANKLE_HEIGHT = 0.045;
 const HIP_HEIGHT = HIP_TO_ANKLE + ANKLE_HEIGHT;
 const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 const SOLE_LENGTH = 0.40;
+const JOINT_HUB_DIAMETER = 0.105;
+const JOINT_HUB_LENGTH = 0.18;
 const SOLE_INERTIA_SCALE = 10;
 const JOINT_GAIN = 3;
 const GRAVITY = -9.81;
@@ -226,6 +228,24 @@ function createCover(root, name, size, offset, mat, source) {
     source.push({ entity: entity, parent: torso, offset: new pc.Vec3(...offset) });
 }
 
+function createJointHub(root, name, parent, pivot) {
+    const entity = new pc.Entity(name);
+    entity.addComponent('render', {
+        type: 'cylinder',
+        material: materials.shell
+    });
+    entity.setLocalScale(
+        JOINT_HUB_DIAMETER, JOINT_HUB_LENGTH, JOINT_HUB_DIAMETER);
+    entity.setLocalEulerAngles(0, 0, 90);
+    root.addChild(entity);
+    return {
+        entity: entity,
+        parent: parent,
+        pivotLocal: parent.getRotation().clone().invert().transformVector(
+            pivot.clone().sub(parent.getPosition()))
+    };
+}
+
 function createLeg(root, name, x, legMaterial) {
     const home = legAngles(0, 0);
     const hip = new pc.Vec3(x, HIP_HEIGHT, 0);
@@ -263,10 +283,15 @@ function createLeg(root, name, x, legMaterial) {
                     maxMotorForce: scenario === 'low-torque' ? 1 : torque
                 }
             });
+        const hub = createJointHub(
+            root, child.entity.name + '-joint-hub',
+            child.entity, pivot);
         joints.push({
             entity: entity,
             home: homeAngle,
-            previous: homeAngle
+            previous: homeAngle,
+            child: child.entity,
+            hub: hub
         });
     }
 
@@ -445,6 +470,14 @@ function syncVisuals() {
             torsoPosition.clone().add(rotate(cover.offset, torsoRotation)));
         cover.entity.setRotation(torsoRotation);
     });
+    legs.forEach(function (leg) {
+        leg.joints.forEach(function (joint) {
+            const hub = joint.hub;
+            const position = hub.parent.getPosition().clone().add(
+                rotate(hub.pivotLocal, hub.parent.getRotation()));
+            hub.entity.setPosition(position);
+        });
+    });
     let mass = 0;
     let x = 0;
     let z = 0;
@@ -536,6 +569,7 @@ function counts() {
 
 window.sample = {
     DT: DT,
+    LINK_LENGTH: LINK_LENGTH,
     GRAVITY: GRAVITY,
     TORSO_HEIGHT: TORSO_HEIGHT,
     AMMO_URLS: AMMO_URLS,
