@@ -16,6 +16,8 @@ const ANKLE_HEIGHT = 0.045;
 const HIP_HEIGHT = HIP_TO_ANKLE + ANKLE_HEIGHT;
 const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 const SOLE_LENGTH = 0.40;
+const JOINT_HUB_DIAMETER = 0.105;
+const JOINT_HUB_LENGTH = 0.18;
 const JOINT_GAIN = 3;
 const JOINT_STIFFNESS = 5000;
 const JOINT_DAMPING = 200;
@@ -217,6 +219,17 @@ function createAxis(position, material) {
     });
 }
 
+function createJointHub(position) {
+    return createMesh(app.engine, {
+        type: 'cylinder',
+        radius: JOINT_HUB_DIAMETER / 2,
+        height: JOINT_HUB_LENGTH,
+        position,
+        rotation: quaternionFromAxis(point(0, 0, 1), 90),
+        material: materials.shell
+    });
+}
+
 function hasContact(footRecord) {
     if (footRecord.contactDisabled) return false;
     return footRecord.body.translation().y -
@@ -292,6 +305,8 @@ function createLeg(name, x, legMaterial) {
     const ankle = createHinge(shin, sole, lowerEnd,
         -1.55 / DEG, 1.2 / DEG,
         lowTorque ? 1 : 65, 'ankle');
+    const pivots = [hipPoint, upperEnd, lowerEnd];
+    const children = [thigh, shin, sole];
     const joints = [hip, knee, ankle].map(function (joint, index) {
         return {
             joint,
@@ -299,27 +314,29 @@ function createLeg(name, x, legMaterial) {
             previous: home[index],
             torque: lowTorque ? 1 : [90, 80, 65][index],
             type: ['hip', 'knee', 'ankle'][index],
-            child: [thigh, shin, sole][index],
-            parent: [torso, thigh, shin][index]
+            child: children[index],
+            parent: [torso, thigh, shin][index],
+            pivotLocal: localPoint(
+                children[index].body, pivots[index])
         };
     });
-    const axisEntities = [
-        createAxis(hipPoint, materials.axis),
-        createAxis(upperEnd, materials.axis),
-        createAxis(lowerEnd, materials.axis)
-    ];
+    const axisEntities = pivots.map(function (pivot) {
+        return createAxis(pivot, materials.axis);
+    });
+    const hubEntities = pivots.map(createJointHub);
     const leg = {
         name, foot: sole, thigh, shin,
         material: legMaterial,
         contact: false, lastContact: -100,
-        joints, axes: axisEntities
+        joints, axes: axisEntities, hubs: hubEntities
     };
     robot.bodies.push(
         { record: thigh, mass: 0.9 },
         { record: shin, mass: 0.65 },
         { record: sole, mass: 0.55 });
     robot.visualEntities.push(
-        thigh.mesh, shin.mesh, sole.mesh, ...axisEntities);
+        thigh.mesh, shin.mesh, sole.mesh,
+        ...axisEntities, ...hubEntities);
     robot.impulseJoints.push(hip, knee, ankle);
     return leg;
 }
@@ -530,20 +547,18 @@ function syncVisuals() {
             1, 1, front - back);
     }
     legs.forEach(function (leg) {
-        const positions = [
-            addVector(leg.thigh.body.translation(),
-                rotateVector(point(0, LINK_LENGTH * 0.5, 0),
-                    leg.thigh.body.rotation())),
-            addVector(leg.shin.body.translation(),
-                rotateVector(point(0, LINK_LENGTH * 0.5, 0),
-                    leg.shin.body.rotation())),
-            leg.foot.body.translation()
-        ];
-        leg.axes.forEach(function (axis, index) {
-            setPose(axis, positions[index],
-                quaternionFromAxis(point(0, 0, 1), 90));
+        leg.joints.forEach(function (joint, index) {
+            const position = physicalJointPivot(joint);
+            const rotation = quaternionFromAxis(point(0, 0, 1), 90);
+            setPose(leg.axes[index], position, rotation);
+            setPose(leg.hubs[index], position, rotation);
         });
     });
+}
+
+function physicalJointPivot(joint) {
+    return addVector(joint.child.body.translation(),
+        rotateVector(joint.pivotLocal, joint.child.body.rotation()));
 }
 
 function updateView() {
@@ -609,7 +624,7 @@ function counts() {
 }
 
 window.sample = {
-    DT, GRAVITY, TORSO_HEIGHT,
+    DT, LINK_LENGTH, GRAVITY, TORSO_HEIGHT,
     RAPIER_URL, RHODONITE_VERSION, RAPIER_VERSION,
     legAngles, el: element, Rn,
     get app() { return app; },

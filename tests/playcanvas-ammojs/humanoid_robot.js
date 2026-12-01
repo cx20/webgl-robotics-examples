@@ -12,6 +12,35 @@ export function runHumanoidRobotTests() {
         s.el('scenario').value = name;
         s.el('scenario').dispatchEvent(new Event('change'));
     }
+    function visualHubError() {
+        let maximum = 0;
+        s.legs.forEach(function (leg) {
+            check(leg.joints.length === 3,
+                'A humanoid leg does not have three visual joints.');
+            leg.joints.forEach(function (joint, index) {
+                const position = joint.child.getPosition();
+                const local = position.clone().set(
+                    0, index < 2 ? s.LINK_LENGTH / 2 : 0, 0);
+                const offset = joint.child.getRotation().transformVector(local);
+                const expected = position.clone().add(offset);
+                const actual = joint.hub.entity.getPosition();
+                check(joint.hub.entity.render?.type === 'cylinder',
+                    'A humanoid joint hub is not a cylinder.');
+                maximum = Math.max(maximum, Math.hypot(
+                    expected.x - actual.x,
+                    expected.y - actual.y,
+                    expected.z - actual.z));
+            });
+        });
+        return maximum;
+    }
+    function checkVisualHubs(stage) {
+        const error = visualHubError();
+        check(error < 1e-5,
+            'The six humanoid joint hubs detached from their physical pivots.',
+            { stage, error });
+        return error;
+    }
     function run(name) {
         select(name);
         let maximumPitch = 0;
@@ -71,6 +100,11 @@ export function runHumanoidRobotTests() {
             normal.slip < 0.13 && normal.maximumPitch < 2,
         'The six-step humanoid walk failed.', normal);
         results.push({ test: 'Six-step walk', result: normal });
+        const afterWalk = checkVisualHubs('after six-step walk');
+        results.push({
+            test: 'Six visible joint hubs',
+            maximumErrorMeters: afterWalk
+        });
 
         const balance = run('balance');
         check(balance.phase === 'Complete' && balance.count === 2 &&
@@ -147,6 +181,7 @@ export function runHumanoidRobotTests() {
         }
         check(s.counts().bodies === 8 && s.counts().joints === 7,
             'Humanoid body or hinge count changed.', s.counts());
+        checkVisualHubs('after reset');
         check(document.getElementById('status').textContent.startsWith(
             s.device.isWebGPU ? 'WebGPU' : 'WebGL 2'),
         'Humanoid graphics status is incorrect.');
