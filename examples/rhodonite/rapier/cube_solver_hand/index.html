@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rhodonite + Rapier Cube Solver Hand (21 DOF)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 330px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    output { font-variant-numeric: tabular-nums; }
+    .group { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 5px 0; }
+    .metric output { text-align: right; overflow-wrap: anywhere; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    select, button { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; cursor: pointer; font: inherit; }
+    select { margin-bottom: 12px; }
+    button:hover, select:hover { background: #e8eff8; }
+    button:disabled, select:disabled { cursor: default; opacity: 0.55; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .buttons select { margin-bottom: 0; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0; padding-left: 18px; }
+    .guide output { display: block; margin-top: 2px; font-weight: 600; }
+    #net { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1px; width: 100%; max-width: 252px; margin: 8px auto 2px; }
+    #net span { aspect-ratio: 1; border-radius: 2px; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "rhodonite": "https://cdn.jsdelivr.net/npm/rhodonite@0.27.0/dist/esm/index.js",
+        "rapier3d": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="index.js?v=20261202a"></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="A robot hand with four fingers solves a 3 by 3 by 3 cube puzzle in its palm. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>Cube Solver Hand / 21 DOF</strong>
+      <span>Rhodonite + Rapier</span>
+      <span>Two-phase solver &middot; Friction grip &middot; Turning palm</span>
+    </div>
+  </main>
+  <aside aria-label="Cube Solver Hand controls">
+    <h1>Cube Solver Hand</h1>
+    <p id="status" role="status">Loading renderer and Rapier...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li>A solver plans about 20 face turns for any scrambled 3&times;3&times;3 cube puzzle.</li>
+        <li>The hand can turn one layer only: the bottom one, which sits in the cup of its palm. Four fingers hold the upper two layers by friction while the palm turns.</li>
+        <li>To reach another face, two fingers pinch the cube, lift it and roll it over between their pads. Nothing is attached to the fingers.</li>
+      </ol>
+      <span>Auto Demo stage</span>
+      <output id="demo-stage"></output>
+    </section>
+    <fieldset id="controls" disabled>
+      <section class="group" aria-label="Puzzle">
+        <h2>Puzzle</h2>
+        <div id="net" role="img" aria-label="The six faces of the cube, unfolded"></div>
+        <div class="metric"><span>State</span><output id="state"></output></div>
+        <div class="metric"><span>Plan</span><output id="plan"></output></div>
+        <div class="metric"><span>Current move</span><output id="current-move"></output></div>
+        <div class="metric"><span>Phase</span><output id="phase"></output></div>
+        <div class="metric"><span>Result</span><output id="result"></output></div>
+        <div class="metric"><span>Solved / failed</span><output id="counts"></output></div>
+      </section>
+      <section class="group" aria-label="Hand">
+        <h2>Hand</h2>
+        <div class="metric"><span>Pads on the cube</span><output id="contacts"></output></div>
+        <div class="metric"><span>Force of a pad</span><output id="grip"></output></div>
+        <div class="metric"><span>Layer out of line before it locked</span><output id="alignment"></output></div>
+        <div class="metric"><span>Largest slip between the pads in a roll</span><output id="slip"></output></div>
+        <div class="metric"><span>Cube off the middle of the cup</span><output id="offset"></output></div>
+        <div class="metric"><span>Turns / rolls of the cube</span><output id="actions"></output></div>
+      </section>
+      <section class="group" aria-label="Settings and manual moves">
+        <h2>Settings and manual moves</h2>
+        <label for="scramble">Scramble</label>
+        <select id="scramble"></select>
+        <label for="scenario">Scenario</label>
+        <select id="scenario"></select>
+        <label for="face">Turn a face</label>
+        <div class="buttons">
+          <select id="face" aria-label="Face"></select>
+          <select id="turn" aria-label="Direction"></select>
+        </div>
+        <div class="buttons" style="grid-template-columns: 1fr;">
+          <button id="move" type="button">Turn Face</button>
+        </div>
+        <div class="buttons">
+          <button id="next" type="button">Next Move</button>
+          <button id="solve" type="button">Solve</button>
+        </div>
+        <div class="buttons" style="grid-template-columns: 1fr;">
+          <button id="restart" type="button">New Scramble</button>
+        </div>
+      </section>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <div class="metric"><span>Simulation time</span><output id="time"></output></div>
+      <div class="buttons">
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <div class="buttons" style="grid-template-columns: 1fr;">
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, N. The joints of the fingers and the palm are torque-limited
+      Rapier motors, and each pad pushes with a limited force. The cube is a 3&times;3&times;3
+      puzzle of 0.18 m with its own colours. A layer turns on a hinge with friction and a detent,
+      and locks when it is in line. The hand knows the state of the puzzle; it has no camera.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>
