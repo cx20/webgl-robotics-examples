@@ -94,7 +94,7 @@ function createMaterials() {
     materials = {
         floor: createMaterial(app.engine, '#d7e0e6', { shadow: true }),
         shell: createMaterial(app.engine, '#294258'),
-        trim: createMaterial(app.engine, '#e6eff4'),
+        trim: createMaterial(app.engine, '#8fa3af'),
         left: createMaterial(app.engine, '#327ca0'),
         right: createMaterial(app.engine, '#dc8550'),
         support: createMaterial(app.engine, '#27836f'),
