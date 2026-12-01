@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1100" viewBox="0 0 600 1100" role="img" aria-labelledby="title desc">
+  <title id="title">協調ロボットシステムの構成</title>
+  <desc id="desc">6軸アーム2台、共有ワークスペース、組立フィクスチャ、ハンドオーバーポイントを示す概念図。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#f0f8ff"/><stop offset="1" stop-color="#f6f1ff"/></linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#6a5bd1"/></marker>
+  </defs>
+  <rect width="600" height="1100" fill="url(#bg)"/>
+  <g font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif" fill="#182744">
+    <text x="36" y="58" font-size="17" font-weight="700" fill="#6657ce">COLLABORATIVE ROBOTS / 01</text>
+    <text x="36" y="110" font-size="36" font-weight="800">協調ロボットの構成</text>
+    <text x="36" y="146" font-size="19" fill="#50637c">2台のアームが組立エリアを共有</text>
+
+    <rect x="28" y="180" width="544" height="595" rx="28" fill="#fff" stroke="#dce6f3" stroke-width="2"/>
+    <rect x="120" y="303" width="360" height="360" rx="32" fill="#f3efff" stroke="#9686ed" stroke-width="3" stroke-dasharray="10 8"/>
+    <rect x="166" y="320" width="268" height="44" rx="22" fill="#e1d9ff"/>
+    <text x="300" y="349" text-anchor="middle" font-size="19" font-weight="700" fill="#5945b3">共有ワークスペース</text>
+
+    <path d="M91 558 L111 493 L160 456 L192 474 L224 431" fill="none" stroke="#167cc4" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#e2f5ff" stroke="#167cc4" stroke-width="6"><circle cx="91" cy="558" r="13"/><circle cx="111" cy="493" r="13"/><circle cx="160" cy="456" r="13"/><circle cx="192" cy="474" r="11"/><circle cx="224" cy="431" r="9"/></g>
+    <rect x="48" y="565" width="89" height="23" rx="8" fill="#167cc4"/>
+    <path d="M228 423l14 -7 8 12 -12 7 M228 423l-1 -16 14 -3 2 13" fill="none" stroke="#167cc4" stroke-width="6" stroke-linecap="round"/>
+
+    <path d="M509 558 L489 493 L440 456 L408 474 L376 431" fill="none" stroke="#ef7d3f" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#fff2e5" stroke="#df6c31" stroke-width="6"><circle cx="509" cy="558" r="13"/><circle cx="489" cy="493" r="13"/><circle cx="440" cy="456" r="13"/><circle cx="408" cy="474" r="11"/><circle cx="376" cy="431" r="9"/></g>
+    <rect x="463" y="565" width="89" height="23" rx="8" fill="#df6c31"/>
+    <rect x="349" y="408" width="25" height="21" rx="5" fill="#df6c31" transform="rotate(-35 361 419)"/>
+    <path d="M349 419l-15 -4m15 4l-10 12" stroke="#df6c31" stroke-width="6" stroke-linecap="round"/>
+
+    <rect x="209" y="519" width="182" height="91" rx="14" fill="#284c66"/>
+    <rect x="226" y="501" width="148" height="62" rx="12" fill="#65c8b4"/>
+    <rect x="249" y="483" width="102" height="53" rx="8" fill="#d0eee4" stroke="#278f81" stroke-width="4"/>
+    <circle cx="269" cy="503" r="6" fill="#278f81"/><circle cx="331" cy="503" r="6" fill="#278f81"/>
+    <text x="300" y="585" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">組立フィクスチャ</text>
+
+    <circle cx="300" cy="414" r="32" fill="#ffdf72" stroke="#e5a817" stroke-width="4"/>
+    <path d="M282 414h36m-8-8 8 8-8 8m-20-16-8 8 8 8" fill="none" stroke="#785506" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="300" y="458" text-anchor="middle" font-size="16" font-weight="700" fill="#785506">受け渡し点</text>
+    <text x="300" y="703" text-anchor="middle" font-size="16" fill="#5a6480">部品と工具の動きを調整して作業</text>
+
+    <rect x="36" y="802" width="253" height="135" rx="20" fill="#e0f3ff"/>
+    <text x="56" y="838" font-size="23" font-weight="800" fill="#116da9">ロボット A</text>
+    <text x="56" y="869" font-size="18">6軸 ＋ グリッパー</text>
+    <text x="56" y="900" font-size="17" fill="#47617a">部品の把持・搬送</text>
+    <rect x="311" y="802" width="253" height="135" rx="20" fill="#fff0e4"/>
+    <text x="331" y="838" font-size="23" font-weight="800" fill="#b9541f">ロボット B</text>
+    <text x="331" y="869" font-size="18">6軸 ＋ 工具交換器</text>
+    <text x="331" y="900" font-size="17" fill="#775c52">部品の受取・締付</text>
+    <rect x="36" y="966" width="528" height="88" rx="18" fill="#342b70"/>
+    <text x="58" y="1001" font-size="18" font-weight="700" fill="#fff">調整役：タスク・ゾーン・同期を管理</text>
+    <text x="58" y="1030" font-size="16" fill="#e1dafa">両アームの干渉を避けて安全に連携</text>
+  </g>
+</svg>

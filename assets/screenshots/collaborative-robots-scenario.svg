@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200" viewBox="0 0 600 1200" role="img" aria-labelledby="title desc">
+  <title id="title">エンジンアセンブリの流れ</title>
+  <desc id="desc">ロボットAがフィクスチャから部品を搬送して待機点でロボットBに渡し、ロボットBが締付ステーションに運ぶシナリオ。</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#8878d9"/></marker></defs>
+  <rect width="600" height="1200" fill="#f6f7ff"/>
+  <g font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif" fill="#182744">
+    <text x="36" y="58" font-size="17" font-weight="700" fill="#6657ce">ASSEMBLY SCENARIO / 02</text>
+    <text x="36" y="110" font-size="34" font-weight="800">エンジン組立の流れ</text>
+    <text x="36" y="146" font-size="19" fill="#50637c">部品をつないで、次の工程へ</text>
+    <path d="M81 299V1001" stroke="#c7bff1" stroke-width="6" stroke-dasharray="5 9"/>
+
+    <rect x="110" y="190" width="454" height="210" rx="24" fill="#fff" stroke="#dce6f3" stroke-width="2"/>
+    <circle cx="81" cy="235" r="25" fill="#1786cc"/><text x="81" y="243" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">1</text>
+    <text x="138" y="231" font-size="24" font-weight="800">組立フィクスチャ</text>
+    <text x="138" y="260" font-size="16" fill="#667a91">Assembly Fixture</text>
+    <rect x="138" y="282" width="105" height="32" rx="16" fill="#d9f1ff"/>
+    <text x="190" y="304" text-anchor="middle" font-size="16" font-weight="700" fill="#116da9">ロボット A</text>
+    <text x="138" y="350" font-size="19">エンジン部品を把持して持ち上げる</text>
+    <text x="138" y="378" font-size="17" fill="#607289">B は工具の準備を並行して進める</text>
+
+    <path d="M335 407v37" stroke="#8878d9" stroke-width="4" marker-end="url(#arrow)"/>
+    <rect x="110" y="454" width="454" height="250" rx="24" fill="#fff" stroke="#dce6f3" stroke-width="2"/>
+    <circle cx="81" cy="499" r="25" fill="#e4a826"/><text x="81" y="507" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">2</text>
+    <text x="138" y="495" font-size="24" font-weight="800">待機点・受け渡し点</text>
+    <text x="138" y="524" font-size="16" fill="#667a91">Waiting Point / Handover Point</text>
+    <rect x="138" y="546" width="119" height="32" rx="16" fill="#fff0bf"/>
+    <text x="197" y="568" text-anchor="middle" font-size="16" font-weight="700" fill="#805800">A → B に受渡し</text>
+    <text x="138" y="613" font-size="19">A が部品を保持し、B が把持。</text>
+    <text x="138" y="642" font-size="19">B の把持確認後に A が離す。</text>
+    <text x="138" y="678" font-size="17" fill="#805800">両者の動作を同期してから退避</text>
+
+    <path d="M335 711v37" stroke="#8878d9" stroke-width="4" marker-end="url(#arrow)"/>
+    <rect x="110" y="758" width="454" height="210" rx="24" fill="#fff" stroke="#dce6f3" stroke-width="2"/>
+    <circle cx="81" cy="803" r="25" fill="#e77a3d"/><text x="81" y="811" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">3</text>
+    <text x="138" y="799" font-size="24" font-weight="800">締付ステーション</text>
+    <text x="138" y="828" font-size="16" fill="#667a91">Tightening Station</text>
+    <rect x="138" y="850" width="105" height="32" rx="16" fill="#ffeadb"/>
+    <text x="190" y="872" text-anchor="middle" font-size="16" font-weight="700" fill="#b9541f">ロボット B</text>
+    <text x="138" y="918" font-size="19">部品を固定し、工具を交換して締付</text>
+    <text x="138" y="946" font-size="17" fill="#607289">A は共有エリアから退避する</text>
+
+    <rect x="36" y="1020" width="528" height="130" rx="22" fill="#342b70"/>
+    <text x="60" y="1060" font-size="20" font-weight="700" fill="#fff">協調のポイント</text>
+    <text x="60" y="1093" font-size="18" fill="#eeeaff">独立作業は並列、共有エリアは調整。</text>
+    <text x="60" y="1123" font-size="18" fill="#eeeaff">受け渡しだけは両者の状態を同期。</text>
+  </g>
+</svg>
