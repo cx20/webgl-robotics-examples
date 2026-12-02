@@ -105,6 +105,58 @@ export function configurePhysics(app, timeStep) {
     }
 }
 
+// The force limit (N) of the motor of a slider joint, as PlayCanvas has to be
+// given it. PlayCanvas hands the limit to Bullet as it is, and this build of
+// Bullet multiplies it by the step rate where it should divide by it: a limit
+// of F pushes with F / step^2. With 1/240 s a limit meant as 35 N pushed with
+// up to 2 MN. (The limit of a hinge is scaled by PlayCanvas and is a torque.)
+export function sliderForceLimit(force, timeStep) {
+    return force * timeStep * timeStep;
+}
+
+// Lets a contact resist sliding in both directions of its plane. By default
+// Bullet solves the friction of a contact along one direction, that of the
+// sliding it sees, and an object held between two fingers creeps down at
+// about 2 cm/s however hard they press. This build of Ammo does not bind the
+// mode of the solver, so it is written into the memory of the settings:
+// btContactSolverInfoData of Bullet is a row of words of 4 bytes, of which
+// word 5 holds the iterations, word 15 the warm starting factor of 0.85 and
+// word 16 the mode. The checks make sure of that layout before the write.
+//
+// With friction in both directions, bodies that overlap have to be moved apart
+// without a speed. By default Bullet does that only for overlaps of more than
+// 4 cm and pushes smaller ones apart with a speed, against the friction of
+// the contacts: two Hanoi disks shook for a second after one was put on the
+// other, and the upper one turned by 22 degrees. So split impulse is used for
+// every overlap.
+const SOLVER_USE_WARMSTARTING = 4;
+const SOLVER_USE_2_FRICTION_DIRECTIONS = 16;
+const SOLVER_SIMD = 256;
+
+export function useTwoFrictionDirections(app) {
+    const info = app.systems.rigidbody.dynamicsWorld.getSolverInfo();
+    const words = Ammo.getPointer(info) >> 2;
+    const iterations = Ammo.HEAP32[words + 5];
+    info.set_m_numIterations(iterations + 1);
+    const follows = Ammo.HEAP32[words + 5] === iterations + 1;
+    info.set_m_numIterations(iterations);
+    const mode = Ammo.HEAP32[words + 16];
+    if (!follows || Math.abs(Ammo.HEAPF32[words + 15] - 0.85) > 1e-6 ||
+        (mode | SOLVER_USE_2_FRICTION_DIRECTIONS) !==
+            (SOLVER_USE_WARMSTARTING | SOLVER_USE_2_FRICTION_DIRECTIONS | SOLVER_SIMD)) {
+        throw new Error('The solver settings of this build of Ammo are not where the sample expects them.');
+    }
+    Ammo.HEAP32[words + 16] = mode | SOLVER_USE_2_FRICTION_DIRECTIONS;
+    info.set_m_splitImpulse(true);
+    info.set_m_splitImpulsePenetrationThreshold(0);
+}
+
+// Whether useTwoFrictionDirections() is in effect, for the tests.
+export function hasTwoFrictionDirections(app) {
+    const info = app.systems.rigidbody.dynamicsWorld.getSolverInfo();
+    return (Ammo.HEAP32[(Ammo.getPointer(info) >> 2) + 16] & SOLVER_USE_2_FRICTION_DIRECTIONS) !== 0;
+}
+
 export function createBoxBody(app, root, options) {
     const entity = new pc.Entity(options.name);
     entity.setPosition(options.position);

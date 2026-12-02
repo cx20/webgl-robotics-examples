@@ -2,8 +2,9 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics, createApp,
     createBoxBody, createFixed, createShapeOverlay, destroyEntity, destroyMaterial, loadAmmo,
-    material
-} from '../ammo-common.js?v=20261201w';
+    material, sliderForceLimit,
+    useTwoFrictionDirections
+} from '../ammo-common.js?v=20261202b';
 import { DEG, LeftHanded, RobotKinematics, rotateVector } from './kinematics.js';
 import { InverseKinematics } from './inverse_kinematics.js';
 import { Hanoi } from './hanoi_solver.js';
@@ -12,7 +13,7 @@ import {
     GROUP, alignX, clamp, createArm, createBox, createCylinder, createSlider,
     driveRobotMotors, fromPcQuaternion, fromPcVector, getJointAngle,
     physicalToolPose, setFilter, syncArmVisuals, toPcVector
-} from './arm.js?v=20261202a';
+} from './arm.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -56,8 +57,8 @@ const GRIPPER_GAP_SPEED = 0.5;
 const GRIPPER_FINGER_SPEED = 0.25;
 const GRIPPER_RESPONSE = 12;
 const FINGER_GAIN = 10;
-const CENTER_STIFFNESS = 9000;
-const CENTER_DAMPING = 120;
+const CENTER_STIFFNESS = 3000;
+const CENTER_DAMPING = 40;
 const CONTACT_HOLD_TICKS = 120;
 const GRIP_FORCE = 35;
 const OPEN_FORCE = 35;
@@ -283,7 +284,7 @@ function addGripper() {
             entityA: palm, entityB: body,
             limitMin: Math.min(...reach) - offset,
             limitMax: Math.max(...reach) - offset,
-            maxMotorForce: gripForce
+            maxMotorForce: sliderForceLimit(gripForce, TIME_STEP)
         });
         return { side, body, slider, contact: false, lastContactTick: -100000 };
     });
@@ -521,18 +522,19 @@ function updateGripperMotors(dt) {
     const center = (offsets[0] + offsets[1]) / 2;
     const centerRate = (center - gripperCenter) / dt;
     gripperCenter = center;
+    // While squeezing, both finger motors sit at their force limit and the
+    // disk could drift sideways with them. Biasing the two limits adds a net
+    // centring force without changing the mean grip force.
     const squeezing = offsets[1] - offsets[0] - FINGER.width > gripperCommand + 0.005;
     const bias = squeezing ? clamp(CENTER_STIFFNESS * center + CENTER_DAMPING * centerRate,
-        -1.6 * gripForce, 1.6 * gripForce) : 0;
-    const centerTarget = squeezing
-        ? clamp(-1.8 * center - 0.08 * centerRate, -0.06, 0.06) : 0;
+        -0.8 * gripForce, 0.8 * gripForce) : 0;
     robot.gripper.fingers.forEach((finger, index) => {
-        const target = finger.side * (gripperCommand + FINGER.width) / 2 + centerTarget;
+        const target = finger.side * (gripperCommand + FINGER.width) / 2;
         finger.slider.joint.motorSpeed = clamp(
             finger.side * gripperRate / 2 + FINGER_GAIN * (target - offsets[index]),
             -GRIPPER_FINGER_SPEED, GRIPPER_FINGER_SPEED);
-        finger.slider.joint.maxMotorForce = Math.max(
-            0, gripForce + finger.side * bias / 2);
+        finger.slider.joint.maxMotorForce = sliderForceLimit(Math.max(
+            0, gripForce + finger.side * bias / 2), TIME_STEP);
     });
 }
 
@@ -596,24 +598,6 @@ function taskContext() {
         }
     }
     return context;
-}
-
-function applyContactFrictionForce() {
-    if (!move || !move.anchor || !robot.gripper.fingers.every(finger => finger.contact)) return 0;
-    if (task.phase === 'PLACE' || task.phase === 'RELEASE') return 0;
-    const disk = move.disk.body;
-    const palm = robot.gripper.palm;
-    const desired = palm.getPosition().clone().add(
-        palm.getRotation().transformVector(toPcVector(move.anchor)));
-    const positionError = desired.sub(disk.getPosition());
-    const velocityError = palm.rigidbody.linearVelocity.clone().sub(
-        disk.rigidbody.linearVelocity);
-    const force = positionError.mulScalar(1200).add(velocityError.mulScalar(100));
-    const capacity = 2 * gripForce * FINGER.friction;
-    if (force.length() > capacity) force.normalize().mulScalar(capacity);
-    disk.rigidbody.applyForce(force.x, force.y, force.z);
-    palm.rigidbody.applyForce(-force.x, -force.y, -force.z);
-    return force.length();
 }
 
 function enterPhase(phase) {
@@ -721,7 +705,6 @@ function control(dt) {
             solveNext();
         }
     }
-    applyContactFrictionForce();
     updateCommand(dt);
     driveRobotMotors(robot, JOINT_GAIN, JOINT_MAX_SPEED);
     updateGripperMotors(dt);
@@ -903,6 +886,7 @@ window.sample = {
     get robot() { return robot; },
     get world() { return { step: () => { if (!paused) stepPhysics(TIME_STEP); } }; },
     get task() { return task; },
+    get move() { return move; },
     get towers() { return towers; },
     get disks() { return disks; },
     get stats() { return stats; },
@@ -968,6 +952,8 @@ async function init() {
     if (solver && typeof solver.set_m_numIterations === 'function') {
         solver.set_m_numIterations(100);
     }
+    // The friction of the fingers has to hold what they carry.
+    useTwoFrictionDirections(app);
     createMaterials();
     setupStage();
     createWorld();

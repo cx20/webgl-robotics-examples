@@ -31,21 +31,62 @@ export function runParallelGripperTests() {
             'The open fingers are not synchronized.', open);
         results.push({ test: 'Physical symmetric sliders', opening: s.getGripperOpening() });
 
+        // The force of each finger on the object is the grip force: the sum
+        // of the impulses of its contacts over one second. The limit of a
+        // slider motor was passed unscaled, and 35 N pushed with 234 N.
         reset();
-        s.advanceFixed(3);
+        s.advanceFixed(2);
+        const pushes = [0, 0];
+        const listeners = s.robot.gripper.fingers.map((finger, index) => {
+            const listener = result => {
+                if (result.other === s.robot.gripper.objectBody) {
+                    for (const contact of result.contacts) pushes[index] += contact.impulse;
+                }
+            };
+            finger.body.rigidbody.on('contact', listener);
+            return listener;
+        });
+        s.advanceFixed(1);
+        s.robot.gripper.fingers.forEach((finger, index) =>
+            finger.body.rigidbody.off('contact', listeners[index]));
         check(s.robot.gripper.fingers.every(finger => finger.contact) &&
             s.graspState === 'GRASPED', 'The strong grip did not establish contact.');
+        check(pushes.every(push => Math.abs(push - 35) < 1.5),
+            'A finger does not push with the grip force.', pushes);
         const liftPose = s.RobotKinematics.forward(s.LIFT_JOINTS);
         s.gripForce = 60;
         s.syncGripperControls();
         s.startLinearMove(liftPose, s.LINEAR_SPEED, false);
         s.advanceFixed(8);
-        check(s.robot.gripper.objectBody.getPosition().y > restHeight + 0.08 &&
-            s.graspState === 'GRASPED',
+        // The object used to creep down between the fingers at about 2 cm/s
+        // however hard they pressed: 165 mm in these 8 s.
+        check(s.robot.gripper.objectBody.getPosition().y > restHeight + s.LIFT_HEIGHT - 0.01 &&
+            s.graspState === 'GRASPED' && s.robot.gripper.slipDistance < 0.005,
         'The physical grasp did not lift and hold the object off the pedestal.',
         { height: s.robot.gripper.objectBody.getPosition().y,
             slip: s.robot.gripper.slipDistance });
-        results.push({ test: 'Contact friction grasp and lift', slip: s.robot.gripper.slipDistance });
+        results.push({ test: 'Contact friction grasp and lift', fingerForces: pushes.slice(),
+            slip: s.robot.gripper.slipDistance });
+
+        // Friction decides what a grip can carry: the object weighs 9.8 N.
+        // 8 N a finger carry it with a friction of 1.4 (22 N) and not with
+        // 0.2 (3.2 N).
+        const liftWith = (force, friction) => {
+            reset();
+            s.gripForce = force;
+            s.fingerFriction = friction;
+            s.syncGripperControls();
+            s.advanceFixed(3);
+            s.startLinearMove(liftPose, s.LINEAR_SPEED, false);
+            s.advanceFixed(6);
+            return { rise: s.robot.gripper.objectBody.getPosition().y - restHeight,
+                slip: s.robot.gripper.slipDistance };
+        };
+        const held = liftWith(8, 1.4);
+        const slipped = liftWith(8, 0.2);
+        check(held.rise > s.LIFT_HEIGHT - 0.01 && held.slip < 0.005 && slipped.rise < 0.01,
+            'The friction of the fingers does not decide what the grip carries.', { held, slipped });
+        results.push({ test: 'Finger friction', held, slipped });
 
         reset();
         s.advanceFixed(3);
@@ -56,16 +97,37 @@ export function runParallelGripperTests() {
             'Removing grip force did not make the object slip.', s.graspState);
         results.push({ test: 'Grip-force failure', state: s.graspState });
 
+        // Three cycles of the Auto Demo: the strong grip lifts without slip,
+        // the weak grip lets the object slide down onto the pedestal from the
+        // hover height, and every cycle ends with the object back at rest.
         s.resetSimulation();
-        s.advanceFixed(75, () => {
-            check(s.robot.bodies.every(body =>
-                Number.isFinite(body.getPosition().length())), 'A body diverged during Auto Demo.');
-        });
-        check(s.demoCycles >= 2 &&
-            Math.abs(s.robot.gripper.objectBody.getPosition().y - restHeight) < 0.01,
-        'Auto Demo did not repeat and return the object.',
-        { cycles: s.demoCycles, height: s.robot.gripper.objectBody.getPosition().y });
-        results.push({ test: 'Repeated Auto Demo', cycles: s.demoCycles });
+        let cycle = 0;
+        let strongSlip = 0;
+        let weakSlip = 0;
+        const ends = [];
+        for (let second = 0; second < 90 && s.demoCycles < 3; second += 0.25) {
+            s.advanceFixed(0.25, () => {
+                check(s.robot.bodies.every(body =>
+                    Number.isFinite(body.getPosition().length())), 'A body diverged during Auto Demo.');
+                const stage = document.getElementById('demo-stage').textContent;
+                if (stage === s.GRIPPER_STAGES[1]) {
+                    strongSlip = Math.max(strongSlip, s.robot.gripper.slipDistance);
+                } else if (stage === s.GRIPPER_STAGES[2]) {
+                    weakSlip = Math.max(weakSlip, s.robot.gripper.slipDistance);
+                }
+                if (s.demoCycles !== cycle) {
+                    cycle = s.demoCycles;
+                    ends.push(s.robot.gripper.objectBody.getPosition().y - restHeight);
+                }
+            });
+        }
+        check(s.demoCycles === 3 && ends.every(height => Math.abs(height) < 0.01),
+            'Auto Demo did not repeat and return the object.', { cycles: s.demoCycles, ends });
+        check(strongSlip < 0.005 && Math.abs(weakSlip - s.HOVER_HEIGHT) < 0.015,
+            'The Auto Demo does not show a firm lift and a slip of the hover height.',
+            { strongSlip, weakSlip });
+        results.push({ test: 'Repeated Auto Demo', cycles: s.demoCycles,
+            seconds: s.demoTime, strongSlip, weakSlip });
 
         const imports = JSON.parse(document.querySelector(
             'script[type="importmap"]').textContent).imports;
