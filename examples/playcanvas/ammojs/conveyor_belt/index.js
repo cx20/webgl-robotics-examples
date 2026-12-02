@@ -24,6 +24,12 @@ const DEFAULTS = { speed: 0.8, pitch: 0.5, scenario: 'normal' };
 const COLORS = { belt: '#666666', box: '#257de0' };
 const CHART_SECONDS = 8;
 const CHART_TICKS = 4;
+// The Babylon.js ArcRotateCamera (alpha -PI / 2 - 0.35, beta 1.08, radius
+// 6.4, target (0.25, 0.62, 0)) as the yaw and elevation of the mirrored orbit.
+const CAMERA_ALPHA = -Math.PI / 2 - 0.35;
+const CAMERA_BETA = 1.08;
+const CAMERA_YAW = Math.atan2(Math.cos(CAMERA_ALPHA), -Math.sin(CAMERA_ALPHA)) * 180 / Math.PI;
+const CAMERA_ELEVATION = 90 - CAMERA_BETA * 180 / Math.PI;
 const DEMO_STAGES = [
     { scenario: 'normal', seconds: 14,
         label: 'Stage 1: normal. The speed ratio spaces the boxes, and each one stops on the station.' },
@@ -79,6 +85,14 @@ function reportError(error) {
 
 function clamp(value, minimum, maximum) {
     return Math.min(Math.max(value, minimum), maximum);
+}
+
+// The layout keeps the left-handed numbers of the Babylon.js sample, where the
+// camera looks along +Z from the near side (-Z). PlayCanvas is right-handed,
+// so the scene is the Babylon.js scene mirrored in Z: the near side is +Z, and
+// the camera looks along -Z.
+function scenePoint(x, y, z) {
+    return new pc.Vec3(x, y, -z);
 }
 
 function quatFromZ(radians) {
@@ -217,7 +231,7 @@ function createStage() {
         farClip: 100
     });
     app.root.addChild(camera);
-    orbitCamera = setupOrbitCamera(camera, new pc.Vec3(0.25, 0.62, 0), 6.4);
+    orbitCamera = setupOrbitCamera(camera, scenePoint(0.25, 0.62, 0), 6.4);
     const floor = new pc.Entity('floor');
     floor.setPosition(0, -0.05, 0);
     floor.setLocalScale(14, 0.1, 12);
@@ -247,8 +261,8 @@ function createStage() {
 }
 
 function setupOrbitCamera(camera, target, radius) {
-    let yaw = 0.2;
-    let elevation = 29;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
     let distance = radius;
     let dragging = false;
     let x = 0;
@@ -288,8 +302,8 @@ function setupOrbitCamera(camera, target, radius) {
     update();
     return {
         reset: function () {
-            yaw = 0.2;
-            elevation = 29;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
             distance = radius;
             update();
         }
@@ -310,7 +324,7 @@ function createLine() {
     for (const side of [-1, 1]) {
         fixture('guide-' + (side < 0 ? 'near' : 'far'),
             new pc.Vec3(guideLength, 0.10, 0.02),
-            new pc.Vec3(INFEED.start + guideLength / 2, BELT.top + 0.03,
+            scenePoint(INFEED.start + guideLength / 2, BELT.top + 0.03,
                 side * (BELT.width / 2 + 0.012)),
             identity, GUIDE_FRICTION, materials.frame);
     }
@@ -326,14 +340,14 @@ function createLine() {
         fixture('chute-wall-' + (side < 0 ? 'near' : 'far'),
             new pc.Vec3(CHUTE.length, 0.10, 0.02),
             middle.clone().add(normal.clone().mulScalar(0.035))
-                .add(new pc.Vec3(0, 0, side * (BELT.width / 2 + 0.04))),
+                .add(scenePoint(0, 0, side * (BELT.width / 2 + 0.04))),
             slope, GUIDE_FRICTION, materials.frame);
     }
     for (const x of [INFEED.start + 0.15, INFEED.start + INFEED.length - 0.15,
         MAIN.start + 0.15, (MAIN.start + MAIN_END) / 2, MAIN_END - 0.15]) {
         for (const side of [-1, 1]) {
             decoration('leg', new pc.Vec3(0.06, BELT.top - BELT.thickness, 0.06),
-                new pc.Vec3(x, (BELT.top - BELT.thickness) / 2,
+                scenePoint(x, (BELT.top - BELT.thickness) / 2,
                     side * (BELT.width / 2 - 0.02)), materials.frame);
         }
     }
@@ -343,14 +357,14 @@ function createLine() {
     for (const [dx, dz, width, depth] of [[-0.4, 0, 0.03, 0.7], [0.4, 0, 0.03, 0.7],
         [0, -0.35, 0.8, 0.03], [0, 0.35, 0.8, 0.03]]) {
         decoration('bin-wall', new pc.Vec3(width, 0.26, depth),
-            new pc.Vec3(binX + dx, 0.13, dz), materials.frame);
+            scenePoint(binX + dx, 0.13, dz), materials.frame);
     }
     for (const side of [-1, 1]) {
         decoration('sensor-post', new pc.Vec3(0.04, 0.22, 0.04),
-            new pc.Vec3(SENSOR_X, BELT.top + 0.11,
+            scenePoint(SENSOR_X, BELT.top + 0.11,
                 side * (BELT.width / 2 + 0.06)), materials.sensor);
         decoration('station-post', new pc.Vec3(0.03, 0.34, 0.03),
-            new pc.Vec3(STATION_X, BELT.top + 0.17,
+            scenePoint(STATION_X, BELT.top + 0.17,
                 side * (BELT.width / 2 + 0.06)), materials.station);
     }
     decoration('station-bar', new pc.Vec3(0.03, 0.03, BELT.width + 0.15),
@@ -525,8 +539,8 @@ function control(dt) {
 
 function readSensor() {
     const hits = app.systems.rigidbody.raycastAll(
-        new pc.Vec3(SENSOR_X, sensorHeight(), -BELT.width / 2 - 0.06),
-        new pc.Vec3(SENSOR_X, sensorHeight(), BELT.width / 2 + 0.06),
+        scenePoint(SENSOR_X, sensorHeight(), -BELT.width / 2 - 0.06),
+        scenePoint(SENSOR_X, sensorHeight(), BELT.width / 2 + 0.06),
         { sort: true });
     const hit = hits.find(function (result) {
         return result.entity && result.entity.tags.has('conveyor-box');

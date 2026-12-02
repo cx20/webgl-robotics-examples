@@ -73,7 +73,9 @@ export function runHumanoidRobotTests() {
             phase: s.task.phase,
             reason: s.task.reason,
             seconds: s.task.time,
-            travel: s.torso.getPosition().z,
+            // The robot walks to -Z of the right-handed PlayCanvas world,
+            // the mirror of +Z in the left-handed Babylon.js sample.
+            travel: -s.torso.getPosition().z,
             slip: s.slip,
             maximumPitch: maximumPitch,
             contacts: s.legs.filter(function (leg) {

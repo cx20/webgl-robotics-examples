@@ -1185,10 +1185,20 @@ or task controller.
   world runs in fixed 1/240 s steps and the auto physics update is disabled, so
   the sample controller supplies every motor command immediately before Ammo
   advances a step.
-- **Hinge motors.** J1 turns about Y; J2 and J3 turn about the arm-chain Z
-  axis. PlayCanvas reports hinge speed in degrees per second and scales its
-  torque cap by the fixed timestep. The measured angle is unwrapped into each
-  joint's range, because J3 spans the Ammo wrap at +/-180 degrees.
+- **Mirrored Z.** Babylon.js is left-handed and PlayCanvas right-handed. As in
+  the three.js ports, the PlayCanvas scenes mirror Z: kinematics, task logic and
+  the numbers in the GUI stay in the left-handed frame of the Babylon.js
+  samples, and points are mirrored only where they meet the scene. A turn about
+  the axis (x, y, z) there is a turn about (-x, -y, z) here, by the same angle,
+  so a robot takes the same pose at the same joint angles, and each camera
+  starts at the mirror of the Babylon.js camera and sees the scene from the
+  same side. Most ports used to take the left-handed numbers as they were and
+  drew the mirror image of the Babylon.js scene.
+- **Hinge motors.** J1 turns about -Y, the mirror of +Y in Babylon.js; J2 and
+  J3 turn about the arm-chain Z axis. PlayCanvas reports hinge speed in degrees
+  per second and scales its torque cap by the fixed timestep. The measured
+  angle is unwrapped into each joint's range, because J3 spans the Ammo wrap at
+  +/-180 degrees.
 - **Additional constraints.** The six-axis arms and closed delta mechanism use
   Hinge and Fixed joints; grippers use Slider joints for the fingers; vacuum
   gripping adds a Fixed joint after a physical seal/force check; the Hanoi
@@ -1607,11 +1617,12 @@ WebGPU; no console errors were reported. Results include:
 | Sample group | Validation |
 |:--|:--|
 | 6 DOF arm / FK / IK / motor control / payload | Four FK presets, six independent arm targets, physical Hinge limits, four inverse-kinematics targets, sine/saturation controls, four payload stages and ten-minute arm/FK soaks passed. 6 DOF anchor separation stayed within 5.22 mm; continuous IK tracking stayed within 4.88 mm / 0.22 deg |
-| Parallel Gripper / Pick and Place / Vacuum Gripper / Tower of Hanoi | Physical slider contacts and force/friction failures ran; Pick and Place left the object on the tray within 3.8 mm with 17.2 mm worst in-grip slip, vacuum achieved 1.3 mm placement, and the verified three-disk Hanoi mode solved all seven moves with the ring threaded over real peg collision shapes |
-| Delta Robot / Mobile Robot / Quadruped / Humanoid | Closed-chain Delta tracking stayed within 3.38 mm; the mobile course finished in 20.3 s with 0.111 m odometry error; quadruped Crawl/Trot and low-friction/low-torque failures completed; the humanoid made six physical, contact-gated steps and finished a 1.056 m walk |
+| Parallel Gripper / Pick and Place / Vacuum Gripper / Tower of Hanoi | Physical slider contacts and force/friction failures ran; Pick and Place left the object on the tray within 4.5 mm with 18.3 mm worst in-grip slip, vacuum achieved 1.2 mm placement, and the verified three-disk Hanoi mode solved all seven moves with the ring threaded over real peg collision shapes |
+| Delta Robot / Mobile Robot / Quadruped / Humanoid | Closed-chain Delta tracking stayed within 3.38 mm; the mobile course finished in 20.2 s with 0.120 m odometry error; quadruped Crawl/Trot and low-friction/low-torque failures completed; the humanoid made six physical, contact-gated steps and finished a 1.055 m walk |
 | URDF Loader / Conveyor Belt / Fruit Sorting | Three built-in URDF models parsed and moved, the SCARA ink/slider paths ran, belt spacing was 0.9998 m at a 0.5 m pitch, and the normal fruit stage sorted 17 good fruit into the correct bins with zero wrong or lost fruit |
 | Renderer / cleanup | Every one of the 16 pages reported an actual WebGPU device and a populated Ammo world. Each focused suite exercised Reset; counts returned to the initial rigid bodies, collisions, joints and render components |
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
+| Same picture as Babylon.js | The places of meshes of the same name, at the start and while the sample runs, were compared with the Babylon.js sample. In all 18 samples they are the Babylon.js places with Z negated, not their mirror image, and the cameras of the 14 samples changed for this start at the mirror of the Babylon.js camera. Before, 12 samples were the mirror image, the Mobile Robot had its chassis and caster behind the axle, and the near and far guides of the Conveyor Belt had changed places. The boxes of the Hanoi rings used to be turned about Y the wrong way, up to 90 deg across their radius; they lie along it now. Forward Kinematics, Inverse Kinematics and Payload and Torque turn Euler angles in the order of Babylon.js now, so their panels show the pitch, yaw and roll of the Babylon.js sample |
 
 Ammo's Bullet constraints remain softer than the PhysX articulation at some
 high-load contacts. In particular, an engaged Hanoi disk can settle against the

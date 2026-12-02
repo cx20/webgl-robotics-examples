@@ -35,8 +35,10 @@ export function runVacuumGripperTests() {
         const normal = runScenario('normal', 30);
         const expectedForce = s.vacuumPressureKPa * 1000 *
             Math.PI * Math.pow(s.CUP_DIAMETER / 2, 2) * s.effectiveEfficiency;
+        // The Place pose is in the left-handed frame of the Babylon.js
+        // sample; the object is in the PlayCanvas scene, where Z is mirrored.
         const distance = Math.hypot(normal.object.x - s.placeObjectPose.position.x,
-            normal.object.z - s.placeObjectPose.position.z);
+            -normal.object.z - s.placeObjectPose.position.z);
         check(normal.state === 'SUCCESS' && normal.sawJoint && !normal.hold &&
             distance < 0.02 && Math.abs(normal.bottom - s.TRAY_HEIGHT) < 0.005 &&
             normal.speed < 0.02, 'Normal vacuum placement did not release on the tray.', normal);

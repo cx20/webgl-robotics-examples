@@ -28,7 +28,9 @@ export function runQuadrupedRobotTests() {
             state: s.task.state,
             failure: s.task.lastFailure,
             elapsed: s.task.elapsed,
-            forward: s.robot.chassisBody.getPosition().z,
+            // The robot walks to -Z of the right-handed PlayCanvas world,
+            // the mirror of +Z in the left-handed Babylon.js sample.
+            forward: -s.robot.chassisBody.getPosition().z,
             commanded: s.gaitGenerator.state.commandedDistance,
             slip: s.slipDistance,
             height: s.robot.chassisBody.getPosition().y,

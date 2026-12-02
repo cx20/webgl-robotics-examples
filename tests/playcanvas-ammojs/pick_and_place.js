@@ -45,7 +45,9 @@ export function runPickAndPlaceTests() {
 
         const normal = runScenario('normal', 30);
         const place = s.placeObjectPose.position;
-        const distance = Math.hypot(normal.object.x - place.x, normal.object.z - place.z);
+        // The Place pose is in the left-handed frame of the Babylon.js
+        // sample; the object is in the PlayCanvas scene, where Z is mirrored.
+        const distance = Math.hypot(normal.object.x - place.x, -normal.object.z - place.z);
         check(normal.state === 'SUCCESS' && normal.objectBottom >= s.TRAY_HEIGHT - 0.005 &&
             distance < 0.01 && normal.speed < 0.02 && normal.contacts.every(contact => !contact),
         'The normal task did not leave the object on the Place tray.', normal);

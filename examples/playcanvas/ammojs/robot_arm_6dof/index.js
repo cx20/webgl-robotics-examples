@@ -16,6 +16,10 @@ const JOINT_SPECS = [
     { name: 'J5', label: 'Wrist pitch', min: -120, max: 120, home: 25, torque: 20, speed: 60, color: '#d14f7f', axis: 'z' },
     { name: 'J6', label: 'Wrist roll', min: -170, max: 170, home: 0, torque: 12, speed: 75, color: '#c77f16', axis: 'y' }
 ];
+// Joint axes in the frame of the link before the joint. The scene mirrors Z
+// against the left-handed Babylon.js sample, so a turn about -Y here is the
+// turn about +Y there, and the arm takes the same pose at the same angles.
+const AXES = { y: new pc.Vec3(0, -1, 0), z: new pc.Vec3(0, 0, 1) };
 const POSES = {
     home: [0, -25, 60, 20, 25, 0],
     ready: [0, -55, 105, 0, 35, 0],
@@ -24,6 +28,11 @@ const POSES = {
 };
 const DEMO_AMPLITUDES = [75, 35, 55, 100, 70, 110];
 const DEMO_FREQUENCIES = [0.25, 0.34, 0.42, 0.50, 0.57, 0.64];
+// The Babylon.js ArcRotateCamera (alpha -PI / 2.5, beta PI / 2.9, radius 5.6)
+// with Z mirrored: yaw = atan2(cos alpha, -sin alpha), elevation = 90 deg - beta.
+const CAMERA_YAW = 18;
+const CAMERA_ELEVATION = 90 - 180 / 2.9;
+const CAMERA_RADIUS = 5.6;
 const JOINT_GAIN = 16;
 const JOINT_MAX_SPEED = 2.5;
 const FOLLOW_RATE = 6;
@@ -79,7 +88,7 @@ function localPoint(body, point) {
 }
 
 function axisOf(spec) {
-    return spec.axis === 'y' ? pc.Vec3.UP.clone() : pc.Vec3.BACK.clone();
+    return AXES[spec.axis].clone();
 }
 
 function axisRotation(axis, angle) {
@@ -119,9 +128,9 @@ function createGrid() {
 }
 
 function setupOrbitCamera(target) {
-    let yaw = 0;
-    let elevation = 18;
-    let radius = 5.6;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
+    let radius = CAMERA_RADIUS;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -160,9 +169,9 @@ function setupOrbitCamera(target) {
     update();
     return {
         reset: function () {
-            yaw = 0;
-            elevation = 18;
-            radius = 5.6;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
+            radius = CAMERA_RADIUS;
             update();
         }
     };

@@ -3,7 +3,7 @@ import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
 } from '../ammo-common.js?v=20261201w';
-import * as QuadrupedKinematics from './quadruped_kinematics.js?v=20261130c';
+import * as QuadrupedKinematics from './quadruped_kinematics.js?v=20261202a';
 import * as QuadrupedGait from './gait_controller.js?v=20261130c';
 import { QuadrupedTask } from './task_state_machine.js?v=20261130c';
 
@@ -34,6 +34,12 @@ const GROUP_LEG = 2;
 const GROUP_FOOT = 8;
 const GROUP_GROUND = 16;
 const COLORS = ['#387ace', '#e89538', '#20a69a', '#d14f7f'];
+// The hinges turn about -X, the X axis of the Babylon.js sample mirrored, so
+// their angles, limits and motor speeds keep the signs of that sample.
+const HINGE_FRAME = new pc.Quat().setFromEulerAngles(0, 180, 0);
+// The Babylon.js ArcRotateCamera (alpha -PI / 5, beta PI / 2.6), mirrored.
+const CAMERA_YAW = 90 - 180 / 5;
+const CAMERA_ELEVATION = 90 - 180 / 2.6;
 const canvas = document.getElementById('c');
 const materials = {};
 let app;
@@ -71,6 +77,17 @@ function clamp(value, minimum, maximum) {
 
 function rotate(vector, rotation) {
     return rotation.clone().transformVector(vector.clone());
+}
+
+// QuadrupedKinematics, the gait, the task and the numbers in the panel keep
+// the left-handed frame of the Babylon.js sample (forward +Z, left -X).
+// PlayCanvas is right-handed, so Z is mirrored where they meet the scene.
+function scenePoint(point) {
+    return new pc.Vec3(point.x, point.y, -point.z);
+}
+
+function leftPoint(point) {
+    return new pc.Vec3(point.x, point.y, -point.z);
 }
 
 function addBody(root, options) {
@@ -211,8 +228,8 @@ function createTrail(root, name, mat) {
 }
 
 function createOrbitCamera(target, radius) {
-    let yaw = -24;
-    let elevation = 24;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
     let distance = radius;
     let dragging = false;
     let x = 0;
@@ -251,8 +268,8 @@ function createOrbitCamera(target, radius) {
     return {
         reset: function () {
             target.set(0, 0.6, 0);
-            yaw = -24;
-            elevation = 24;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
             distance = radius;
             update();
         },
@@ -338,12 +355,13 @@ function createQuadruped() {
     const home = QuadrupedKinematics.home;
     const homePose = QuadrupedKinematics.forward(home.hip, home.knee);
     QuadrupedKinematics.legs.forEach(function (spec, index) {
-        const hipPoint = new pc.Vec3(
+        const hipLeft = new pc.Vec3(
             spec.x * QuadrupedKinematics.geometry.hipX,
             QuadrupedKinematics.geometry.hipHeight,
             spec.z * QuadrupedKinematics.geometry.hipZ);
-        const kneePoint = hipPoint.clone().add(homePose.knee);
-        const footPoint = hipPoint.clone().add(homePose.foot);
+        const hipPoint = scenePoint(hipLeft);
+        const kneePoint = scenePoint(hipLeft.clone().add(homePose.knee));
+        const footPoint = scenePoint(hipLeft.clone().add(homePose.foot));
         const legMaterial = [
             materials.frontLeft, materials.frontRight,
             materials.rearLeft, materials.rearRight
@@ -370,6 +388,7 @@ function createQuadruped() {
             pc.JOINTTYPE_HINGE, hipPoint, {
                 entityA: upper,
                 entityB: chassis,
+                rotation: HINGE_FRAME,
                 properties: {
                     enableLimits: true,
                     limits: new pc.Vec2(
@@ -383,6 +402,7 @@ function createQuadruped() {
             pc.JOINTTYPE_HINGE, kneePoint, {
                 entityA: lower,
                 entityB: upper,
+                rotation: HINGE_FRAME,
                 properties: {
                     enableLimits: true,
                     limits: new pc.Vec2(
@@ -448,7 +468,7 @@ function createQuadruped() {
             contact: false,
             lastContactTick: -10000,
             targetMarker: targetMarker,
-            targetFoot: footPoint.clone(),
+            targetFoot: leftPoint(footPoint),
             targetHip: home.hip,
             targetKnee: home.knee,
             phase: 0,
@@ -500,13 +520,14 @@ function createQuadruped() {
     task.reset(scenario);
 }
 
+// A positive angle swings a link forward, to +Z of the left-handed frame.
 function getJointAngle(leg, type) {
     if (type === 'hip') {
-        const direction = rotate(pc.Vec3.UP, leg.upper.getRotation());
+        const direction = leftPoint(rotate(pc.Vec3.UP, leg.upper.getRotation()));
         return Math.atan2(direction.z, -direction.y) / DEG;
     }
-    const upperDirection = rotate(pc.Vec3.UP, leg.upper.getRotation());
-    const lowerDirection = rotate(pc.Vec3.UP, leg.lower.getRotation());
+    const upperDirection = leftPoint(rotate(pc.Vec3.UP, leg.upper.getRotation()));
+    const lowerDirection = leftPoint(rotate(pc.Vec3.UP, leg.lower.getRotation()));
     const upperAngle = Math.atan2(upperDirection.z, -upperDirection.y);
     const lowerAngle = Math.atan2(lowerDirection.z, -lowerDirection.y);
     return (lowerAngle - upperAngle) / DEG;
@@ -548,13 +569,14 @@ function updateFootTargets(dt) {
         }
         leg.phase = target.phase;
         leg.contactExpected = target.contactExpected;
-        const hipWorld = bodyPosition.clone().add(rotate(new pc.Vec3(
+        const hipWorld = bodyPosition.clone().add(rotate(scenePoint(new pc.Vec3(
             leg.spec.x * geometry.hipX,
             geometry.hipHeight - BODY_HEIGHT,
-            leg.spec.z * geometry.hipZ), bodyRotation));
-        leg.targetFoot = hipWorld.clone().add(rotate(
-            new pc.Vec3(0, relativeY, target.relativeZ), bodyRotation));
-        leg.targetMarker.setPosition(leg.targetFoot);
+            leg.spec.z * geometry.hipZ)), bodyRotation));
+        const targetFoot = hipWorld.clone().add(rotate(
+            scenePoint(new pc.Vec3(0, relativeY, target.relativeZ)), bodyRotation));
+        leg.targetFoot = leftPoint(targetFoot);
+        leg.targetMarker.setPosition(targetFoot);
     });
 }
 
@@ -563,7 +585,7 @@ function stepPhysics(dt) {
         leg.contact =
             physicsTicks - leg.lastContactTick <= CONTACT_HOLD_TICKS;
     });
-    const position = robot.chassisBody.getPosition();
+    const position = leftPoint(robot.chassisBody.getPosition());
     const bodySpeed = robot.chassisBody.rigidbody.linearVelocity.length();
     task.update(dt, {
         contacts: robot.legs.filter(function (leg) {
@@ -614,13 +636,13 @@ function supportMargin() {
     const feet = robot.legs.filter(function (leg) {
         return leg.contact;
     }).map(function (leg) {
-        const point = leg.foot.getPosition();
+        const point = leftPoint(leg.foot.getPosition());
         return { x: point.x, z: point.z };
     });
     if (feet.length < 2) {
         return NaN;
     }
-    const body = robot.chassisBody.getPosition();
+    const body = leftPoint(robot.chassisBody.getPosition());
     if (feet.length === 2) {
         const edgeX = feet[1].x - feet[0].x;
         const edgeZ = feet[1].z - feet[0].z;
@@ -656,10 +678,10 @@ function syncVisuals() {
         overlay.entity.setRotation(overlay.body.getRotation());
     });
     robot.legs.forEach(function (leg) {
-        const hip = new pc.Vec3(
+        const hip = scenePoint(new pc.Vec3(
             leg.spec.x * QuadrupedKinematics.geometry.hipX,
             QuadrupedKinematics.geometry.hipHeight - BODY_HEIGHT,
-            leg.spec.z * QuadrupedKinematics.geometry.hipZ);
+            leg.spec.z * QuadrupedKinematics.geometry.hipZ));
         robot.jointAxes[leg.index].setPosition(
             robot.chassisBody.getPosition().clone().add(
                 rotate(hip, robot.chassisBody.getRotation())));
@@ -673,7 +695,7 @@ function syncVisuals() {
 }
 
 function updateReadouts() {
-    const body = robot.chassisBody.getPosition();
+    const body = leftPoint(robot.chassisBody.getPosition());
     const euler = robot.chassisBody.getEulerAngles();
     const contacts = robot.legs.filter(function (leg) {
         return leg.contact;
@@ -682,8 +704,9 @@ function updateReadouts() {
         [body.x, body.y, body.z].map(function (value) {
             return value.toFixed(2);
         }).join(' / ') + ' m';
+    // Mirrored, a turn about X changes sign and a turn about Z does not.
     document.getElementById('body-angles').textContent =
-        euler.x.toFixed(1) + ' / ' + euler.z.toFixed(1) + ' deg';
+        (-euler.x).toFixed(1) + ' / ' + euler.z.toFixed(1) + ' deg';
     document.getElementById('body-speed').textContent =
         robot.chassisBody.rigidbody.linearVelocity.length().toFixed(2) + ' m/s';
     document.getElementById('contact-count').textContent =

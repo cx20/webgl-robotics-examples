@@ -12,8 +12,18 @@ const JOINT_SPECS = [
     { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 90, speed: 45, color: '#e89538' },
     { name: 'J3', label: 'Elbow pitch', min: -135, max: 135, home: 60, torque: 45, speed: 45, color: '#20a69a' }
 ];
+// Joint axes. The scene mirrors Z against the left-handed Babylon.js sample,
+// so a yaw about -Y here is the yaw about +Y there, a pitch about Z stays a
+// pitch about Z, and the arm takes the same pose at the same angles.
+const YAW_AXIS = new pc.Vec3(0, -1, 0);
+const PITCH_AXIS = new pc.Vec3(0, 0, 1);
 const DEMO_AMPLITUDES = [85, 25, 35];
 const DEMO_FREQUENCIES = [0.35, 0.5, 0.65];
+// The Babylon.js ArcRotateCamera (alpha -PI / 2.5, beta PI / 2.8, radius 5.2)
+// with Z mirrored: yaw = atan2(cos alpha, -sin alpha), elevation = 90 deg - beta.
+const CAMERA_YAW = 18;
+const CAMERA_ELEVATION = 90 - 180 / 2.8;
+const CAMERA_RADIUS = 5.2;
 const JOINT_GAIN = 16;
 const JOINT_MAX_SPEED = 2.5;
 const FOLLOW_RATE = 6;
@@ -141,9 +151,9 @@ function createStage() {
 }
 
 function setupOrbitCamera(target) {
-    let yaw = 0;
-    let elevation = 18;
-    let radius = 5.2;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
+    let radius = CAMERA_RADIUS;
     let dragging = false;
     let previousX = 0;
     let previousY = 0;
@@ -182,9 +192,9 @@ function setupOrbitCamera(target) {
     update();
     return {
         reset: function () {
-            yaw = 0;
-            elevation = 18;
-            radius = 5.2;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
+            radius = CAMERA_RADIUS;
             update();
         }
     };
@@ -217,9 +227,9 @@ function createRobot() {
     const jointEntities = [];
     const identity = new pc.Quat();
     const shoulder = new pc.Vec3(0, 0.60, 0);
-    const upperRotation = quaternion(pc.Vec3.BACK, JOINT_SPECS[1].home);
+    const upperRotation = quaternion(PITCH_AXIS, JOINT_SPECS[1].home);
     const foreRotation = quaternion(
-        pc.Vec3.BACK, JOINT_SPECS[1].home + JOINT_SPECS[2].home);
+        PITCH_AXIS, JOINT_SPECS[1].home + JOINT_SPECS[2].home);
     const elbow = add(shoulder, rotate(new pc.Vec3(0, 1.20, 0), upperRotation));
     const wrist = add(elbow, rotate(new pc.Vec3(0, 1.00, 0), foreRotation));
 
@@ -327,12 +337,14 @@ function createRobot() {
         return record;
     }
 
+    // A hinge turns about the X axis of its frame: these Euler angles turn
+    // that axis onto YAW_AXIS and PITCH_AXIS.
     joint(JOINT_SPECS[0], base, turntable,
-        new pc.Vec3(0, 0.30, 0), pc.Vec3.UP, new pc.Vec3(0, 0, 90));
+        new pc.Vec3(0, 0.30, 0), YAW_AXIS, new pc.Vec3(0, 0, -90));
     joint(JOINT_SPECS[1], turntable, upper,
-        shoulder, pc.Vec3.BACK, new pc.Vec3(0, -90, 0));
+        shoulder, PITCH_AXIS, new pc.Vec3(0, -90, 0));
     joint(JOINT_SPECS[2], upper, fore,
-        elbow, pc.Vec3.BACK, new pc.Vec3(0, -90, 0));
+        elbow, PITCH_AXIS, new pc.Vec3(0, -90, 0));
     const fixed = createFixed(root, {
         name: 'tool-fixed',
         position: wrist,
@@ -341,8 +353,8 @@ function createRobot() {
         entityB: fore
     });
     jointEntities.push(fixed);
-    cover('J2-cover', upper, shoulder, pc.Vec3.BACK, materials.cover);
-    cover('J3-cover', fore, elbow, pc.Vec3.BACK, materials.cover);
+    cover('J2-cover', upper, shoulder, PITCH_AXIS, materials.cover);
+    cover('J3-cover', fore, elbow, PITCH_AXIS, materials.cover);
 
     addOverlay(base, 'base-shape', 'box', new pc.Vec3(0.85, 0.30, 0.85));
     addOverlay(turntable, 'rotating-base-shape', 'cylinder',

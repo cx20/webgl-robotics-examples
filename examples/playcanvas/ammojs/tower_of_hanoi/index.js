@@ -12,7 +12,7 @@ import {
     GROUP, alignX, clamp, createArm, createBox, createCylinder, createSlider,
     driveRobotMotors, fromPcQuaternion, fromPcVector, getJointAngle,
     physicalToolPose, setFilter, syncArmVisuals, toPcVector
-} from './arm.js?v=20261201w';
+} from './arm.js?v=20261202a';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -176,8 +176,12 @@ function setupStage() {
         material: materials.floor, castShadows: false
     });
     setFilter(floor, GROUP.world, GROUP.object | GROUP.gripper | GROUP.arm);
-    const target = new pc.Vec3(0, 0.95, -0.8);
-    let yaw = 0, elevation = 18, distance = 5.2, dragging = false, lastX = 0, lastY = 0;
+    // The ArcRotateCamera of the Babylon.js sample (alpha -PI / 2 - 0.85,
+    // beta 1.18, radius 5, target (0, 1, -0.85)) with Z mirrored: the camera
+    // stands in front of the table, with the robot behind it.
+    const target = toPcVector(new LeftHanded.Vector3(0, 1.0, -0.85));
+    let yaw = -0.85 / DEG, elevation = 90 - 1.18 / DEG, distance = 5.0;
+    let dragging = false, lastX = 0, lastY = 0;
     const update = () => {
         const azimuth = yaw * DEG, pitch = elevation * DEG;
         camera.setPosition(
@@ -317,12 +321,13 @@ function createTable() {
     const bodies = [];
     bodies.push(createStaticBox('table',
         new pc.Vec3(TABLE.width, TABLE.height, TABLE.depth),
-        new pc.Vec3(0, TABLE.height / 2, TABLE.z), materials.table,
+        toPcVector(new LeftHanded.Vector3(0, TABLE.height / 2, TABLE.z)), materials.table,
         { group: GROUP.table, mask: GROUP.object | GROUP.gripper | GROUP.arm }));
     addShape(bodies[0], 'box', new pc.Vec3(TABLE.width, TABLE.height, TABLE.depth));
     for (let index = 0; index < PEG_X.length; index++) {
         const peg = new pc.Entity('peg-' + PEG_NAMES[index]);
-        peg.setPosition(PEG_X[index], TABLE.height + PEG.height / 2, TABLE.z);
+        peg.setPosition(toPcVector(new LeftHanded.Vector3(
+            PEG_X[index], TABLE.height + PEG.height / 2, TABLE.z)));
         peg.addComponent('render', { type: 'cylinder', material: materials.peg });
         peg.setLocalScale(PEG.radius * 2, PEG.height, PEG.radius * 2);
         peg.addComponent('collision', {
@@ -342,7 +347,7 @@ function createDisk(size, level) {
     const halfStep = Math.PI / DISK.segments;
     const reach = outer * Math.cos(halfStep);
     const body = new pc.Entity('disk-' + size);
-    body.setPosition(PEG_X[0], diskHeight(level), TABLE.z);
+    body.setPosition(toPcVector(new LeftHanded.Vector3(PEG_X[0], diskHeight(level), TABLE.z)));
     worldRoot.addChild(body);
     const overlays = [];
     for (let index = 0; index < DISK.segments; index++) {
@@ -350,9 +355,10 @@ function createDisk(size, level) {
         const radial = (DISK.hole + reach) / 2;
         const sizeVector = new pc.Vec3(
             reach - DISK.hole, DISK.thickness, 2 * outer * Math.sin(halfStep));
-        const position = new pc.Vec3(
-            radial * Math.cos(angle), 0, radial * Math.sin(angle));
+        // A turn about +Y takes +X to (cos, 0, -sin): the piece lies along
+        // its radius.
         const rotation = new pc.Quat().setFromAxisAngle(pc.Vec3.UP, angle / DEG);
+        const position = rotation.transformVector(new pc.Vec3(radial, 0, 0));
         const piece = new pc.Entity('disk-' + size + '-piece-' + index);
         piece.setLocalPosition(position);
         piece.setLocalRotation(rotation);
@@ -537,12 +543,12 @@ function gripPoint() {
 }
 
 function diskPosition(disk) {
-    const position = disk.body.getPosition();
+    const position = fromPcVector(disk.body.getPosition());
     return { x: position.x, z: position.z };
 }
 
 function axisOffset(disk, peg) {
-    const position = disk.body.getPosition();
+    const position = fromPcVector(disk.body.getPosition());
     return Math.hypot(position.x - PEG_X[peg], position.z - TABLE.z);
 }
 
@@ -920,17 +926,15 @@ window.sample = {
     physicalToolPosition, getJointAngle, taskContext,
     setDemo, setPhysicsShapes, resetSimulation, updateReadouts,
     shiftDisk(disk, dx, dz) {
-        const position = disk.body.getPosition().clone().add(new pc.Vec3(dx, 0, dz));
+        const position = disk.body.getPosition().clone().add(
+            toPcVector(new LeftHanded.Vector3(dx, 0, dz)));
         disk.body.rigidbody.teleport(position);
         disk.body.rigidbody.linearVelocity = new pc.Vec3();
         disk.body.rigidbody.angularVelocity = new pc.Vec3();
     },
     raycast(from, to) {
-        const result = app.systems.rigidbody.raycastFirst(
-            new pc.Vec3(from.x, from.y, from.z),
-            new pc.Vec3(to.x, to.y, to.z));
-        return result ? new LeftHanded.Vector3(
-            result.point.x, result.point.y, result.point.z) : null;
+        const result = app.systems.rigidbody.raycastFirst(toPcVector(from), toPcVector(to));
+        return result ? fromPcVector(result.point) : null;
     },
     counts,
     advanceFixed(seconds, inspect) {

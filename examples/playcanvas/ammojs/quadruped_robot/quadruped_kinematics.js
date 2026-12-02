@@ -2,6 +2,8 @@ import * as pc from 'playcanvas';
 
 const DEG = Math.PI / 180;
 
+// These numbers use the left-handed frame of the Babylon.js sample: forward
+// is +Z and the left legs are at -X. index.js mirrors Z for the scene.
 export const geometry = {
     upperLength: 0.48,
     lowerLength: 0.48,
