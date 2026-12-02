@@ -4,12 +4,12 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL,
     FixedStepLoop, addVector, createApp, createMaterial, createMesh,
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
-    localPoint, normalizeVector, quaternionFromAxis, quaternionMultiply,
+    localPoint, mirrorAxis, mirrorPoint, mirrorRotation, quaternionFromAxis,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import {
     HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, WalkingTask, legAngles
-} from './walking_task.js?v=20261201c';
+} from './walking_task.js?v=20261202b';
 
 const DT = 1 / 240;
 const ANKLE_HEIGHT = 0.045;
@@ -65,19 +65,6 @@ function vectorLength(value) {
     return Math.hypot(value.x, value.y, value.z);
 }
 
-function alignFromY(direction) {
-    const normalized = normalizeVector(direction);
-    const axis = { x: normalized.z, y: 0, z: -normalized.x };
-    const length = vectorLength(axis);
-    if (length < 1e-6) {
-        return quaternionFromAxis(point(1, 0, 0),
-            normalized.y < 0 ? 180 : 0);
-    }
-    return quaternionFromAxis(point(
-        axis.x / length, axis.y / length, axis.z / length),
-    Math.acos(clamp(normalized.y, -1, 1)) / DEG);
-}
-
 function quaternionToEuler(rotation) {
     const x = Math.atan2(
         2 * (rotation.w * rotation.x + rotation.y * rotation.z),
@@ -107,23 +94,19 @@ function createMaterials() {
 }
 
 function makeBody(options) {
-    const physical = createRigidBody(world, options);
-    const mesh = createMesh(app.engine, {
-        type: 'box',
-        size: options.size,
-        position: options.position,
-        rotation: options.rotation,
-        material: options.material
-    });
-    setEntityPose(mesh, physical.body);
+    // WalkingTask uses +Z forward; the native body and mesh walk along -Z.
+    const native = { ...options, position: mirrorPoint(options.position),
+        rotation: mirrorRotation(options.rotation) };
+    const physical = createRigidBody(world, native);
+    const mesh = createMesh(app.engine, native);
     const record = {
         ...physical,
         mesh,
         options,
         name: options.name,
-        getPosition() { return this.body.translation(); },
-        getRotation() { return this.body.rotation(); },
-        getEulerAngles() { return quaternionToEuler(this.body.rotation()); }
+        getPosition() { return mirrorPoint(this.body.translation()); },
+        getRotation() { return mirrorRotation(this.body.rotation()); },
+        getEulerAngles() { return quaternionToEuler(this.getRotation()); }
     };
     const adapter = {};
     Object.defineProperties(adapter, {
@@ -134,8 +117,8 @@ function makeBody(options) {
                 record.collider.setMass(record.mass);
             }
         },
-        linearVelocity: { get() { return record.body.linvel(); } },
-        angularVelocity: { get() { return record.body.angvel(); } }
+        linearVelocity: { get() { return mirrorPoint(record.body.linvel()); } },
+        angularVelocity: { get() { return mirrorAxis(record.body.angvel()); } }
     });
     record.rigidbody = adapter;
     return record;
@@ -153,31 +136,19 @@ function body(name, size, position, rotation, mass, material, extra = {}) {
 }
 
 function createHinge(parent, child, pivot,
-    limitMinimum, limitMaximum, torque, type) {
-    const axis = point(1, 0, 0);
+    minimum, maximum, torque) {
+    const nativePivot = mirrorPoint(pivot);
+    const axis = mirrorAxis(point(1, 0, 0));
     const data = RAPIER.JointData.revoluteWithAxes(
-        localPoint(parent.body, pivot),
-        localPoint(child.body, pivot),
+        localPoint(parent.body, nativePivot),
+        localPoint(child.body, nativePivot),
         localAxis(parent.body, axis),
         localAxis(child.body, axis));
-    let minimum;
-    let maximum;
-    if (type === 'hip') {
-        minimum = (180 - limitMaximum) * DEG;
-        maximum = (180 - limitMinimum) * DEG;
-    } else if (type === 'knee') {
-        minimum = -limitMaximum * DEG;
-        maximum = -limitMinimum * DEG;
-    } else {
-        minimum = -270 * DEG;
-        maximum = -90 * DEG;
-    }
     data.limitsEnabled = true;
-    data.limits = [Math.min(minimum, maximum), Math.max(minimum, maximum)];
+    data.limits = [minimum, maximum];
     const joint = world.createImpulseJoint(
         data, parent.body, child.body, true);
-    joint.setLimits(Math.min(minimum, maximum),
-        Math.max(minimum, maximum));
+    joint.setLimits(minimum, maximum);
     joint.setContactsEnabled(false);
     joint.configureMotorModel(RAPIER.MotorModel.ForceBased);
     joint.setMotorMaxForce(torque);
@@ -185,12 +156,13 @@ function createHinge(parent, child, pivot,
 }
 
 function createPlanarGuide(torsoBody, floor, pivot) {
+    const nativePivot = mirrorPoint(pivot);
     const lock = RAPIER.JointAxesMask.LinX |
         RAPIER.JointAxesMask.AngY | RAPIER.JointAxesMask.AngZ;
     const joint = world.createImpulseJoint(
         RAPIER.JointData.generic(
-            localPoint(torsoBody.body, pivot),
-            localPoint(floor.body, pivot),
+            localPoint(torsoBody.body, nativePivot),
+            localPoint(floor.body, nativePivot),
             localAxis(torsoBody.body, point(1, 0, 0)), lock),
         torsoBody.body, floor.body, true);
     joint.setContactsEnabled(false);
@@ -214,7 +186,8 @@ function marker(material, radius) {
 function createAxis(position, material) {
     return createMesh(app.engine, {
         type: 'cylinder', radius: 0.007, height: 0.28,
-        position, rotation: quaternionFromAxis(point(0, 0, 1), 90),
+        position: mirrorPoint(position),
+        rotation: quaternionFromAxis(point(0, 0, 1), 90),
         material
     });
 }
@@ -224,7 +197,7 @@ function createJointHub(position) {
         type: 'cylinder',
         radius: JOINT_HUB_DIAMETER / 2,
         height: JOINT_HUB_LENGTH,
-        position,
+        position: mirrorPoint(position),
         rotation: quaternionFromAxis(point(0, 0, 1), 90),
         material: materials.shell
     });
@@ -252,20 +225,10 @@ function setPose(entity, position, rotation) {
     }
 }
 
-function linkDirection(angle, length) {
-    return point(0, -length * Math.cos(angle),
-        length * Math.sin(angle));
-}
-
-function linkBody(name, start, end, width, mass, material) {
-    const direction = {
-        x: end.x - start.x, y: end.y - start.y, z: end.z - start.z
-    };
-    return body(name, point(width, LINK_LENGTH, width), {
-        x: (start.x + end.x) * 0.5,
-        y: (start.y + end.y) * 0.5,
-        z: (start.z + end.z) * 0.5
-    }, alignFromY(direction), mass, material, {
+function linkBody(name, start, rotation, width, mass, material) {
+    const offset = rotateVector(point(0, -LINK_LENGTH / 2, 0), rotation);
+    return body(name, point(width, LINK_LENGTH, width),
+        addVector(start, offset), rotation, mass, material, {
         group: GROUP_LEG, mask: 0,
         linearDamping: 0.02, angularDamping: 0.04
     });
@@ -275,21 +238,25 @@ function addCover(name, size, offset, material) {
     const entity = createMesh(app.engine, {
         type: 'box', size: point(size.x, size.y, size.z), material
     });
-    robot.covers.push({ entity, offset: point(...offset) });
+    robot.covers.push({ entity, offset: mirrorPoint(point(...offset)) });
     robot.visualEntities.push(entity);
 }
 
 function createLeg(name, x, legMaterial) {
     const home = legAngles(0, 0);
     const hipPoint = point(x, HIP_HEIGHT, 0);
-    const upperEnd = addVector(hipPoint,
-        linkDirection(home[0], LINK_LENGTH));
-    const lowerEnd = addVector(upperEnd, linkDirection(
-        home[0] + home[1], LINK_LENGTH));
+    // Like Babylon, each link points down its local -Y axis. The negative
+    // home hip angle bends the knee toward +Z of the walking frame.
+    const upperRotation = quaternionFromAxis(point(1, 0, 0), home[0] / DEG);
+    const lowerRotation = quaternionFromAxis(point(1, 0, 0),
+        (home[0] + home[1]) / DEG);
+    const down = point(0, -LINK_LENGTH, 0);
+    const upperEnd = addVector(hipPoint, rotateVector(down, upperRotation));
+    const lowerEnd = addVector(upperEnd, rotateVector(down, lowerRotation));
     const thigh = linkBody(
-        name + '-thigh', hipPoint, upperEnd, 0.115, 0.9, legMaterial);
+        name + '-thigh', hipPoint, upperRotation, 0.115, 0.9, legMaterial);
     const shin = linkBody(
-        name + '-shin', upperEnd, lowerEnd, 0.095, 0.65, legMaterial);
+        name + '-shin', upperEnd, lowerRotation, 0.095, 0.65, legMaterial);
     const sole = body(name + '-sole',
         point(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH),
         lowerEnd, IDENTITY, 0.55, legMaterial, {
@@ -299,12 +266,11 @@ function createLeg(name, x, legMaterial) {
         });
     const lowTorque = scenario === 'low-torque';
     const hip = createHinge(torso, thigh, hipPoint,
-        -1.55 / DEG, 0.8 / DEG, lowTorque ? 1 : 90, 'hip');
+        -1.55, 0.8, lowTorque ? 1 : 90);
     const knee = createHinge(thigh, shin, upperEnd,
-        0, 2.5 / DEG, lowTorque ? 1 : 80, 'knee');
+        0, 2.5, lowTorque ? 1 : 80);
     const ankle = createHinge(shin, sole, lowerEnd,
-        -1.55 / DEG, 1.2 / DEG,
-        lowTorque ? 1 : 65, 'ankle');
+        -1.55, 1.2, lowTorque ? 1 : 65);
     const pivots = [hipPoint, upperEnd, lowerEnd];
     const children = [thigh, shin, sole];
     const joints = [hip, knee, ankle].map(function (joint, index) {
@@ -317,7 +283,7 @@ function createLeg(name, x, legMaterial) {
             child: children[index],
             parent: [torso, thigh, shin][index],
             pivotLocal: localPoint(
-                children[index].body, pivots[index])
+                children[index].body, mirrorPoint(pivots[index]))
         };
     });
     const axisEntities = pivots.map(function (pivot) {
@@ -417,22 +383,6 @@ function createWorld() {
     task = new WalkingTask(scenario, TORSO_HEIGHT);
 }
 
-function jointAngle(record) {
-    if (record.child === legs?.[0]?.foot ||
-        record.child === legs?.[1]?.foot) {
-        return quaternionToEuler(record.child.body.rotation()).x * DEG -
-            globalLinkAngle(record.parent);
-    }
-    if (record.child === torso) return 0;
-    return globalLinkAngle(record.child);
-}
-
-function globalLinkAngle(record) {
-    const direction = rotateVector(
-        point(0, 1, 0), record.body.rotation());
-    return Math.atan2(direction.z, -direction.y);
-}
-
 function control(dt) {
     for (const leg of legs) {
         if (hasContact(leg.foot)) leg.lastContact = ticks;
@@ -445,22 +395,16 @@ function control(dt) {
     }
     const velocity = torso.body.linvel();
     speed = vectorLength(velocity);
-    const pose = torso.body.translation();
-    const pitch = quaternionToEuler(torso.body.rotation()).x * DEG;
-    const pitchRate = torso.body.angvel().x;
+    const pose = torso.getPosition();
+    const pitch = torso.getEulerAngles().x * DEG;
+    const pitchRate = torso.rigidbody.angularVelocity.x;
     task.update(dt, legs, { position: pose, pitch }, speed, slip);
     legs.forEach(function (leg, legIndex) {
         const target = task.targets[legIndex];
-        const angles = legAngles(-target.z, target.lift);
+        const angles = legAngles(target.z, target.lift);
         leg.joints.forEach(function (motor, jointIndex) {
-            const measured = jointIndex === 0
-                ? globalLinkAngle(motor.child) -
-                    quaternionToEuler(torso.body.rotation()).x * DEG
-                : jointIndex === 1
-                    ? globalLinkAngle(motor.child) -
-                        globalLinkAngle(motor.parent)
-                    : quaternionToEuler(motor.child.body.rotation()).x * DEG -
-                        globalLinkAngle(motor.parent);
+            const measured = (motor.child.getEulerAngles().x -
+                motor.parent.getEulerAngles().x) * DEG;
             let rate = (angles[jointIndex] - motor.previous) / dt +
                 JOINT_GAIN * (angles[jointIndex] - measured);
             if (jointIndex === 2 && leg.contact) {
@@ -468,22 +412,8 @@ function control(dt) {
             }
             motor.previous = angles[jointIndex];
             const limitedRate = clamp(rate, -8, 8);
-            let coordinate;
-            let coordinateRate;
-            if (jointIndex === 0) {
-                coordinate = (Math.PI - angles[0]);
-                coordinateRate = -limitedRate;
-            } else if (jointIndex === 1) {
-                coordinate = -angles[1];
-                coordinateRate = -limitedRate;
-            } else {
-                coordinate = angles[0] + angles[1] - Math.PI;
-                const hipRate = (angles[0] - leg.joints[0].previous) / dt;
-                const kneeRate = (angles[1] - leg.joints[1].previous) / dt;
-                coordinateRate = hipRate + kneeRate + limitedRate * 0.15;
-            }
             motor.joint.configureMotor(
-                coordinate, coordinateRate,
+                angles[jointIndex], limitedRate,
                 JOINT_STIFFNESS, JOINT_DAMPING);
             motor.joint.setMotorMaxForce(motor.torque);
             motor.child.body.wakeUp();
@@ -562,7 +492,7 @@ function physicalJointPivot(joint) {
 }
 
 function updateView() {
-    const torsoPosition = torso.body.translation();
+    const torsoPosition = torso.getPosition();
     element('phase').textContent =
         paused ? task.phase + ' (paused)' : task.phase;
     element('contacts').textContent = legs.filter(function (leg) {
@@ -575,7 +505,7 @@ function updateView() {
     element('time').textContent = task.time.toFixed(2) + ' s';
     element('travel').textContent = torsoPosition.z.toFixed(2) + ' m';
     element('speed').textContent =
-        torso.body.linvel().z.toFixed(2) + ' m/s';
+        forwardSpeed().toFixed(2) + ' m/s';
     element('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     element('reason').textContent = task.reason;
     element('renderer-label').textContent = app.renderer;
@@ -606,7 +536,7 @@ function resetSimulation() {
     stage.resetCamera();
 }
 
-function forwardSpeed() { return torso.body.linvel().z; }
+function forwardSpeed() { return torso.rigidbody.linearVelocity.z; }
 
 function ghostFoot(index) {
     legs[index].foot.contactDisabled = true;
@@ -709,7 +639,9 @@ async function init() {
     await loadRapier();
     app = await createApp(canvas,
         new URLSearchParams(location.search).get('renderer') || 'auto');
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, {
+        alpha: 0.34, beta: 1.33, radius: 3.2, target: [0, 0.72, 0.35], nearest: 1.8, farthest: 7
+    });
     createMaterials();
     loop = new FixedStepLoop(DT, stepPhysics);
     resetSimulation();

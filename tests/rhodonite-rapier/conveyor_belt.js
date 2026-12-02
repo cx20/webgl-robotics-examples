@@ -73,6 +73,13 @@ export function runConveyorBeltTests() {
         });
 
         reset('normal');
+        const guides = {};
+        s.world.bodies.forEach(function (body) {
+            if (body.userData) guides[body.userData.name] = body.translation().z;
+        });
+        check(guides['guide-near'] > 0 && guides['chute-wall-near'] > 0 &&
+            guides['guide-far'] < 0 && guides['chute-wall-far'] < 0,
+        'The near belt and chute guides must face native +Z.', guides);
         s.advanceFixed(24);
         const errors = s.stats.stationErrors;
         const spacing = s.stats.spacings;

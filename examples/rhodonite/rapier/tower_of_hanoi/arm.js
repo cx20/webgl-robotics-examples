@@ -2,10 +2,11 @@ import Rn from 'rhodonite';
 import RAPIER from 'rapier3d';
 import {
     DEG, addVector, createHinge, createMesh, createRigidBody, jointAngle,
-    jointAnchorGap, localAxis, localPoint, normalizeVector,
+    jointAnchorGap, localAxis, localPoint, mirrorAxis, mirrorPoint,
+    mirrorRotation, normalizeVector,
     quaternionFromAxis, quaternionInverse, quaternionMultiply, rotateVector,
     setEntityPose, subtractVector
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import {
     LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -45,11 +46,11 @@ export function rotateKinematicLocal(vector, rotation) {
 }
 
 export function fromBodyVector(value) {
-    return kVector(value);
+    return kVector(mirrorPoint(value));
 }
 
 export function fromBodyQuaternion(value) {
-    return kQuaternion(value);
+    return kQuaternion(mirrorRotation(value));
 }
 
 function packGroups(group, mask) {
@@ -70,8 +71,8 @@ function bodyVolume(type, dimensions) {
 export function createBody(app, world, options) {
     const physical = createRigidBody(world, {
         type: options.type,
-        position: options.position,
-        rotation: options.rotation || point(0, 0, 0),
+        position: mirrorPoint(options.position),
+        rotation: options.rotation && mirrorRotation(options.rotation),
         size: options.size,
         radius: options.radius,
         height: options.height,
@@ -88,12 +89,10 @@ export function createBody(app, world, options) {
         size: options.size,
         radius: options.radius,
         height: options.height,
-        position: options.position,
-        rotation: options.rotation,
         material: options.material
     });
     setEntityPose(mesh, physical.body);
-    const record = {
+    return withBodyAccessors({
         ...physical,
         name: options.name,
         type: options.type,
@@ -104,32 +103,29 @@ export function createBody(app, world, options) {
             radius: options.radius,
             height: options.height
         },
-        mass: options.mass,
-        getPosition() {
-            return kVector(this.body.translation());
-        },
-        getRotation() {
-            return kQuaternion(this.body.rotation());
-        }
-    };
+        mass: options.mass
+    });
+}
+
+// Keep task and UI values in the Babylon.js frame; raw Rapier bodies and
+// Rhodonite entities share the reflected frame.
+function withBodyAccessors(record) {
+    record.getPosition = () => fromBodyVector(record.body.translation());
+    record.getRotation = () => fromBodyQuaternion(record.body.rotation());
     Object.defineProperty(record, 'rigidbody', {
         enumerable: true,
         value: {
             get linearVelocity() {
-                return kVector(record.body.linvel());
+                return fromBodyVector(record.body.linvel());
             },
             set linearVelocity(value) {
-                record.body.setLinvel({
-                    x: value.x, y: value.y, z: value.z
-                }, true);
+                record.body.setLinvel(mirrorPoint(value), true);
             },
             get angularVelocity() {
-                return kVector(record.body.angvel());
+                return kVector(mirrorAxis(record.body.angvel()));
             },
             set angularVelocity(value) {
-                record.body.setAngvel({
-                    x: value.x, y: value.y, z: value.z
-                }, true);
+                record.body.setAngvel(mirrorAxis(value), true);
             },
             get mass() {
                 return record.body.mass();
@@ -145,14 +141,12 @@ export function createBody(app, world, options) {
                 record.collider.setFriction(Number(value));
             },
             applyForce(x, y, z) {
-                record.body.addForce({ x, y, z }, true);
+                record.body.addForce(mirrorPoint({ x, y, z }), true);
             },
             teleport(position, rotation) {
-                record.body.setTranslation({
-                    x: position.x, y: position.y, z: position.z
-                }, true);
+                record.body.setTranslation(mirrorPoint(position), true);
                 if (rotation) {
-                    record.body.setRotation(rotation, true);
+                    record.body.setRotation(mirrorRotation(rotation), true);
                 }
             }
         }
@@ -161,7 +155,11 @@ export function createBody(app, world, options) {
 }
 
 export function createStaticWorldBody(world, options) {
-    return createRigidBody(world, options);
+    return createRigidBody(world, {
+        ...options,
+        position: mirrorPoint(options.position),
+        rotation: options.rotation && mirrorRotation(options.rotation)
+    });
 }
 
 function midpoint(start, rotation, length) {
@@ -204,6 +202,10 @@ function syncEntity(entity, position, rotation) {
         rotation.x, rotation.y, rotation.z, rotation.w);
 }
 
+export function setKinematicPose(entity, position, rotation) {
+    syncEntity(entity, mirrorPoint(position), mirrorRotation(rotation));
+}
+
 function createOverlay(app, record, name, type, scale, material) {
     const entity = createMesh(app.engine, {
         type,
@@ -231,13 +233,15 @@ function createAxis(app, material, parent, pivot, worldAxis) {
 }
 
 export function createFixedJoint(world, options) {
-    const worldFrame = options.rotation || options.bodyA.rotation();
+    const position = mirrorPoint(options.position);
+    const worldFrame = options.rotation
+        ? mirrorRotation(options.rotation) : options.bodyA.rotation();
     const inverseA = quaternionInverse(options.bodyA.rotation());
     const inverseB = quaternionInverse(options.bodyB.rotation());
     const params = RAPIER.JointData.fixed(
-        localPoint(options.bodyA, options.position),
+        localPoint(options.bodyA, position),
         quaternionMultiply(inverseA, worldFrame),
-        localPoint(options.bodyB, options.position),
+        localPoint(options.bodyB, position),
         quaternionMultiply(inverseB, worldFrame));
     const joint = world.createImpulseJoint(
         params, options.bodyA, options.bodyB, true);
@@ -246,10 +250,11 @@ export function createFixedJoint(world, options) {
 }
 
 export function createPrismaticJoint(world, options) {
+    const position = mirrorPoint(options.position);
     const params = RAPIER.JointData.prismatic(
-        localPoint(options.bodyA, options.position),
-        localPoint(options.bodyB, options.position),
-        localAxis(options.bodyA, options.axis));
+        localPoint(options.bodyA, position),
+        localPoint(options.bodyB, position),
+        localAxis(options.bodyA, mirrorPoint(options.axis)));
     params.limitsEnabled = true;
     params.limits = [options.limitMin, options.limitMax];
     const joint = world.createImpulseJoint(
@@ -377,13 +382,14 @@ export function createArm(options) {
         const parentRotation = index === 0
             ? new LeftHanded.Quaternion()
             : forward.frames[index - 1].rotation;
-        const axis = axisInFrame(spec, parentRotation);
+        const pivot = mirrorPoint(pivots[index]);
+        const axis = mirrorAxis(axisInFrame(spec, parentRotation));
         const referenceLocal = spec.axis === 'y' ? point(1, 0, 0) : point(0, 1, 0);
         const referenceWorld = rotateVector(referenceLocal, parent.body.rotation());
         const hinge = createHingeJoint(world, {
             bodyA: parent.body,
             bodyB: child.body,
-            position: pivots[index],
+            position: pivot,
             axis,
             referenceAxis: referenceWorld,
             limitMin: spec.min - angles[index],
@@ -400,17 +406,17 @@ export function createArm(options) {
             command: angles[index],
             commandRate: 0,
             torque: spec.torque,
-            pivot: pivots[index],
+            pivot,
             localAxis: localAxis(parent.body, axis),
-            anchorA: localPoint(child.body, pivots[index]),
-            anchorB: localPoint(parent.body, pivots[index]),
+            anchorA: localPoint(child.body, pivot),
+            anchorB: localPoint(parent.body, pivot),
             referenceAxis: referenceLocal
         };
         joints.push(record);
         jointEntities.push(record.joint);
         const axisEntity = createAxis(
             app, materials[spec.name.toLowerCase()],
-            parent, pivots[index], axis);
+            parent, pivot, axis);
         axes.push(axisEntity);
         visualEntities.push(axisEntity.entity);
     }
@@ -564,9 +570,9 @@ export function createFrame(app, materials, size, target = false) {
 
 export function syncFrame(frame, position, rotation) {
     for (const axis of frame.axes) {
-        syncEntity(axis.entity,
+        setKinematicPose(axis.entity,
             addVector(position, rotateKinematicLocal(axis.local, rotation)),
-            kQuaternion(rotation));
+            rotation);
     }
 }
 
@@ -587,8 +593,9 @@ export function createTrail(app, material, count = 160) {
         entities: points,
         add(position) {
             const pointEntity = points[this.index];
+            const world = mirrorPoint(position);
             pointEntity.position = Rn.Vector3.fromCopy3(
-                position.x, position.y, position.z);
+                world.x, world.y, world.z);
             pointEntity.getSceneGraph().isVisible = this.visible;
             this.index = (this.index + 1) % points.length;
             this.size = Math.min(this.size + 1, points.length);
@@ -620,10 +627,11 @@ export function setCollisionGroups(record, group, mask) {
 }
 
 export function createCompoundBody(world, options) {
+    const position = mirrorPoint(options.position);
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(
-            options.position.x, options.position.y, options.position.z)
-        .setRotation(options.rotation || { x: 0, y: 0, z: 0, w: 1 })
+        .setTranslation(position.x, position.y, position.z)
+        .setRotation(options.rotation
+            ? mirrorRotation(options.rotation) : { x: 0, y: 0, z: 0, w: 1 })
         .setLinearDamping(options.linearDamping ?? 0.06)
         .setAngularDamping(options.angularDamping ?? 0.3);
     const body = world.createRigidBody(bodyDesc);
@@ -638,14 +646,14 @@ export function createCompoundBody(world, options) {
             packGroups(options.group ?? 0xffff, options.mask ?? 0xffff));
     }
     const collider = world.createCollider(colliderDesc, body);
-    return {
+    return withBodyAccessors({
         body,
         collider,
         mass: options.mass,
         name: options.name,
         type: 'compound',
         halfExtents: options.halfExtents
-    };
+    });
 }
 
 export function bodyMass(record) {

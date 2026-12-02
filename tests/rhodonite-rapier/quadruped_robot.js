@@ -62,6 +62,17 @@ export function runQuadrupedRobotTests() {
         s.scenario = 'normal';
         s.resetSimulation();
         s.setDemo(false);
+        for (const leg of s.robot.legs) {
+            const hipZ = leg.spec.z * k.geometry.hipZ;
+            const footZ = hipZ + homePose.foot.z;
+            check(Math.abs(s.robot.jointAxes[leg.index].position.z + hipZ) < 1e-5 &&
+                Math.abs(leg.foot.body.translation().z + footZ) < 1e-5 &&
+                Math.abs(leg.target.position.z + footZ) < 1e-5 &&
+                Math.abs(leg.targetFoot.z - footZ) < 1e-5 &&
+                Math.abs(s.getJointAngle(leg, 'hip') - k.home.hip) < 0.001 &&
+                Math.abs(s.getJointAngle(leg, 'knee') - k.home.knee) < 0.001,
+            'Leg pivots, foot targets or angles are in the wrong frame.', leg.spec.name);
+        }
         s.gait = 'stand';
         s.advanceFixed(8);
         const stand = s.robot.chassisBody.getPosition();
@@ -75,6 +86,9 @@ export function runQuadrupedRobotTests() {
         results.push({ test: 'Physical four-foot stand', passed: true });
 
         const normal = runScenario('normal', 48);
+        check(s.robot.chassisBody.body.translation().z < -1.6 &&
+            s.robot.bodyMarker.position.z < -1.6,
+        'Positive forward travel did not move the chassis and its marker along native -Z.');
         check(normal.state === 'SUCCESS' &&
             normal.forward > 1.6 &&
             normal.forward > 0.68 * normal.commanded &&

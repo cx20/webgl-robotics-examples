@@ -2,11 +2,11 @@ import Rn from 'rhodonite';
 import RAPIER from 'rapier3d';
 import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL,
-    FixedStepLoop, addVector, createApp, createMaterial, createMesh,
+    FixedStepLoop, createApp, createMaterial, createMesh,
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
-    localPoint, quaternionFromAxis, refreshEntities, render, rotateVector,
+    localPoint, mirrorPoint, quaternionFromAxis, refreshEntities, render, rotateVector,
     setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import * as DifferentialDrive from './differential_drive.js?v=20261201a';
 import { MobileTask } from './task_state_machine.js?v=20261201a';
 
@@ -272,14 +272,14 @@ function initializeGoals() {
     allGoalsReached = false;
     obstacleStopped = false;
     if (scenario === 'obstacle') {
-        goals = [point(0, 0, 4)];
+        goals = [point(0, 0, -4)];
     } else if (scenario === 'spin') {
         goals = [point(0, 0, 0)];
     } else {
         goals = [
-            point(0, 0, 2.2),
-            point(1.8, 0, 3.0),
-            point(1.8, 0, 0.9),
+            point(0, 0, -2.2),
+            point(1.8, 0, -3.0),
+            point(1.8, 0, -0.9),
             point(0, 0, 0)
         ];
     }
@@ -333,7 +333,7 @@ function createWorld() {
     }
 
     const chassis = box('robot-chassis', point(0.82, 0.30, 1.12),
-        point(0, 0.42, -AXLE_OFFSET),
+        mirrorPoint(point(0, 0.42, -AXLE_OFFSET)),
         CHASSIS_MASS + payloadMass, materials.chassis, {
             friction: 0.75, linearDamping: 0.08,
             angularDamping: 0.30,
@@ -344,7 +344,9 @@ function createWorld() {
     robot.bodies.push(chassis);
     robot.visualEntities.push(chassis.mesh);
 
-    const wheelRotation = quaternionFromAxis(point(0, 0, 1), 90);
+    // Rotation about Z is unchanged by reflection. The native +X hinge
+    // rolls forward (+Z here, -Z in the task) at positive motor speed.
+    const wheelRotation = quaternionFromAxis(point(0, 0, 1), -90);
     for (const spec of [
         { name: 'left-wheel', side: -1, material: materials.left },
         { name: 'right-wheel', side: 1, material: materials.right }
@@ -380,7 +382,7 @@ function createWorld() {
         robot.axes.push({ entity: axis, body: wheel });
     }
 
-    const casterPosition = point(0, 0.12, -0.46 - AXLE_OFFSET);
+    const casterPosition = mirrorPoint(point(0, 0.12, -0.46 - AXLE_OFFSET));
     const caster = sphere('caster-wheel', 0.12, casterPosition,
         0.25, materials.caster, {
             friction: 0.3, group: GROUP_WHEEL,
@@ -437,7 +439,7 @@ function axleDirection() {
 
 function getPhysicalYaw() {
     const forward = forwardDirection();
-    return DifferentialDrive.wrapAngle(Math.atan2(forward.x, forward.z));
+    return DifferentialDrive.wrapAngle(Math.atan2(-forward.x, forward.z));
 }
 
 function getPhysicalPoseVector() {
@@ -446,53 +448,37 @@ function getPhysicalPoseVector() {
 }
 
 function getPhysicalPose() {
-    const value = getPhysicalPoseVector();
+    const value = mirrorPoint(getPhysicalPoseVector());
     return { x: value.x, z: value.z, yaw: physicalYaw };
 }
 
 function updateSensors() {
     const forward = forwardDirection();
-    const pose = getPhysicalPoseVector();
+    const pose = robot.chassisBody.body.translation();
     const origin = {
         x: pose.x + forward.x * 0.62,
         y: 0.32,
         z: pose.z + forward.z * 0.62
     };
     sensorDistances = [-25, 0, 25].map(function (degrees, index) {
-        const angle = degrees * DEG;
-        const direction = {
-            x: Math.sin(physicalYaw + angle),
-            y: 0,
-            z: Math.cos(physicalYaw + angle)
-        };
+        const direction = rotateVector(forward,
+            quaternionFromAxis(point(0, 1, 0), -degrees));
         let value = SENSOR_LENGTH;
-        if (robot.obstacles.length) {
-            try {
-                const hit = world.castRay(
-                    new RAPIER.Ray(origin, direction),
-                    SENSOR_LENGTH, true, undefined, undefined,
-                    undefined, undefined,
-                    function (collider) {
-                        return collider === robot.obstacles[0].collider;
-                    });
-                if (hit) value = hit.timeOfImpact;
-            } catch (error) {
-                const obstacle = robot.obstacles[0].body.translation();
-                const front = obstacle.z - 0.225;
-                value = clamp((front - origin.z) /
-                    Math.max(0.05, direction.z), 0, SENSOR_LENGTH);
-            }
+        const ray = new RAPIER.Ray(origin, direction);
+        for (const obstacle of robot.obstacles) {
+            const hit = obstacle.collider.castRay(ray, value, true);
+            if (hit >= 0) value = hit;
         }
         const entity = robot.view.sensorRays[index];
         const center = {
             x: origin.x + direction.x * value * 0.5,
-            y: origin.y,
+            y: origin.y + direction.y * value * 0.5,
             z: origin.z + direction.z * value * 0.5
         };
         entity.position = Rn.Vector3.fromCopy3(center.x, center.y, center.z);
+        const rotation = alignFromY(direction);
         entity.rotation = Rn.Quaternion.fromCopy4(
-            alignFromY(direction).x, alignFromY(direction).y,
-            alignFromY(direction).z, alignFromY(direction).w);
+            rotation.x, rotation.y, rotation.z, rotation.w);
         entity.scale = Rn.Vector3.fromCopy3(1, value, 1);
         return value;
     });
@@ -516,11 +502,11 @@ function updateOdometry(dt) {
     })[1];
     const calculated = DifferentialDrive.twist(
         actualWheelSpeedLeft, actualWheelSpeedRight);
-    const heading = odometry.yaw - calculated.angular * dt * 0.5;
-    odometry.x += Math.sin(heading) * calculated.linear * dt;
-    odometry.z += Math.cos(heading) * calculated.linear * dt;
+    const heading = odometry.yaw + calculated.angular * dt * 0.5;
+    odometry.x -= Math.sin(heading) * calculated.linear * dt;
+    odometry.z -= Math.cos(heading) * calculated.linear * dt;
     odometry.yaw = DifferentialDrive.wrapAngle(
-        odometry.yaw - calculated.angular * dt);
+        odometry.yaw + calculated.angular * dt);
     odometry.distance += Math.abs(calculated.linear * dt);
 }
 
@@ -567,7 +553,7 @@ function controllerCommand() {
             goals[index + 1].z - goals[index].z);
     }
     const headingError = DifferentialDrive.wrapAngle(
-        Math.atan2(dx, dz) - physicalYaw);
+        Math.atan2(-dx, -dz) - physicalYaw);
     let linear = Math.min(MAX_LINEAR_SPEED,
         brakingSpeed(remaining, LINEAR_ACCELERATION)) *
         Math.max(0.1, Math.cos(headingError));
@@ -598,7 +584,7 @@ function updateWheelMotors(dt) {
     commandAngular += clamp(desired.angular - commandAngular,
         -ANGULAR_ACCELERATION * dt, ANGULAR_ACCELERATION * dt);
     const speeds = DifferentialDrive.wheelSpeeds(
-        commandLinear, -commandAngular);
+        commandLinear, commandAngular);
     robot.wheels[0].targetSpeed = clamp(speeds.left, -8, 8);
     robot.wheels[1].targetSpeed = clamp(speeds.right, -8, 8);
     robot.wheels.forEach(function (wheel) {
@@ -644,13 +630,8 @@ function enterTaskState(state) {
     if (element) element.textContent = state;
 }
 
-function setPose(entity, position, rotation) {
-    entity.position = Rn.Vector3.fromCopy3(
-        position.x, position.y, position.z);
-    if (rotation) {
-        entity.rotation = Rn.Quaternion.fromCopy4(
-            rotation.x, rotation.y, rotation.z, rotation.w);
-    }
+function setTaskMarker(entity, pose, height) {
+    entity.position = Rn.Vector3.fromCopy3(pose.x, height, -pose.z);
 }
 
 function syncVisuals() {
@@ -660,17 +641,16 @@ function syncVisuals() {
         setEntityPose(overlay.entity, overlay.source.body);
     }
     for (const axis of robot.axes) {
-        setPose(axis.entity, axis.body.body.translation(),
-            quaternionFromAxis(point(0, 0, 1), 90));
+        setEntityPose(axis.entity, axis.body.body);
     }
     const physical = getPhysicalPose();
     const goal = goals[Math.min(goalIndex, goals.length - 1)];
-    setPose(robot.view.goal, point(goal.x, 0.03, goal.z));
-    setPose(robot.view.odometry, point(odometry.x, 0.012, odometry.z));
-    setPose(robot.view.physical, point(physical.x, 0.015, physical.z));
+    setTaskMarker(robot.view.goal, goal, 0.03);
+    setTaskMarker(robot.view.odometry, odometry, 0.012);
+    setTaskMarker(robot.view.physical, physical, 0.015);
     if (document.getElementById('trail').checked && physicsTicks % 6 === 0) {
-        robot.view.chassisTrail.add(physical);
-        robot.view.odometryTrail.add(odometry);
+        robot.view.chassisTrail.add(robot.view.physical.position);
+        robot.view.odometryTrail.add(robot.view.odometry.position);
     }
 }
 
@@ -698,7 +678,7 @@ function updateReadouts() {
         (wheelSlip(robot.wheels[1]) * 100).toFixed(0) + ' %';
     document.getElementById('chassis-speed').textContent =
         vectorLength(robot.chassisBody.body.linvel()).toFixed(2) + ' m/s / ' +
-        robot.chassisBody.body.angvel().y.toFixed(2) + ' rad/s';
+        (-robot.chassisBody.body.angvel().y).toFixed(2) + ' rad/s';
     document.getElementById('sensor-distance').textContent =
         sensorDistances.map(function (value) {
             return value.toFixed(2);
@@ -748,10 +728,13 @@ function resetSimulation() {
     targetAngularSpeed = 0;
     commandLinear = 0;
     commandAngular = 0;
-    wheelFriction = scenario === 'low-friction' ? 0.03 : 1.5;
+    // At the slider minimum the driven wheels slip substantially but can
+    // still recover the final waypoint with the caster ahead of the axle.
+    wheelFriction = scenario === 'low-friction' ? 0.1 : 1.5;
     payloadMass = scenario === 'payload' ? PAYLOAD_MASS : 0;
     loop?.reset();
     createWorld();
+    updateSensors();
     refreshEntities(app, robot.visualEntities);
     syncControls();
     syncVisuals();
@@ -934,7 +917,10 @@ async function init() {
     await loadRapier();
     app = await createApp(canvas,
         new URLSearchParams(location.search).get('renderer') || 'auto');
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, {
+        alpha: -Math.PI / 2.3, beta: Math.PI / 3, radius: 7.5, target: [0, 0.5, -1.2],
+        nearest: 3, farthest: 15
+    });
     createMaterials();
     loop = new FixedStepLoop(TIME_STEP, stepPhysics);
     resetSimulation();

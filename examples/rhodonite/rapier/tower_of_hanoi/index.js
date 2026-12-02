@@ -3,9 +3,9 @@ import RAPIER from 'rapier3d';
 import {
     FixedStepLoop, GRAVITY, RAPIER_URL, RAPIER_VERSION, RHODONITE_VERSION,
     addVector, createApp, createMaterial, createMesh, createStage,
-    disposeEntities, loadRapier, quaternionMultiply, refreshEntities, render,
-    rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+    disposeEntities, loadRapier, mirrorPoint, mirrorRotation, quaternionMultiply,
+    refreshEntities, render, rotateVector, setEntityPose
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -16,7 +16,7 @@ import {
     GROUP, clamp, collidersTouch, createArm, createBody, createCompoundBody,
     createFixedJoint, createPrismaticJoint, createStaticWorldBody,
     driveRobotMotors, getJointAngle, physicalToolPose, syncArmVisuals
-} from './arm.js?v=20261201w';
+} from './arm.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -426,45 +426,6 @@ function createTable() {
     return { bodies };
 }
 
-function decorateBody(record) {
-    record.getPosition = () =>
-        new LeftHanded.Vector3(
-            record.body.translation().x,
-            record.body.translation().y,
-            record.body.translation().z);
-    record.getRotation = () =>
-        new LeftHanded.Quaternion(
-            record.body.rotation().x,
-            record.body.rotation().y,
-            record.body.rotation().z,
-            record.body.rotation().w);
-    Object.defineProperty(record, 'rigidbody', {
-        value: {
-            get linearVelocity() {
-                const value = record.body.linvel();
-                return new LeftHanded.Vector3(
-                    value.x, value.y, value.z);
-            },
-            set linearVelocity(value) {
-                record.body.setLinvel(value, true);
-            },
-            get angularVelocity() {
-                const value = record.body.angvel();
-                return new LeftHanded.Vector3(
-                    value.x, value.y, value.z);
-            },
-            set angularVelocity(value) {
-                record.body.setAngvel(value, true);
-            },
-            teleport(position, rotation) {
-                record.body.setTranslation(position, true);
-                if (rotation) record.body.setRotation(rotation, true);
-            }
-        }
-    });
-    return record;
-}
-
 function syncLocalEntity(entity, body, localPosition, localRotation) {
     const position = addVector(
         body.translation(),
@@ -491,12 +452,14 @@ function createDisk(size, level) {
     for (let index = 0; index < DISK.segments; index++) {
         const angle = 2 * halfStep * index;
         const radial = (DISK.hole + reach) / 2;
-        const local = point(
+        // The compound collider, sidewall and wireframe share this native
+        // local pose, with the box's X axis pointing radially outwards.
+        const local = mirrorPoint(point(
             radial * Math.cos(angle),
             0,
-            radial * Math.sin(angle));
-        const rotation = LeftHanded.Quaternion.RotationAxis(
-            LeftHanded.Axis.Y, -angle);
+            radial * Math.sin(angle)));
+        const rotation = mirrorRotation(LeftHanded.Quaternion.RotationAxis(
+            LeftHanded.Axis.Y, -angle));
         shapes.push(new RAPIER.Cuboid(
             radialWidth / 2,
             DISK.thickness / 2,
@@ -527,7 +490,7 @@ function createDisk(size, level) {
     const mass = DISK.density * Math.PI *
         (outer * outer - DISK.hole * DISK.hole) *
         DISK.thickness;
-    const body = decorateBody(createCompoundBody(world, {
+    const body = createCompoundBody(world, {
         name: 'disk-' + size,
         position: point(PEG_X[0], diskHeight(level), TABLE.z),
         rotation: identity(),
@@ -548,7 +511,7 @@ function createDisk(size, level) {
         halfExtents: [
             outer, DISK.thickness / 2, outer
         ]
-    }));
+    });
     return {
         size,
         radius: outer,
@@ -764,12 +727,12 @@ function gripPoint() {
 }
 
 function diskPosition(disk) {
-    const position = disk.body.body.translation();
+    const position = disk.body.getPosition();
     return { x: position.x, z: position.z };
 }
 
 function axisOffset(disk, peg) {
-    const position = disk.body.body.translation();
+    const position = disk.body.getPosition();
     return Math.hypot(
         position.x - PEG_X[peg],
         position.z - TABLE.z);
@@ -811,9 +774,9 @@ function taskContext() {
     };
     if (move) {
         const disk = move.disk;
-        const position = disk.body.body.translation();
+        const position = disk.body.getPosition();
         context.gripError = LeftHanded.Vector3.Distance(
-            disk.body.getPosition(), gripPoint());
+            position, gripPoint());
         context.slip = move.anchor
             ? LeftHanded.Vector3.Distance(
                 inPalm(disk), move.anchor)
@@ -1242,12 +1205,9 @@ function counts() {
 }
 
 function shiftDisk(disk, dx, dz) {
-    const position = disk.body.body.translation();
-    disk.body.body.setTranslation({
-        x: position.x + dx,
-        y: position.y,
-        z: position.z + dz
-    }, true);
+    const position = disk.body.getPosition();
+    disk.body.rigidbody.teleport(point(
+        position.x + dx, position.y, position.z + dz));
     disk.body.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     disk.body.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 }
@@ -1258,11 +1218,11 @@ function raycast(from, to) {
     const dz = to.z - from.z;
     const length = Math.hypot(dx, dy, dz);
     const result = world.castRay(
-        new RAPIER.Ray(from, {
+        new RAPIER.Ray(mirrorPoint(from), mirrorPoint({
             x: dx / length,
             y: dy / length,
             z: dz / length
-        }),
+        })),
         length,
         true);
     if (!result) return null;
@@ -1380,7 +1340,9 @@ async function init() {
     app = await createApp(
         canvas,
         new URLSearchParams(location.search).get('renderer') || 'auto');
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, {
+        alpha: -Math.PI / 2 - 0.85, beta: 1.18, radius: 5, target: [0, 1, -0.85], farthest: 14
+    });
     createMaterials();
     createStaticScene();
     createPhysicsWorld();

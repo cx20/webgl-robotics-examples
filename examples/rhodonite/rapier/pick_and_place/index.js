@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, refreshEntities, render, rotateVector,
     setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -16,8 +16,8 @@ import {
     createFixedJoint, createFrame, createPrismaticJoint, createStaticWorldBody,
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
-    syncFrame
-} from './arm.js?v=20261201w';
+    setKinematicPose, syncFrame
+} from './arm.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -638,7 +638,7 @@ function updateGraspState(dt) {
 
 function getTaskContext() {
     const physical = physicalToolPose(robot.tool);
-    const position = robot.gripper.objectBody.body.translation();
+    const position = robot.gripper.objectBody.getPosition();
     const objectBottom = bodyBottom(robot.gripper.objectBody);
     const speed = robot.gripper.objectBody.rigidbody.linearVelocity.length();
     return {
@@ -835,21 +835,14 @@ function syncVisuals() {
     const view = robot.view;
     const current = RobotKinematics.forward(
         robot.joints.map(getJointAngle));
-    setEntityPoseValue(
+    setKinematicPose(
         view.marker, current.position, current.rotation);
     syncFrame(
         view.axes, current.position, current.rotation);
-    setEntityPoseValue(
+    setKinematicPose(
         view.targetMarker, targetPose.position, targetPose.rotation);
     syncFrame(
         view.targetAxes, targetPose.position, targetPose.rotation);
-}
-
-function setEntityPoseValue(entity, position, rotation) {
-    entity.position = Rn.Vector3.fromCopy3(
-        position.x, position.y, position.z);
-    entity.rotation = Rn.Quaternion.fromCopy4(
-        rotation.x, rotation.y, rotation.z, rotation.w);
 }
 
 function updateReadouts() {
@@ -870,10 +863,10 @@ function updateReadouts() {
         robot.joints.map(getJointAngle));
     const physical = physicalToolPose(robot.tool);
     const view = robot.view;
-    setEntityPoseValue(
+    setKinematicPose(
         view.marker, current.position, current.rotation);
     syncFrame(view.axes, current.position, current.rotation);
-    setEntityPoseValue(
+    setKinematicPose(
         view.targetMarker, targetPose.position, targetPose.rotation);
     syncFrame(
         view.targetAxes, targetPose.position, targetPose.rotation);
@@ -1264,7 +1257,7 @@ window.sample = {
     updateReadouts,
     counts,
     bodyBottom,
-    bodyVelocity(record) { return record.body.linvel(); },
+    bodyVelocity(record) { return record.rigidbody.linearVelocity; },
     advanceFrame(milliseconds) {
         const wasRunning = loop.running;
         loop.start();
@@ -1301,7 +1294,7 @@ async function init() {
     app = await createApp(
         canvas,
         new URLSearchParams(location.search).get('renderer') || 'auto');
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, { radius: 5.4, target: [0, 1.15, 0] });
     createMaterials();
     createStaticScene();
     createPhysicsWorld();

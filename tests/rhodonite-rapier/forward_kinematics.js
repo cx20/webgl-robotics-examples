@@ -34,6 +34,31 @@ export function runForwardKinematicsTests() {
         'Base yaw changed the straight tool position.');
         results.push({ test: 'Known FK poses' });
 
+        resetManual();
+        toggle('gravity', false);
+        const angles = [90, -30, 0, 0, 0, 0];
+        s.robot.joints.forEach((joint, index) => { joint.target = angles[index]; });
+        s.advanceFixed(14);
+        s.app.engine.process([s.app.expression]);
+        // The 3.10 m straight chain tilts 30 degrees towards Babylon -Z.
+        // Its tool center is 0.08 m short of the tip; the blue axis points +X.
+        const fk = s.robot.fk;
+        const tip = fk.marker.position;
+        const trail = fk.trail.points[(fk.trail.next + fk.trail.points.length - 1) %
+            fk.trail.points.length].position;
+        const blue = fk.axes.entries.find(entry => entry.name === 'z').entity.position;
+        const displayedZ = parseFloat(document.getElementById('physics-position')
+            .textContent.split(' / ')[2]);
+        check(Math.abs(s.robot.tool.body.translation().z - 1.51) < 0.002 &&
+            Math.abs(tip.z - 1.55) < 0.002 &&
+            Math.abs(trail.z - tip.z) < 1e-6 &&
+            Math.abs(blue.x - tip.x - 0.11) < 0.002 &&
+            displayedZ === -1.55,
+        'The physical tool, FK frame, trail and readout disagree on handedness.',
+        { toolZ: s.robot.tool.body.translation().z, markerZ: tip.z,
+            trailZ: trail.z, blueX: blue.x, displayedZ });
+        results.push({ test: 'Native +Z tool pose and Babylon -Z readout' });
+
         for (const pose of Object.keys(s.POSES)) {
             resetManual();
             s.applyPose(pose);

@@ -1283,6 +1283,14 @@ place.
 - **Rendering / physics split.** Controllers update motor commands first, then
   call `World.step()` at 1/240 s (Mobile Robot: 1/120 s). Rhodonite entity
   transforms are copied from measured Rapier body poses only after each step.
+- **Coordinates.** Task targets and readouts use the Babylon.js frame. At the
+  boundary to Rhodonite and Rapier, a point or force becomes `(x, y, -z)`,
+  a rotation axis becomes `(-x, -y, z)`, and a quaternion becomes
+  `(-x, -y, z, w)`. Meshes and colliders therefore agree: in Tower of Hanoi,
+  for example, the table is in front of the arm with peg A on the left.
+  The orbit camera uses the reflected Babylon.js position and target on startup
+  and Reset. URDF Loader keeps its own URDF-to-scene convention and framing;
+  Cube Solver Hand already converts both the cube and its camera.
 - **WebGPU / WebGL 2.** Rhodonite asks for `ProcessApproach.WebGPU` first and
   retries `WebGL2` in Auto mode. `?renderer=webgpu` and `?renderer=webgl` force
   one backend. The shared orbit camera follows the responsive parent canvas.
@@ -1649,8 +1657,8 @@ on WebGL 2.
 | Robot Arm (3 DOF) | Four independent targets settled within 0.082 deg; all six forced stops stayed within 0.050 deg; Auto Demo lag 0.418 deg; gravity/90 N m cap behaved physically |
 | 3 DOF endurance / renderer | Identical poses at simulated 30, 60 and 144 FPS; ten minutes had 0.00184 mm maximum anchor separation, 2.848 m maximum body distance and 0.909 rad/s maximum angular speed; 20 resets kept 6 bodies, 6 colliders, 3 joints and 47 render entities |
 | 6 DOF arm / FK / IK / motor control / payload | 6 DOF hard limits overshot at most 0.015 deg; FK was within 0.035 mm / 0.002 deg in a ten-minute run; continuous IK stayed within 8.7 mm / 0.371 deg; sine, saturation, overload, pause/step, four payload stages and reset checks passed |
-| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 1.26 mm; Pick and Place placed the object 0.78 mm from target with 5.3 mm maximum in-grip slip; vacuum placed within 0.34 mm; the 3-disk Hanoi task solved 7 moves in 73.84 s, with 1.76 mm peg-axis error and 4.21 mm slip |
-| Delta / Mobile / Quadruped / Humanoid | Delta Auto Demo stayed within 1.56 mm; mobile waypoint and safety-stop modes completed; quadruped Crawl/Trot moved 2.86 m with 169 mm stance slip; humanoid completed six contact-gated steps and 0.994 m of travel with 8.2 mm slip |
+| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 1.26 mm; Pick and Place placed the object 0.72 mm from target with 0.80 mm maximum in-grip slip; vacuum placed within 0.24 mm; the 3-disk Hanoi task solved 7 moves in 73.83 s, with 1.76 mm peg-axis error and 4.29 mm slip |
+| Delta / Mobile / Quadruped / Humanoid | Delta Auto Demo stayed within 1.56 mm; mobile waypoint and safety-stop modes completed. With the caster on the correct side of the axle, the low-friction preset uses the slider minimum (0.10); all four waypoints were reached with 2.97 m maximum odometry error versus 0.23 m in normal mode. Quadruped Crawl/Trot moved 2.86 m with 169 mm stance slip; humanoid completed six contact-gated steps and 1.009 m of travel with 2.74 mm slip |
 | URDF / Conveyor / Sorting | Three URDF models parsed and moved with mass/COM/inertia; fixed descendants merge into movable bodies, and massless-intermediate, limitless-continuous and rotated-prismatic-frame cases were checked. SCARA wrote the whole "hello" (1.62 m of line) with 739 ink points and no gap above 1.3 mm, and a second text on top by moving the oldest of its 1200 points; conveyor delivered 6 boxes with 2.0 mm mean station error and identical 30/60/144 FPS stepping; normal sorting produced 9 correct fruit, no wrong bin, 3.7 mm platform error and physical 5.11° / 109.99° shoulder stops |
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
 | Physics shapes (WebGL 2) | In all 17 samples every collider, and every part of a compound collider, has a wireframe of its size at its place: 5 to 88 shapes for each sample, the floor included. The largest difference is 1.8 mm, of which 1 mm is the distance of the lines from the shape. The switch hides all of them |

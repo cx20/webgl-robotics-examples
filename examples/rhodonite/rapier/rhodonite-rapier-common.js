@@ -10,6 +10,20 @@ export const RAPIER_URL =
 export const DEG = Math.PI / 180;
 export const GRAVITY = -9.81;
 
+// Reflection in Z, in either direction between task space and the engine.
+export function mirrorPoint(v) {
+    return { x: v.x, y: v.y, z: -v.z };
+}
+
+// Rotation axes (including angular velocities) are axial, not polar vectors.
+export function mirrorAxis(v) {
+    return { x: -v.x, y: -v.y, z: v.z };
+}
+
+export function mirrorRotation(q) {
+    return { x: -q.x, y: -q.y, z: q.z, w: q.w };
+}
+
 export async function loadRapier() {
     await RAPIER.init();
     return RAPIER;
@@ -224,10 +238,15 @@ export function createMesh(engine, options) {
     return entity;
 }
 
-export function createStage(app, canvas) {
+// Orbit settings use the Babylon.js ArcRotateCamera frame (angles in radians).
+export function createStage(app, canvas, view = {
+    alpha: -Math.PI / 2, beta: 72 * DEG, radius: 5.2, target: [0, 1.25, 0],
+    fov: 55 * DEG
+}) {
     const entities = [];
     const target = Rn.createGroupEntity(app.engine);
-    target.position = Rn.Vector3.fromCopy3(0, 1.25, 0);
+    const [tx, ty, tz] = view.target;
+    target.position = Rn.Vector3.fromCopy3(tx, ty, -tz);
     const light = Rn.createLightEntity(app.engine);
     light.getLight().type = Rn.LightType.Directional;
     light.getLight().color = Rn.Vector3.fromCopy3(1, 0.98, 0.94);
@@ -243,34 +262,32 @@ export function createStage(app, canvas) {
     const camera = Rn.createCameraEntity(app.engine, true);
     camera.getCamera().zNear = 0.05;
     camera.getCamera().zFar = 100;
-    camera.getCamera().setFovyAndChangeFocalLength(55);
-    let yaw = 0;
-    let elevation = 18;
-    let radius = 5.2;
+    const initialAlpha = view.alpha ?? -Math.PI / 2.5;
+    const initialBeta = view.beta ?? Math.PI / 2.9;
+    let alpha = initialAlpha;
+    let beta = initialBeta;
+    let radius = view.radius;
     let dragging = false;
     let previousX = 0;
     let previousY = 0;
     function updateCamera() {
-        const pitch = elevation * DEG;
-        const azimuth = yaw * DEG;
-        const position = {
-            x: radius * Math.sin(azimuth) * Math.cos(pitch),
-            y: 1.25 + radius * Math.sin(pitch),
-            z: radius * Math.cos(azimuth) * Math.cos(pitch)
-        };
-        camera.position = Rn.Vector3.fromCopy3(position.x, position.y, position.z);
-        const direction = normalizeVector({
-            x: -position.x, y: 1.25 - position.y, z: -position.z
-        });
+        const x = Math.cos(alpha) * Math.sin(beta);
+        const y = Math.cos(beta);
+        const z = -Math.sin(alpha) * Math.sin(beta);
+        camera.position = Rn.Vector3.fromCopy3(tx + radius * x, ty + radius * y, -tz + radius * z);
         camera.getCamera().direction = Rn.Vector3.fromCopy3(
-            direction.x, direction.y, direction.z);
+            -x, -y, -z);
         camera.getCamera().up = Rn.Vector3.fromCopy3(0, 1, 0);
     }
     function resize() {
         resizeApp(app, canvas);
         const bounds = canvas.parentElement.getBoundingClientRect();
-        camera.getCamera().aspect = Math.max(
-            0.1, bounds.width / Math.max(1, bounds.height));
+        const aspect = Math.max(0.1, bounds.width / Math.max(1, bounds.height));
+        camera.getCamera().aspect = aspect;
+        const fovy = view.horizontalFov
+            ? 2 * Math.atan(Math.tan(view.horizontalFov / 2) / aspect)
+            : view.fov ?? 0.8;
+        camera.getCamera().setFovyAndChangeFocalLength(fovy / DEG);
     }
     canvas.addEventListener('pointerdown', function (event) {
         dragging = true;
@@ -280,9 +297,9 @@ export function createStage(app, canvas) {
     });
     canvas.addEventListener('pointermove', function (event) {
         if (!dragging) return;
-        yaw -= (event.clientX - previousX) * 0.35;
-        elevation = Math.min(80, Math.max(
-            -5, elevation + (event.clientY - previousY) * 0.2));
+        alpha -= (event.clientX - previousX) * 0.35 * DEG;
+        beta = Math.min(95 * DEG, Math.max(
+            10 * DEG, beta - (event.clientY - previousY) * 0.2 * DEG));
         previousX = event.clientX;
         previousY = event.clientY;
         updateCamera();
@@ -291,8 +308,8 @@ export function createStage(app, canvas) {
     canvas.addEventListener('pointercancel', function () { dragging = false; });
     canvas.addEventListener('wheel', function (event) {
         event.preventDefault();
-        radius = Math.min(12, Math.max(
-            2.5, radius * Math.exp(event.deltaY * 0.001)));
+        radius = Math.min(view.farthest ?? 12, Math.max(
+            view.nearest ?? 2.5, radius * Math.exp(event.deltaY * 0.001)));
         updateCamera();
     }, { passive: false });
     const observer = new ResizeObserver(resize);
@@ -302,9 +319,9 @@ export function createStage(app, canvas) {
     return {
         entities, target, light, fill, camera, observer,
         resetCamera() {
-            yaw = 0;
-            elevation = 18;
-            radius = 5.2;
+            alpha = initialAlpha;
+            beta = initialBeta;
+            radius = view.radius;
             updateCamera();
         }
     };

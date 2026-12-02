@@ -23,9 +23,10 @@ function smootherstep(t) {
     return t * t * t * (t * (6 * t - 15) + 10);
 }
 
-function footPosition(foot) {
-    if (typeof foot?.getPosition === 'function') return foot.getPosition();
-    return foot.body.translation();
+function forwardOf(foot) {
+    // The sample adapter uses +Z forward; a raw Rapier body uses -Z.
+    return typeof foot.getPosition === 'function'
+        ? foot.getPosition().z : -foot.body.translation().z;
 }
 
 export class WalkingTask {
@@ -58,7 +59,7 @@ export class WalkingTask {
     startSwing(legs) {
         this.enter('Swing');
         this.swing = this.count % 2;
-        this.takeoffZ = footPosition(legs[this.swing].foot).z;
+        this.takeoffZ = forwardOf(legs[this.swing].foot);
         if (!this.balance) this.planStep();
         this.leftGround = false;
         this.singleSupport = 0;
@@ -130,7 +131,7 @@ export class WalkingTask {
             } else {
                 this.singleSupport = 0;
             }
-            const advanced = footPosition(foot.foot).z -
+            const advanced = forwardOf(foot.foot) -
                 this.takeoffZ > 0.08;
             if (t === 1 && both && this.leftGround &&
                 (this.balance

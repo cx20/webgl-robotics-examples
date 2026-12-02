@@ -13,7 +13,7 @@ export function runHumanoidRobotTests() {
     function physicalPivot(child, jointIndex) {
         const bodyPosition = child.body.translation();
         const q = child.body.rotation();
-        const localY = jointIndex < 2 ? -s.LINK_LENGTH / 2 : 0;
+        const localY = jointIndex < 2 ? s.LINK_LENGTH / 2 : 0;
         return {
             x: bodyPosition.x +
                 2 * (q.x * q.y - q.z * q.w) * localY,
@@ -104,8 +104,20 @@ export function runHumanoidRobotTests() {
         check(home.every(Number.isFinite) &&
             Math.hypot(0, 0.72) > 0.7,
         'Humanoid leg IK produced an invalid home pose.');
+        select('normal');
+        for (const leg of s.legs) {
+            const knee = physicalPivot(leg.shin, 1);
+            check(Math.abs(knee.z - s.LINK_LENGTH * Math.sin(home[0])) < 1e-5 &&
+                knee.z < 0 && Math.abs(leg.hubs[1].position.z - knee.z) < 1e-5,
+            'The home knee should bend toward native -Z, in front of the hip.', leg.name);
+        }
 
         const normal = run('normal');
+        check(s.torso.body.translation().z < -0.72 &&
+            s.torso.mesh.position.z < -0.72 &&
+            s.el('travel').textContent === normal.travel.toFixed(2) + ' m' &&
+            Math.abs(s.forwardSpeed() + s.torso.body.linvel().z) < 1e-6,
+        'Walking forward did not map native -Z to positive travel and speed.');
         check(normal.phase === 'Complete' &&
             normal.seconds < 11 &&
             normal.travel > 0.72 &&

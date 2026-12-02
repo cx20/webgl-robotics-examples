@@ -4,9 +4,10 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL,
     FixedStepLoop, addVector, createApp, createMaterial, createMesh,
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
-    localPoint, normalizeVector, quaternionFromAxis, quaternionInverse,
-    quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+    localPoint, mirrorAxis, mirrorPoint, mirrorRotation, normalizeVector,
+    quaternionFromAxis, quaternionInverse, refreshEntities, render,
+    rotateVector, setEntityPose
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import * as QuadrupedKinematics from
     './quadruped_kinematics.js?v=20261201a';
 import * as QuadrupedGait from './gait_controller.js?v=20261201a';
@@ -106,24 +107,19 @@ function createMaterials() {
 }
 
 function makeBody(options) {
-    const physical = createRigidBody(world, options);
-    const mesh = createMesh(app.engine, {
-        type: options.type,
-        size: options.size,
-        radius: options.radius,
-        height: options.height,
-        position: options.position,
-        rotation: options.rotation,
-        material: options.material
-    });
-    setEntityPose(mesh, physical.body);
+    // The gait and body adapter use Babylon coordinates; the mesh and
+    // Rapier body both use native coordinates, with forward along -Z.
+    const native = { ...options, position: mirrorPoint(options.position),
+        rotation: mirrorRotation(options.rotation) };
+    const physical = createRigidBody(world, native);
+    const mesh = createMesh(app.engine, native);
     const record = {
         ...physical,
         mesh,
         options,
         name: options.name,
-        getPosition() { return this.body.translation(); },
-        getRotation() { return this.body.rotation(); }
+        getPosition() { return mirrorPoint(this.body.translation()); },
+        getRotation() { return mirrorRotation(this.body.rotation()); }
     };
     const adapter = {};
     Object.defineProperties(adapter, {
@@ -134,8 +130,8 @@ function makeBody(options) {
                 record.collider.setMass(record.mass);
             }
         },
-        linearVelocity: { get() { return record.body.linvel(); } },
-        angularVelocity: { get() { return record.body.angvel(); } }
+        linearVelocity: { get() { return mirrorPoint(record.body.linvel()); } },
+        angularVelocity: { get() { return mirrorAxis(record.body.angvel()); } }
     });
     record.rigidbody = adapter;
     return record;
@@ -185,11 +181,13 @@ function sphere(name, radius, position, mass, material, extra = {}) {
 
 function createHinge(parent, child, pivot, axis,
     minimum, maximum, torque) {
+    const nativePivot = mirrorPoint(pivot);
+    const nativeAxis = mirrorAxis(axis);
     const data = RAPIER.JointData.revoluteWithAxes(
-        localPoint(parent.body, pivot),
-        localPoint(child.body, pivot),
-        localAxis(parent.body, axis),
-        localAxis(child.body, axis));
+        localPoint(parent.body, nativePivot),
+        localPoint(child.body, nativePivot),
+        localAxis(parent.body, nativeAxis),
+        localAxis(child.body, nativeAxis));
     data.limitsEnabled = true;
     data.limits = [minimum * DEG, maximum * DEG];
     const joint = world.createImpulseJoint(
@@ -202,11 +200,12 @@ function createHinge(parent, child, pivot, axis,
 }
 
 function createFixed(parent, child, pivot) {
+    const nativePivot = mirrorPoint(pivot);
     const joint = world.createImpulseJoint(
         RAPIER.JointData.fixed(
-            localPoint(parent.body, pivot),
+            localPoint(parent.body, nativePivot),
             quaternionInverse(parent.body.rotation()),
-            localPoint(child.body, pivot),
+            localPoint(child.body, nativePivot),
             quaternionInverse(child.body.rotation())),
         parent.body, child.body, true);
     joint.setContactsEnabled(false);
@@ -214,12 +213,13 @@ function createFixed(parent, child, pivot) {
 }
 
 function createPlanarGuide(chassis, ground, pivot) {
+    const nativePivot = mirrorPoint(pivot);
     const lock = RAPIER.JointAxesMask.LinX |
         RAPIER.JointAxesMask.AngY | RAPIER.JointAxesMask.AngZ;
     const joint = world.createImpulseJoint(
         RAPIER.JointData.generic(
-            localPoint(chassis.body, pivot),
-            localPoint(ground.body, pivot),
+            localPoint(chassis.body, nativePivot),
+            localPoint(ground.body, nativePivot),
             localAxis(chassis.body, point(1, 0, 0)), lock),
         chassis.body, ground.body, true);
     joint.setContactsEnabled(false);
@@ -255,8 +255,7 @@ function trail(material) {
         dots,
         add(position) {
             const dot = dots[cursor++ % dots.length];
-            dot.position = Rn.Vector3.fromCopy3(
-                position.x, 0.014, position.z);
+            setPose(dot, point(position.x, 0.014, position.z));
             dot.getSceneGraph().isVisible = true;
         },
         setVisible(visible) {
@@ -290,11 +289,13 @@ function setVisible(items, visible) {
 }
 
 function setPose(entity, position, rotation) {
+    const p = mirrorPoint(position);
     entity.position = Rn.Vector3.fromCopy3(
-        position.x, position.y, position.z);
+        p.x, p.y, p.z);
     if (rotation) {
+        const q = mirrorRotation(rotation);
         entity.rotation = Rn.Quaternion.fromCopy4(
-            rotation.x, rotation.y, rotation.z, rotation.w);
+            q.x, q.y, q.z, q.w);
     }
 }
 
@@ -389,7 +390,7 @@ function createQuadruped() {
         robot.impulseJoints.push(hipJoint, kneeJoint, footFixed);
         const axis = createMesh(app.engine, {
             type: 'cylinder', radius: 0.007, height: 0.32,
-            position: hipPoint,
+            position: mirrorPoint(hipPoint),
             rotation: quaternionFromAxis(point(0, 0, 1), 90),
             material
         });
@@ -444,18 +445,17 @@ function createQuadruped() {
     return robot;
 }
 
-function globalLinkAngle(record) {
-    const direction = rotateVector(
-        point(0, 1, 0), record.body.rotation());
+function linkAngle(record, inverseChassisRotation) {
+    const direction = rotateVector(rotateVector(point(0, 1, 0),
+        record.getRotation()), inverseChassisRotation);
     return Math.atan2(direction.z, -direction.y) / DEG;
 }
 
 function getJointAngle(leg, type) {
-    if (type === 'hip') {
-        return (globalLinkAngle(leg.upper) -
-            quaternionEulerX(robot.chassisBody.body.rotation()));
-    }
-    return globalLinkAngle(leg.lower) - globalLinkAngle(leg.upper);
+    const inverseChassis = quaternionInverse(robot.chassisBody.getRotation());
+    const hip = linkAngle(leg.upper, inverseChassis);
+    if (type === 'hip') return hip;
+    return wrapDegrees(linkAngle(leg.lower, inverseChassis) - hip);
 }
 
 function wrapDegrees(value) {
@@ -484,8 +484,8 @@ function updateFootTargets(dt) {
         gait, stride, lift: stepHeight, frequency: gaitFrequency
     });
     const geometry = QuadrupedKinematics.geometry;
-    const bodyPosition = robot.chassisBody.body.translation();
-    const bodyRotation = robot.chassisBody.body.rotation();
+    const bodyPosition = robot.chassisBody.getPosition();
+    const bodyRotation = robot.chassisBody.getRotation();
     robot.legs.forEach(function (leg, index) {
         const target = targets[index];
         const relativeY = geometry.footHeight -
@@ -515,7 +515,7 @@ function stepPhysics(dt) {
         leg.contact = physicsTicks - leg.lastContactTick <=
             CONTACT_HOLD_TICKS;
     });
-    const position = robot.chassisBody.body.translation();
+    const position = robot.chassisBody.getPosition();
     const velocity = robot.chassisBody.body.linvel();
     const bodySpeed = Math.hypot(velocity.x, velocity.y, velocity.z);
     task.update(dt, {
@@ -564,11 +564,11 @@ function supportMargin() {
     const feet = robot.legs.filter(function (leg) {
         return leg.contact;
     }).map(function (leg) {
-        const position = leg.foot.body.translation();
+        const position = leg.foot.getPosition();
         return { x: position.x, z: position.z };
     });
     if (feet.length < 2) return NaN;
-    const body = robot.chassisBody.body.translation();
+    const body = robot.chassisBody.getPosition();
     if (feet.length === 2) {
         const a = feet[0];
         const b = feet[1];
@@ -605,14 +605,14 @@ function syncVisuals() {
     for (const shape of robot.overlays) {
         setEntityPose(shape.entity, shape.source.body);
     }
-    const chassis = robot.chassisBody.body.translation();
+    const chassis = robot.chassisBody.getPosition();
     robot.legs.forEach(function (leg) {
         const localHip = point(
             leg.spec.x * QuadrupedKinematics.geometry.hipX,
             QuadrupedKinematics.geometry.hipHeight - BODY_HEIGHT,
             leg.spec.z * QuadrupedKinematics.geometry.hipZ);
         const hip = addVector(chassis, rotateVector(
-            localHip, robot.chassisBody.body.rotation()));
+            localHip, robot.chassisBody.getRotation()));
         setPose(robot.jointAxes[leg.index], hip,
             quaternionFromAxis(point(0, 0, 1), 90));
     });
@@ -632,14 +632,15 @@ function quaternionEulerX(rotation) {
 
 function quaternionEulerZ(rotation) {
     const value = rotation;
-    return Math.asin(clamp(
-        2 * (value.w * value.y - value.z * value.x), -1, 1)) / DEG;
+    return Math.atan2(
+        2 * (value.w * value.z + value.x * value.y),
+        1 - 2 * (value.y * value.y + value.z * value.z)) / DEG;
 }
 
 function updateReadouts() {
     if (!document.getElementById('leg-0-phase')) return;
-    const body = robot.chassisBody.body.translation();
-    const rotation = robot.chassisBody.body.rotation();
+    const body = robot.chassisBody.getPosition();
+    const rotation = robot.chassisBody.getRotation();
     const velocity = robot.chassisBody.body.linvel();
     document.getElementById('body-pose').textContent =
         [body.x, body.y, body.z].map(function (value) {
@@ -901,7 +902,9 @@ async function init() {
     await loadRapier();
     app = await createApp(canvas,
         new URLSearchParams(location.search).get('renderer') || 'auto');
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, {
+        alpha: -Math.PI / 5, beta: Math.PI / 2.6, radius: 4.4, target: [0, 0.6, 0]
+    });
     createMaterials();
     loop = new FixedStepLoop(TIME_STEP, stepPhysics);
     resetSimulation();

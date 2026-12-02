@@ -4,9 +4,9 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL,
     FixedStepLoop, addVector, createApp, createMaterial, createMesh,
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
-    localPoint, normalizeVector, quaternionFromAxis, refreshEntities, render,
-    rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+    localPoint, mirrorAxis, mirrorPoint, mirrorRotation, normalizeVector,
+    quaternionFromAxis, refreshEntities, render, rotateVector, setEntityPose
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import * as DeltaKinematics from './delta_kinematics.js?v=20261201a';
 import * as DeltaTrajectory from './delta_trajectory.js?v=20261201a';
 import { DeltaTask } from './task_state_machine.js?v=20261201a';
@@ -121,31 +121,26 @@ function rigidAdapter(record) {
                 record.collider.setMass(record.mass);
             }
         },
-        linearVelocity: { get() { return record.body.linvel(); } },
-        angularVelocity: { get() { return record.body.angvel(); } }
+        linearVelocity: { get() { return mirrorPoint(record.body.linvel()); } },
+        angularVelocity: { get() { return mirrorAxis(record.body.angvel()); } }
     });
     return adapter;
 }
 
 function makeBody(options) {
-    const physical = createRigidBody(world, options);
-    const mesh = createMesh(app.engine, {
-        type: options.type,
-        size: options.size,
-        radius: options.radius,
-        height: options.height,
-        position: options.position,
-        rotation: options.rotation,
-        material: options.material
-    });
-    setEntityPose(mesh, physical.body);
+    // Keep analytic FK/IK, trajectories and readouts in Babylon coordinates.
+    // Both native engines receive the same reflected pose.
+    const native = { ...options, position: mirrorPoint(options.position),
+        rotation: mirrorRotation(options.rotation) };
+    const physical = createRigidBody(world, native);
+    const mesh = createMesh(app.engine, native);
     const record = {
         ...physical,
         mesh,
         options,
         name: options.name,
-        getPosition() { return this.body.translation(); },
-        getRotation() { return this.body.rotation(); }
+        getPosition() { return mirrorPoint(this.body.translation()); },
+        getRotation() { return mirrorRotation(this.body.rotation()); }
     };
     record.rigidbody = rigidAdapter(record);
     return record;
@@ -199,11 +194,13 @@ function overlay(record) {
 
 function createHingeRecord(parent, child, pivot, axis,
     minimum, maximum, torque) {
-    const axisA = localAxis(parent.body, axis);
-    const axisB = localAxis(child.body, axis);
+    const nativePivot = mirrorPoint(pivot);
+    const nativeAxis = mirrorAxis(axis);
+    const axisA = localAxis(parent.body, nativeAxis);
+    const axisB = localAxis(child.body, nativeAxis);
     const data = RAPIER.JointData.revoluteWithAxes(
-        localPoint(parent.body, pivot),
-        localPoint(child.body, pivot), axisA, axisB);
+        localPoint(parent.body, nativePivot),
+        localPoint(child.body, nativePivot), axisA, axisB);
     data.limitsEnabled = true;
     data.limits = [minimum * DEG, maximum * DEG];
     const joint = world.createImpulseJoint(
@@ -216,22 +213,24 @@ function createHingeRecord(parent, child, pivot, axis,
 }
 
 function createSpherical(parent, child, pivot) {
+    const nativePivot = mirrorPoint(pivot);
     const joint = world.createImpulseJoint(
         RAPIER.JointData.spherical(
-            localPoint(parent.body, pivot),
-            localPoint(child.body, pivot)),
+            localPoint(parent.body, nativePivot),
+            localPoint(child.body, nativePivot)),
         parent.body, child.body, true);
     joint.setContactsEnabled(false);
     return joint;
 }
 
 function createOrientationGuide(base, platform, pivot) {
+    const nativePivot = mirrorPoint(pivot);
     const lock = RAPIER.JointAxesMask.AngX |
         RAPIER.JointAxesMask.AngY | RAPIER.JointAxesMask.AngZ;
     const joint = world.createImpulseJoint(
         RAPIER.JointData.generic(
-            localPoint(base.body, pivot),
-            localPoint(platform.body, pivot),
+            localPoint(base.body, nativePivot),
+            localPoint(platform.body, nativePivot),
             localAxis(base.body, point(1, 0, 0)), lock),
         base.body, platform.body, true);
     joint.setContactsEnabled(false);
@@ -349,8 +348,8 @@ function createDeltaRobot() {
         robot.impulseJoints.push(joint);
         const axis = createMesh(app.engine, {
             type: 'cylinder', radius: 0.018, height: 0.48,
-            position: shoulderPoint,
-            rotation: alignFromY(DeltaKinematics.tangent(index)),
+            position: mirrorPoint(shoulderPoint),
+            rotation: alignFromY(mirrorAxis(DeltaKinematics.tangent(index))),
             material
         });
         robot.axes.push(axis);
@@ -376,16 +375,16 @@ function createDeltaRobot() {
             const direction = platformPoint.clone().sub(upperPoint);
             const rodAxis = createMesh(app.engine, {
                 type: 'cylinder', radius: 0.007, height: length * 0.5,
-                rotation: alignFromY(direction), material
+                rotation: mirrorRotation(alignFromY(direction)), material
             });
             robot.visualEntities.push(rodAxis);
             robot.rodAxes.push(rodAxis);
             robot.rods.push({
                 index, side, body: rod, length,
-                upperAnchor: localPoint(upper.body, upperPoint),
-                platformAnchor: localPoint(platform.body, platformPoint),
-                rodUpperAnchor: localPoint(rod.body, upperPoint),
-                rodPlatformAnchor: localPoint(rod.body, platformPoint),
+                upperAnchor: localPoint(upper.body, mirrorPoint(upperPoint)),
+                platformAnchor: localPoint(platform.body, mirrorPoint(platformPoint)),
+                rodUpperAnchor: localPoint(rod.body, mirrorPoint(upperPoint)),
+                rodPlatformAnchor: localPoint(rod.body, mirrorPoint(platformPoint)),
                 axis: rodAxis
             });
         }
@@ -420,7 +419,7 @@ function createDeltaRobot() {
 
 function getJointAngle(joint) {
     const direction = rotateVector(
-        point(0, 1, 0), joint.body.body.rotation());
+        point(0, 1, 0), joint.body.getRotation());
     const radial = DeltaKinematics.radial(joint.index);
     return Math.atan2(-direction.y,
         direction.x * radial.x + direction.z * radial.z) / DEG;
@@ -457,7 +456,7 @@ function constraintError() {
 }
 
 function getContext() {
-    const position = robot.platform.body.translation();
+    const position = robot.platform.getPosition();
     return {
         positionError: targetReachable
             ? commandPosition.distance(position) : Infinity,
@@ -648,13 +647,13 @@ function syncVisuals() {
         y: robot.platform.body.translation().y - 0.10,
         z: robot.platform.body.translation().z
     }, robot.platform.body.rotation());
-    setPose(robot.ideal, idealPosition);
+    setPose(robot.ideal, mirrorPoint(idealPosition));
     setPose(robot.physical, robot.platform.body.translation());
-    setPose(robot.targetMarker, commandPosition);
+    setPose(robot.targetMarker, mirrorPoint(commandPosition));
     if (document.getElementById('trail')?.checked &&
         physicsTicks % 12 === 0) {
         robot.physicalTrail.add(robot.platform.body.translation());
-        robot.targetTrail.add(commandPosition);
+        robot.targetTrail.add(mirrorPoint(commandPosition));
     }
 }
 
@@ -667,7 +666,7 @@ function updateReadouts() {
         document.getElementById(name + '-target-value').textContent =
             joint.target.toFixed(1) + ' deg';
     });
-    const physical = robot.platform.body.translation();
+    const physical = robot.platform.getPosition();
     const error = targetReachable
         ? commandPosition.distance(physical) : Infinity;
     const orientation = quaternionAngle(
@@ -954,7 +953,7 @@ async function init() {
     const renderer = new URLSearchParams(location.search).get('renderer') ||
         'auto';
     app = await createApp(canvas, renderer);
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, { radius: 4.4, target: [0, 1.45, 0], nearest: 2.4, farthest: 10 });
     createMaterials();
     loop = new FixedStepLoop(TIME_STEP, stepPhysics);
     resetSimulation();

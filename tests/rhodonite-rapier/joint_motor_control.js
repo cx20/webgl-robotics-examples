@@ -63,6 +63,25 @@ export function runJointMotorControlTests() {
         results.push({ test: 'Reference profiles and control laws' });
 
         resetManual('sine');
+        const camera = s.stage.camera;
+        const lens = camera.getCamera();
+        const horizontalFov = 2 * Math.atan(Math.tan(lens.fovy * Math.PI / 360) * lens.aspect);
+        const startZ = camera.position.z;
+        document.getElementById('c').dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+        s.app.engine.process([s.app.expression]);
+        check(camera.position.z > startZ, 'Zoom did not move the orbit camera.');
+        s.stage.resetCamera();
+        s.app.engine.process([s.app.expression]);
+        check(Math.abs(horizontalFov - 1) < 1e-5 &&
+            Math.abs(camera.position.x - 0.38) < 1e-5 &&
+            Math.abs(camera.position.z - 6 * Math.sin(1.42)) < 1e-5 &&
+            Math.abs(camera.position.z - startZ) < 1e-5,
+        'Reset did not restore the front view of the full row of stands.');
+        check(s.stands.every(({ arm, post, needle }) =>
+            post.mesh.position.z < arm.mesh.position.z &&
+            needle.position.z > arm.mesh.position.z + arm.options.size.z / 2),
+        'The reference needle must be in front of the arm and the post behind it.');
+        results.push({ test: 'Front view, reference needle and camera reset' });
         input('gain', 6);
         s.advanceFixed(4);
         const lag = s.stands.map(function () { return 0; });

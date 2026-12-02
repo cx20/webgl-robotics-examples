@@ -3,10 +3,10 @@ import RAPIER from 'rapier3d';
 import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL, FixedStepLoop,
     addVector, createApp, createMaterial, createMesh, createStage, disposeEntities,
-    loadRapier, normalizeVector, quaternionFromAxis, quaternionInverse,
+    loadRapier, mirrorAxis, mirrorPoint, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose,
     subtractVector
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const JOINT_TORQUE = 180;
@@ -324,11 +324,11 @@ function bodyRecord(type, dimensions, position, options) {
 }
 
 function decorationBox(size, position, material, rotation) {
-    return addMesh('box', { size, position, material, rotation });
+    return addMesh('box', { size, position: mirrorPoint(position), material, rotation });
 }
 
 function fixture(size, position, friction, material, rotation) {
-    return bodyRecord('box', size, position, {
+    return bodyRecord('box', size, mirrorPoint(position), {
         material, friction, rotation, bodyType: 'fixed',
         group: GROUP_WORLD, mask: GROUP_OBJECT
     });
@@ -388,16 +388,17 @@ function createDeltaRobot() {
     const jointRecords = [];
     const bodies = [base];
     for (let index = 0; index < 3; index++) {
-        const shoulder = DeltaKinematics.shoulder(index);
-        const elbow = pose.elbows[index];
+        const shoulder = mirrorPoint(DeltaKinematics.shoulder(index));
+        const elbow = mirrorPoint(pose.elbows[index]);
         const upper = cylinderBetween(
             shoulder, elbow, 0.055, {
                 material: materials.arm, mass: UPPER_MASS, friction: 0.5
             });
         bodies.push(upper);
         uppers.push(upper);
-        const tangent = DeltaKinematics.tangent(index);
-        const axisWorld = tangent;
+        // The hinge tangent is a rotation axis. The rod spacing along
+        // the same tangent below is a displacement, not a rotation axis.
+        const axisWorld = mirrorAxis(DeltaKinematics.tangent(index));
         const anchorA = localPoint(base.body, shoulder);
         const anchorB = localPoint(upper.body, shoulder);
         const axisA = localAxis(base.body, axisWorld);
@@ -426,7 +427,7 @@ function createDeltaRobot() {
         jointRecords.push(hinge);
     }
     const platform = bodyRecord('cylinder',
-        { radius: 0.29, height: 0.08 }, pose.position, {
+        { radius: 0.29, height: 0.08 }, mirrorPoint(pose.position), {
             name: 'moving-platform', material: materials.platform,
             mass: PLATFORM_MASS, friction: 0.5,
             group: GROUP_ROBOT, mask: 0
@@ -435,15 +436,14 @@ function createDeltaRobot() {
     bodies.push(platform);
     const rodJoints = [];
     for (let index = 0; index < 3; index++) {
-        const elbow = pose.elbows[index];
-        const platformPoint = pose.platformAttachments[index];
+        const elbow = mirrorPoint(pose.elbows[index]);
+        const platformPoint = mirrorPoint(pose.platformAttachments[index]);
+        const tangent = mirrorPoint(DeltaKinematics.tangent(index));
         for (const side of [-1, 1]) {
             const offset = {
-                x: DeltaKinematics.tangent(index).x *
-                    side * DeltaKinematics.geometry.rodOffset,
+                x: tangent.x * side * DeltaKinematics.geometry.rodOffset,
                 y: 0,
-                z: DeltaKinematics.tangent(index).z *
-                    side * DeltaKinematics.geometry.rodOffset
+                z: tangent.z * side * DeltaKinematics.geometry.rodOffset
             };
             const start = addVector(elbow, offset);
             const end = addVector(platformPoint, offset);
@@ -657,7 +657,7 @@ function createWorld() {
 function getJointAngle(joint) {
     const direction = rotateVector(
         point(0, 1, 0), joint.child.body.rotation());
-    const radial = DeltaKinematics.radial(joint.index);
+    const radial = mirrorPoint(DeltaKinematics.radial(joint.index));
     return Math.atan2(-direction.y,
         direction.x * radial.x + direction.z * radial.z) / DEG;
 }
@@ -677,7 +677,7 @@ function feedFruit(x) {
     const spec = feed();
     const radius = spec.diameter / 2;
     const record = bodyRecord('sphere', { radius },
-        point(x, BELT.top + radius + 0.002, spec.lateral), {
+        point(x, BELT.top + radius + 0.002, -spec.lateral), {
             name: 'fruit-' + nextFruitId,
             material: materials.fruit[spec.kind],
             bodyType: 'dynamic', mass: spec.mass,
@@ -862,7 +862,7 @@ function measure() {
     for (const fruit of fruits.slice()) {
         if (held?.fruit === fruit) continue;
         if (fruit.bin) continue;
-        const position = fruit.body.translation();
+        const position = mirrorPoint(fruit.body.translation());
         if (!fruit.seen && position.x >= CAMERA_X) {
             fruit.seen = true;
             controller.detect(
@@ -989,7 +989,7 @@ function updateReadouts() {
         ring.position = Rn.Vector3.fromCopy3(
             controller.predict(target, belt.travel),
             BELT.top + 0.007,
-            target.lateral);
+            -target.lateral);
     }
     if (autoDemo) syncSliders();
     charts.draw();
@@ -1216,8 +1216,10 @@ async function init() {
     const renderer = new URLSearchParams(location.search).get('renderer') ||
         'auto';
     app = await createApp(canvas, renderer);
-    stage = createStage(app, canvas);
-    stage.camera.position = Rn.Vector3.fromCopy3(-0.2, 3.4, 5.8);
+    stage = createStage(app, canvas, {
+        alpha: -Math.PI / 2 - 0.2, beta: 1.02, radius: 6, target: [-0.1, 1.2, 0],
+        horizontalFov: 0.8, farthest: 14
+    });
     createMaterials();
     createStaticScene();
     charts = TimeCharts.create(document.getElementById('charts'), {
