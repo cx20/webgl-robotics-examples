@@ -53,6 +53,16 @@ export function runTowerOfHanoiTests() {
         });
 
         reset(3);
+        const peg = s.robot.bodies.find(record => record.name === 'peg-C');
+        const pegHit = s.raycast(
+            { x: s.PEG_X[2], y: s.TABLE.height + s.PEG.height + 0.1, z: s.TABLE.z },
+            { x: s.PEG_X[2], y: s.TABLE.height, z: s.TABLE.z });
+        check(
+            Math.abs(peg.collider.translation().z + s.TABLE.z) < 1e-6 &&
+            Math.abs(peg.mesh.position.z + s.TABLE.z) < 1e-6 &&
+            pegHit && Math.abs(pegHit.y - s.TABLE.height - s.PEG.height) < 1e-5,
+            'Peg C must occupy reflected world Z and be hit by a ray in task coordinates.');
+        results.push({ test: 'Reflected physical and rendered peg' });
         check(
             s.disks.every(disk =>
                 disk.body.collider.shape.type ===

@@ -35,6 +35,24 @@ export function runParallelGripperTests() {
         });
 
         reset();
+        const object = s.robot.gripper.objectBody;
+        const velocity = { x: 1, y: 2, z: 3 };
+        object.rigidbody.linearVelocity = velocity;
+        object.rigidbody.angularVelocity = velocity;
+        object.rigidbody.applyForce(1, 2, 3);
+        const linear = object.body.linvel();
+        const angular = object.body.angvel();
+        const force = object.body.userForce();
+        check(
+            linear.x === 1 && linear.y === 2 && linear.z === -3 &&
+            angular.x === -1 && angular.y === -2 && angular.z === 3 &&
+            force.x === 1 && force.y === 2 && force.z === -3 &&
+            object.rigidbody.linearVelocity.z === 3 &&
+            object.rigidbody.angularVelocity.y === 2,
+            'Task forces and velocities were not reflected at the Rapier boundary.');
+        results.push({ test: 'Linear and angular gripper coordinates' });
+
+        reset();
         s.gripperOpening = s.GRIPPER_MAX_OPENING;
         s.syncGripperControls();
         s.advanceFixed(3);

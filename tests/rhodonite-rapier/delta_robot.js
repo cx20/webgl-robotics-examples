@@ -74,6 +74,12 @@ export function runDeltaRobotTests() {
         });
         const finalError = distance(
             offset, s.robot.platform.getPosition());
+        const nativeZ = s.robot.platform.body.translation().z;
+        check(Math.abs(nativeZ + offset.z) < 0.025 &&
+            Math.abs(s.robot.physical.position.z - nativeZ) < 1e-5 &&
+            Math.abs(s.robot.targetMarker.position.z + offset.z) < 1e-5 &&
+            Math.abs(s.robot.ideal.position.z + offset.z) < 0.001,
+        'Platform, goal and IK markers do not reflect the commanded Z.', { offset, nativeZ });
         check(solved.reachable && finalError < 0.025 &&
             maximumConstraintError < 0.055,
         'The closed Delta chains did not track a physical target.', {

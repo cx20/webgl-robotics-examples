@@ -5,9 +5,10 @@ import {
     RHODONITE_VERSION, addVector, createApp, createFixed, createHinge,
     createMaterial, createMesh, createRigidBody, createStage, disposeEntities,
     jointAnchorGap, jointAngle, loadRapier, localAxis, localPoint,
-    normalizeVector, quaternionFromAxis, quaternionMultiply, refreshEntities,
+    mirrorAxis, mirrorPoint, mirrorRotation, normalizeVector,
+    quaternionFromAxis, quaternionMultiply, refreshEntities,
     render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -216,8 +217,8 @@ function createRobot() {
             size: options.size,
             radius: options.radius,
             height: options.height,
-            position: options.position,
-            rotation: options.rotation || identity,
+            position: mirrorPoint(options.position),
+            rotation: mirrorRotation(options.rotation || identity),
             mass: options.mass,
             material: options.material,
             friction: options.friction ?? 0.6,
@@ -277,8 +278,8 @@ function createRobot() {
         const spec = JOINT_SPECS[index];
         const parentRotation = index === 0
             ? identity : rotations[index - 1];
-        const worldAxis = rotateVector(spec.axis, parentRotation);
-        const pivot = pivots[index];
+        const worldAxis = mirrorAxis(rotateVector(spec.axis, parentRotation));
+        const pivot = mirrorPoint(pivots[index]);
         const value = createHinge(world, {
             bodyA: parents[index].body,
             bodyB: children[index].body,
@@ -308,7 +309,7 @@ function createRobot() {
     const fixed = [createFixed(world, {
         bodyA: wristRoll.body,
         bodyB: tool.body,
-        position: toolEnd
+        position: mirrorPoint(toolEnd)
     })];
     const shapeEntries = [
         [base, 'base-shape', 'box', point(0.85, 0.30, 0.85)],
@@ -685,7 +686,7 @@ async function init() {
     const renderer = new URLSearchParams(location.search).get('renderer') ||
         'auto';
     app = await createApp(canvas, renderer);
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, { radius: 5.6, target: [0, 1.35, 0] });
     createMaterials();
     createStaticScene();
     createPhysicsWorld();

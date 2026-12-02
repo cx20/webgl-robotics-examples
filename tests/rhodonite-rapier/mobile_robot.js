@@ -67,6 +67,30 @@ export function runMobileRobotTests() {
         'Differential-drive commands are asymmetric.');
         results.push({ test: 'Differential-drive kinematics', passed: true });
 
+        s.scenario = 'obstacle';
+        s.resetSimulation();
+        const axleZ = s.robot.wheels[0].body.getPosition().z;
+        const chassisZ = s.robot.chassisBody.getPosition().z;
+        const casterZ = s.robot.caster.getPosition().z;
+        const wheelQ = s.robot.wheels[0].body.getRotation();
+        check(Math.abs(chassisZ - axleZ - 0.28) < 1e-5 &&
+            Math.abs(casterZ - chassisZ - 0.46) < 1e-5 &&
+            2 * (wheelQ.x * wheelQ.y - wheelQ.w * wheelQ.z) > 0.999,
+        'The caster and chassis must be ahead of the axle, with wheel +Y along native +X.');
+        const rays = s.robot.view.sensorRays;
+        check(Math.abs(s.sensorDistances[1] - (2.6 - 0.225 - chassisZ - 0.62)) < 0.005 &&
+            Math.abs(rays[1].position.z - s.sensorDistances[1] / 2 -
+            chassisZ - 0.62) < 0.005 &&
+            rays[0].position.x > 0 && rays[2].position.x < 0,
+        'Sensor rays must start at the chassis nose and fan out in task yaw order.');
+        s.setDemo(false);
+        s.targetLinearSpeed = 0.3;
+        s.advanceFixed(1);
+        check(s.robot.wheels[0].body.getPosition().z > 0.1 &&
+            s.getPhysicalPose().z < -0.1 && s.odometry.z < -0.1,
+        'Forward motion must increase native Z but decrease the displayed task Z.');
+        results.push({ test: 'Native axle, sensors and forward drive', passed: true });
+
         const normal = runScenario('normal', 50);
         check(normal.state === 'SUCCESS' && normal.goals === 4 &&
             Math.hypot(normal.pose.x, normal.pose.z) < 0.09 &&
@@ -103,8 +127,11 @@ export function runMobileRobotTests() {
         results.push({ test: 'Payload course', result: payload });
 
         const spinTask = runScenario('spin', 18);
+        const q = s.robot.chassisBody.getRotation();
+        const forwardX = 2 * (q.x * q.z + q.w * q.y);
         check(spinTask.state === 'SUCCESS' &&
             Math.abs(spinTask.pose.yaw - s.SPIN_TARGET_YAW) < 0.10 &&
+            forwardX < -0.9 &&
             Math.hypot(spinTask.pose.x, spinTask.pose.z) < 0.08,
         'Spin-in-place failed.', spinTask);
         results.push({ test: 'Spin in place', result: spinTask });

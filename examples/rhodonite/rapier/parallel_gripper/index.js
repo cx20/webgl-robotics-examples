@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, refreshEntities, render, rotateVector,
     setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -15,8 +15,8 @@ import {
     createFixedJoint, createFrame, createPrismaticJoint, createStaticWorldBody,
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
-    syncFrame
-} from './arm.js?v=20261201w';
+    setKinematicPose, syncFrame
+} from './arm.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -819,21 +819,14 @@ function syncVisuals() {
     const view = robot.view;
     const current = RobotKinematics.forward(
         robot.joints.map(getJointAngle));
-    setEntityPoseValue(
+    setKinematicPose(
         view.marker, current.position, current.rotation);
     syncFrame(
         view.axes, current.position, current.rotation);
-    setEntityPoseValue(
+    setKinematicPose(
         view.targetMarker, targetPose.position, targetPose.rotation);
     syncFrame(
         view.targetAxes, targetPose.position, targetPose.rotation);
-}
-
-function setEntityPoseValue(entity, position, rotation) {
-    entity.position = Rn.Vector3.fromCopy3(
-        position.x, position.y, position.z);
-    entity.rotation = Rn.Quaternion.fromCopy4(
-        rotation.x, rotation.y, rotation.z, rotation.w);
 }
 
 function updateReadouts() {
@@ -854,10 +847,10 @@ function updateReadouts() {
         robot.joints.map(getJointAngle));
     const physical = physicalToolPose(robot.tool);
     const view = robot.view;
-    setEntityPoseValue(
+    setKinematicPose(
         view.marker, current.position, current.rotation);
     syncFrame(view.axes, current.position, current.rotation);
-    setEntityPoseValue(
+    setKinematicPose(
         view.targetMarker, targetPose.position, targetPose.rotation);
     syncFrame(
         view.targetAxes, targetPose.position, targetPose.rotation);
@@ -1256,7 +1249,7 @@ async function init() {
     app = await createApp(
         canvas,
         new URLSearchParams(location.search).get('renderer') || 'auto');
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, { radius: 4.4, target: [-0.45, 1.05, 0] });
     createMaterials();
     createStaticScene();
     createPhysicsWorld();

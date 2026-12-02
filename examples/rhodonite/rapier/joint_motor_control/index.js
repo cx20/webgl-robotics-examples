@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, jointAngle, loadRapier,
     localAxis, localPoint, normalizeVector, quaternionFromAxis,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 import { JointControl } from './joint_controller.js';
 import { TimeCharts } from './time_chart.js';
 
@@ -479,7 +479,7 @@ function syncVisuals() {
         }
         syncEntity(stand.needle,
             addVector(stand.pivot,
-                rotateVector(point((ARM.length + 0.12) / 2, 0, 0),
+                rotateVector(point((ARM.length + 0.12) / 2, 0, ARM.depth / 2 + 0.01),
                     quaternionFromAxis(point(0, 0, 1), reference.angle))),
             quaternionFromAxis(point(0, 0, 1), reference.angle));
     }
@@ -804,7 +804,9 @@ async function init() {
     const renderer = new URLSearchParams(location.search).get('renderer') ||
         'auto';
     app = await createApp(canvas, renderer);
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, {
+        alpha: -Math.PI / 2, beta: 1.42, radius: 6, target: [0.38, 1, 0], horizontalFov: 1
+    });
     createMaterials();
     createStaticScene();
     charts = createCharts();

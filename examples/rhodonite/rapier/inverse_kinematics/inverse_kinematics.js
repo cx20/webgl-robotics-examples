@@ -1,7 +1,7 @@
 import {
     DEG, RobotKinematics, multiplyQuaternion, conjugateQuaternion,
     normalizeQuaternion, scale, subtract
-} from './kinematics.js';
+} from './kinematics.js?v=20261202b';
 
 const EPS = 0.15 * DEG;
 

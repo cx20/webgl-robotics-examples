@@ -3,8 +3,8 @@ import RAPIER from 'rapier3d';
 import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL, FixedStepLoop,
     createApp, createMaterial, createMesh, createStage, disposeEntities,
-    loadRapier, quaternionFromAxis, refreshEntities, render, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+    loadRapier, mirrorPoint, quaternionFromAxis, refreshEntities, render, setEntityPose
+} from '../rhodonite-rapier-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const BELT = { top: 0.8, width: 0.5, thickness: 0.06 };
@@ -179,6 +179,7 @@ function bodyRecord(options) {
         .setLinearDamping(options.linearDamping ?? 0.01)
         .setAngularDamping(options.angularDamping ?? 0.08);
     const body = world.createRigidBody(description);
+    body.userData = { name: options.name };
     if (type === 'dynamic') body.setCanSleep?.(false);
     body.setAdditionalSolverIterations(4);
     const colliderDescription = createColliderDescription(
@@ -217,15 +218,17 @@ function bodyRecord(options) {
     };
 }
 
+// The line layout is in Babylon coordinates: the near guide (-Z) is at +Z
+// in the native scene. The chute's rotation about Z is unchanged.
 function decoration(name, size, position, material, rotation) {
     return addMesh(name, 'box', {
-        size, position, rotation, material
+        size, position: mirrorPoint(position), rotation, material
     });
 }
 
 function fixture(name, size, position, rotation, surface, material) {
     return bodyRecord({
-        name, type: 'box', size, position, rotation,
+        name, type: 'box', size, position: mirrorPoint(position), rotation,
         material, bodyType: 'fixed', friction: surface,
         group: GROUP_WORLD, mask: GROUP_OBJECT
     });
@@ -854,8 +857,10 @@ async function init() {
     const renderer = new URLSearchParams(location.search).get('renderer') ||
         'auto';
     app = await createApp(canvas, renderer);
-    stage = createStage(app, canvas);
-    stage.camera.position = Rn.Vector3.fromCopy3(0.2, 3.0, 5.8);
+    stage = createStage(app, canvas, {
+        alpha: -Math.PI / 2 - 0.35, beta: 1.08, radius: 6.4, target: [0.25, 0.62, 0],
+        horizontalFov: 0.95, farthest: 14
+    });
     createMaterials();
     createStaticScene();
     charts = TimeCharts.create(document.getElementById('charts'), {

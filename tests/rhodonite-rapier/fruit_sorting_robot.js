@@ -67,6 +67,15 @@ export function runFruitSortingRobotTests() {
         });
 
         reset('normal');
+        const feed = Sorting.createFeed(s.DEFAULTS.seed);
+        check(s.fruits.every(fruit =>
+            Math.abs(fruit.body.translation().z + feed().lateral) < 1e-5),
+        'Initial fruit must spawn on the mirrored side of the belt.');
+        const arm = s.robot.joints[1];
+        const shoulder = s.DeltaKinematics.shoulder(arm.index);
+        check(Math.abs(arm.anchorA.z + shoulder.z) < 1e-5 &&
+            Math.abs(arm.localAxisA.x + s.DeltaKinematics.tangent(arm.index).x) < 1e-5,
+        'Delta shoulder position and axial hinge must reflect differently.');
         let maximumTracking = 0;
         let maximumRods = 0;
         s.advanceFixed(40, function () {
@@ -74,7 +83,7 @@ export function runFruitSortingRobotTests() {
             maximumTracking = Math.max(maximumTracking, Math.hypot(
                 platform.x - s.controller.position.x,
                 platform.y - s.controller.position.y,
-                platform.z - s.controller.position.z));
+                platform.z + s.controller.position.z));
             if (s.physicsTicks % 8 === 0) {
                 maximumRods = Math.max(maximumRods, s.constraintError());
             }
@@ -91,6 +100,10 @@ export function runFruitSortingRobotTests() {
             stats: s.stats, maximumTracking, maximumRods,
             cycles: s.controller.cycleSeconds
         });
+        const sorted = s.fruits.filter(fruit => fruit.bin);
+        check(sorted.length > 0 && sorted.every(fruit =>
+            Math.abs(fruit.body.translation().z + s.LAYOUT.bins[fruit.kind].z) < 0.13),
+        'Sorted fruit must rest in the native reflection of its assigned bin.');
         check(s.charts.samples.length > 100 &&
             document.querySelectorAll('#charts canvas').length === 2,
         'Sorting charts were not updated.', s.charts.samples.length);

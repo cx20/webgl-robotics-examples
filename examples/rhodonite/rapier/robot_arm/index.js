@@ -4,9 +4,10 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL, FixedStepLoop,
     addVector, createApp, createFixed, createHinge, createMaterial, createMesh,
     createRigidBody, createStage, disposeEntities, jointAnchorGap, jointAngle,
-    loadRapier, localAxis, localPoint, normalizeVector, quaternionFromAxis,
+    loadRapier, localAxis, localPoint, mirrorAxis, mirrorPoint, mirrorRotation,
+    normalizeVector, quaternionFromAxis,
     quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261201w';
+} from '../rhodonite-rapier-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -105,7 +106,6 @@ function createStaticScene() {
         position: point(0, -0.05, 0), material: materials.shape
     });
     staticEntities.push(floorOverlay);
-    stage.camera.position = Rn.Vector3.fromCopy3(0, 3.0, 5.2);
     for (let index = -6; index <= 6; index++) {
         const xLine = createMesh(app.engine, {
             type: 'box', size: point(0.008, 0.004, 12),
@@ -211,8 +211,8 @@ function createRobot() {
             size: options.size,
             radius: options.radius,
             height: options.height,
-            position: options.position,
-            rotation: options.rotation || identity,
+            position: mirrorPoint(options.position),
+            rotation: mirrorRotation(options.rotation || identity),
             mass: options.mass,
             material: options.material,
             friction: options.friction ?? 0.6
@@ -246,12 +246,14 @@ function createRobot() {
         rotation: foreRotation, mass: 0.5, material: materials.tool
     });
 
-    function addHinge(spec, parent, child, pivot) {
+    function addHinge(spec, parent, child, taskPivot) {
+        const pivot = mirrorPoint(taskPivot);
+        const axis = mirrorAxis(spec.axis);
         const value = createHinge(world, {
             bodyA: parent.body,
             bodyB: child.body,
             position: pivot,
-            axis: spec.axis,
+            axis,
             limitMin: spec.min,
             limitMax: spec.max
         });
@@ -260,7 +262,7 @@ function createRobot() {
             target: spec.home, targetRate: 0,
             command: spec.home, commandRate: 0,
             torque: spec.torque,
-            localAxis: localAxis(parent.body, spec.axis),
+            localAxis: localAxis(parent.body, axis),
             anchorA: localPoint(child.body, pivot),
             anchorB: localPoint(parent.body, pivot),
             pivot
@@ -268,7 +270,7 @@ function createRobot() {
         joints.push(record);
         axes.push(createAxisVisual(
             spec.name + '-axis', materials[spec.name.toLowerCase()],
-            parent, pivot, spec.axis));
+            parent, pivot, axis));
         return record;
     }
 
@@ -276,12 +278,14 @@ function createRobot() {
     addHinge(JOINT_SPECS[1], turntable, upper, shoulder);
     addHinge(JOINT_SPECS[2], upper, fore, elbow);
     const fixed = createFixed(world, {
-        bodyA: fore.body, bodyB: tool.body, position: wrist,
+        bodyA: fore.body, bodyB: tool.body, position: mirrorPoint(wrist),
         rotationA: identity, rotationB: identity
     });
 
-    covers.push(createCover('J2-cover', upper, shoulder, point(0, 0, 1)));
-    covers.push(createCover('J3-cover', fore, elbow, point(0, 0, 1)));
+    covers.push(createCover('J2-cover', upper, mirrorPoint(shoulder),
+        mirrorAxis(JOINT_SPECS[1].axis)));
+    covers.push(createCover('J3-cover', fore, mirrorPoint(elbow),
+        mirrorAxis(JOINT_SPECS[2].axis)));
     overlays.push(createOverlay(base, 'base-shape', 'box',
         point(0.85, 0.30, 0.85)));
     overlays.push(createOverlay(turntable, 'rotating-base-shape', 'cylinder',
@@ -582,7 +586,7 @@ async function init() {
     await loadRapier();
     const renderer = new URLSearchParams(location.search).get('renderer') || 'auto';
     app = await createApp(canvas, renderer);
-    stage = createStage(app, canvas);
+    stage = createStage(app, canvas, { beta: Math.PI / 2.8, radius: 5.2, target: [0, 1.25, 0] });
     createMaterials();
     createStaticScene();
     createPhysicsWorld();

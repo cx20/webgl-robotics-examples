@@ -89,6 +89,7 @@ export function quaternionAngle(a, b) {
     return 2 * Math.acos(similarity);
 }
 
+// Babylon's GUI uses yaw (Y), then pitch (X), then roll (Z).
 export function fromEulerAngles(xDegrees, yDegrees, zDegrees) {
     const x = xDegrees * DEG * 0.5;
     const y = yDegrees * DEG * 0.5;
@@ -100,8 +101,8 @@ export function fromEulerAngles(xDegrees, yDegrees, zDegrees) {
     const sz = Math.sin(z);
     const cz = Math.cos(z);
     return normalizeQuaternion({
-        x: sx * cy * cz - cx * sy * sz,
-        y: cx * sy * cz + sx * cy * sz,
+        x: sx * cy * cz + cx * sy * sz,
+        y: cx * sy * cz - sx * cy * sz,
         z: cx * cy * sz - sx * sy * cz,
         w: cx * cy * cz + sx * sy * sz
     });
@@ -109,24 +110,20 @@ export function fromEulerAngles(xDegrees, yDegrees, zDegrees) {
 
 export function toEulerAngles(rotation) {
     const q = normalizeQuaternion(rotation);
-    const a2 = 2 * (q.w * q.y - q.x * q.z);
+    const sinPitch = 2 * (q.w * q.x - q.y * q.z);
     let x;
     let y;
     let z;
-    if (a2 <= -0.99999) {
-        x = 2 * Math.atan2(q.x, q.w);
-        y = -Math.PI / 2;
-        z = 0;
-    } else if (a2 >= 0.99999) {
-        x = 2 * Math.atan2(q.x, q.w);
-        y = Math.PI / 2;
+    if (Math.abs(sinPitch) > 0.9999998) {
+        x = Math.sign(sinPitch) * Math.PI / 2;
+        y = 2 * Math.atan2(q.y, q.w);
         z = 0;
     } else {
-        x = Math.atan2(2 * (q.w * q.x + q.y * q.z),
+        x = Math.asin(sinPitch);
+        y = Math.atan2(2 * (q.w * q.y + q.x * q.z),
             1 - 2 * (q.x * q.x + q.y * q.y));
-        y = Math.asin(a2);
         z = Math.atan2(2 * (q.w * q.z + q.x * q.y),
-            1 - 2 * (q.y * q.y + q.z * q.z));
+            1 - 2 * (q.x * q.x + q.z * q.z));
     }
     return { x: x / DEG, y: y / DEG, z: z / DEG };
 }
