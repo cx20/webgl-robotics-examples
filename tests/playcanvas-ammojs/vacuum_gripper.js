@@ -10,10 +10,22 @@ export function runVacuumGripperTests() {
         s.scenario = name;
         s.resetSimulation();
         s.setDemo(true);
-        let sawJoint = false;
+        // The cup holds the object with a force. No joint is made for it, so
+        // the number of joints stays what it is, and the object can move on
+        // the cup: `offset` is how far it gets from the middle of the cup.
+        const joints = s.robot.jointEntities.length;
+        let sawHold = false;
+        let sameJoints = true;
+        let offset = 0;
         let maximumCupClearance = -Infinity;
         s.advanceFixed(seconds, () => {
-            sawJoint ||= Boolean(s.robot.vacuum.holdJoint);
+            sameJoints = sameJoints && s.robot.jointEntities.length === joints;
+            if (s.robot.vacuum.attached) {
+                sawHold = true;
+                if (['LIFT', 'TRANSFER', 'DESCEND'].includes(s.task.state)) {
+                    offset = Math.max(offset, s.getVacuumMetrics().lateral);
+                }
+            }
             if (['DESCEND', 'VACUUM_OFF', 'RETREAT', 'SUCCESS'].includes(s.task.state)) {
                 maximumCupClearance = Math.max(maximumCupClearance,
                     s.bodyBottom(s.robot.vacuum.cupBody));
@@ -26,7 +38,7 @@ export function runVacuumGripperTests() {
             object: s.robot.vacuum.objectBody.getPosition().clone(),
             bottom: s.bodyBottom(s.robot.vacuum.objectBody),
             speed: s.robot.vacuum.objectBody.rigidbody.linearVelocity.length(),
-            contact: s.cupContact, sawJoint, hold: Boolean(s.robot.vacuum.holdJoint),
+            contact: s.cupContact, sawHold, sameJoints, offset, hold: s.robot.vacuum.attached,
             metrics, maximumCupClearance
         };
     }
@@ -39,12 +51,12 @@ export function runVacuumGripperTests() {
         // sample; the object is in the PlayCanvas scene, where Z is mirrored.
         const distance = Math.hypot(normal.object.x - s.placeObjectPose.position.x,
             -normal.object.z - s.placeObjectPose.position.z);
-        check(normal.state === 'SUCCESS' && normal.sawJoint && !normal.hold &&
+        check(normal.state === 'SUCCESS' && normal.sawHold && normal.sameJoints && !normal.hold && normal.offset < 0.01 &&
             distance < 0.02 && Math.abs(normal.bottom - s.TRAY_HEIGHT) < 0.005 &&
             normal.speed < 0.02, 'Normal vacuum placement did not release on the tray.', normal);
         check(Math.abs(expectedForce - normal.metrics.maxForce) < 0.01,
             'Suction force did not match pressure times cup area and efficiency.');
-        results.push({ test: 'Normal fixed-joint vacuum grasp', distance,
+        results.push({ test: 'Normal vacuum grasp by a limited force', distance, offset: normal.offset,
             force: normal.metrics.maxForce, elapsed: normal.elapsed });
 
         for (const scenario of [
@@ -63,15 +75,34 @@ export function runVacuumGripperTests() {
                 elapsed: result.elapsed });
         }
 
+
+        // Nothing but that force holds the object: with the vacuum switched
+        // off on the way, the object falls.
+        s.scenario = 'normal';
+        s.resetSimulation();
+        s.setDemo(true);
+        for (let index = 0; index < 400 && s.task.state !== 'TRANSFER'; index++) {
+            s.advanceFixed(0.05);
+        }
+        s.advanceFixed(0.3);
+        const carried = s.bodyBottom(s.robot.vacuum.objectBody);
+        check(s.task.state === 'TRANSFER' && s.robot.vacuum.attached && carried > s.TRAY_HEIGHT + 0.15,
+            'The object was not carried in the transfer.', [s.task.state, carried]);
+        s.vacuumEnabled = false;
+        s.advanceFixed(0.4);
+        const fallen = carried - s.bodyBottom(s.robot.vacuum.objectBody);
+        check(!s.robot.vacuum.attached && fallen > 0.15, 'The object did not fall without the vacuum.', fallen);
+        results.push({ test: 'Vacuum off on the way', fallenMeters: fallen });
+
         s.scenario = 'normal';
         s.resetSimulation();
         s.setDemo(true);
         s.advanceFixed(8, () => !(s.task.state === 'TRANSFER'));
         s.setDemo(false);
-        const held = Boolean(s.robot.vacuum.holdJoint);
+        const held = s.robot.vacuum.attached;
         const elapsed = s.task.elapsed;
         s.advanceFixed(2);
-        check(held && Boolean(s.robot.vacuum.holdJoint) &&
+        check(held && s.robot.vacuum.attached &&
             s.task.elapsed === elapsed, 'Pausing released the payload or advanced the task.');
         s.task.step();
         s.advanceFixed(s.TIME_STEP);
@@ -83,7 +114,7 @@ export function runVacuumGripperTests() {
         for (let index = 0; index < 20; index++) s.resetSimulation();
         check(JSON.stringify(s.counts()) === first, 'Reset leaked the vacuum joint or meshes.',
             [first, s.counts()]);
-        check(s.autoDemo && !s.vacuumEnabled && !s.robot.vacuum.holdJoint &&
+        check(s.autoDemo && !s.vacuumEnabled && !s.robot.vacuum.attached &&
             document.getElementById('shapes').checked,
         'Reset did not restore vacuum defaults.');
         results.push({ test: 'Twenty resets', counts: s.counts() });

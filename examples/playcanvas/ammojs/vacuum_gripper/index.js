@@ -2,8 +2,8 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics, createApp,
     createBoxBody, createFixed, createShapeOverlay, destroyEntity, destroyMaterial,
-    loadAmmo, material
-} from '../ammo-common.js?v=20261201w';
+    loadAmmo, material, useTwoFrictionDirections
+} from '../ammo-common.js?v=20261202b';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector
 } from './kinematics.js';
@@ -14,7 +14,7 @@ import {
     createTrail, driveRobotMotors, formatVector, fromPcQuaternion, fromPcVector,
     getJointAngle, jointAnchorGap, physicalToolPose, quaternionAngle, setFilter,
     syncArmVisuals, toPcQuaternion, toPcVector
-} from './arm.js?v=20261202a';
+} from './arm.js?v=20261202c';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -332,7 +332,7 @@ function createCup() {
         new pc.Vec3(CUP_DIAMETER, CUP_HEIGHT, CUP_DIAMETER));
     robot.jointEntities.push(fixed);
     robot.bodies.push(cup);
-    return { cup, cupBody: cup, holdJoint: null, lastPlaceTick: -100000 };
+    return { cup, cupBody: cup, attached: false, lastPlaceTick: -100000 };
 }
 
 function createWorld() {
@@ -360,7 +360,10 @@ function createWorld() {
     };
     pickStation = createStation('pick-tray', pickObjectPose, materials.pickTray);
     placeStation = createStation('place-tray', placeObjectPose, materials.placeTray);
-    const objectRotation = robot.tool.getRotation().clone();
+    // The object always stands flat on the pick tray, whatever the arm pose.
+    // It used to take the rotation of the tool, and in the off-angle scenario
+    // it began tilted by 12 deg, inside the tray.
+    const objectRotation = toPcQuaternion(pickObjectPose.rotation);
     const objectPosition = toPcVector(pickObjectPose.position);
     const object = createBox(worldRoot, 'grasp-object', new pc.Vec3(0.18, OBJECT_HEIGHT, 0.18),
         objectPosition, objectRotation, objectMass,
@@ -513,29 +516,23 @@ function getVacuumMetrics() {
     };
 }
 
-function attachHoldingJoint(metrics) {
-    if (robot.vacuum.holdJoint) return;
-    const entity = new pc.Entity('vacuum-holding-joint');
-    entity.setPosition(robot.vacuum.cupBody.getPosition());
-    entity.setRotation(robot.vacuum.cupBody.getRotation());
-    worldRoot.addChild(entity);
-    entity.addComponent('joint', {
-        type: pc.JOINTTYPE_FIXED,
-        entityA: robot.vacuum.objectBody,
-        entityB: robot.vacuum.cupBody,
-        enableCollision: true,
-        breakImpulse: Math.max(0.1, metrics.maxForce * TIME_STEP * 1.5)
-    });
-    robot.vacuum.holdJoint = entity;
-    robot.jointEntities.push(entity);
+// The vacuum pulls the object against the cup with a limited force, and the
+// cup toward the object, for the step that follows. No joint holds the two
+// together: the arm carries the object through the cup, and the object stays
+// behind or falls when the force is too small.
+function applySuction(metrics) {
+    // A vacuum does not know what it carries: it pulls with pressure * area *
+    // efficiency, whatever the weight of the object.
+    suctionForce = metrics.maxForce;
+    const pull = toPcVector(metrics.pullDirection.scale(suctionForce));
+    robot.vacuum.objectBody.rigidbody.applyForce(pull.x, pull.y, pull.z);
+    robot.vacuum.cupBody.rigidbody.applyForce(-pull.x, -pull.y, -pull.z);
+    robot.vacuum.attached = true;
     everAttached = true;
 }
 
-function releaseHoldingJoint() {
-    const joint = robot.vacuum.holdJoint;
-    if (!joint) return;
-    destroyEntity(joint);
-    robot.vacuum.holdJoint = null;
+function releaseSuction() {
+    robot.vacuum.attached = false;
     suctionForce = 0;
 }
 
@@ -551,13 +548,11 @@ function updateVacuumConstraint() {
         physicsTicks - robot.vacuum.lastPlaceTick <= CONTACT_HOLD_TICKS;
     const metrics = getVacuumMetrics();
     if (metrics.attached) {
-        attachHoldingJoint(metrics);
-        suctionForce = Math.min(metrics.maxForce, metrics.weight + objectMass * 6 +
-            Math.abs(metrics.gap) * 500 + metrics.lateral * 400);
+        applySuction(metrics);
         suctionState = scenario === 'leaky' && effectiveEfficiency < 0.6
             ? 'LEAKING' : 'SEALED';
     } else {
-        releaseHoldingJoint();
+        releaseSuction();
         suctionState = robot.vacuum.objectOnPlace && !vacuumEnabled ? 'PLACED' :
             (vacuumEnabled ? 'INSUFFICIENT' : 'SEARCHING');
     }
@@ -581,7 +576,7 @@ function getTaskContext() {
         toolSpeed,
         motionDone: !taskMotion || taskMotion.done,
         sealEligible: metrics.sealEligible,
-        attached: Boolean(robot.vacuum.holdJoint),
+        attached: robot.vacuum.attached,
         objectAbovePick: position.y > pickObjectPose.position.y + 0.22,
         objectAtPlace
     };
@@ -627,7 +622,7 @@ function enterTaskState(state) {
         vacuumEnabled = true;
     } else if (state === 'VACUUM_OFF') {
         vacuumEnabled = false;
-        releaseHoldingJoint();
+        releaseSuction();
     } else if (state === 'RETREAT') {
         setTaskMove(CARRY_PLACE_JOINTS, true);
         vacuumEnabled = false;
@@ -757,7 +752,7 @@ function updateReadouts() {
         view.forceArrow.setRotation(alignFromY(forceDirection));
     }
     view.forceArrow.enabled = document.getElementById('force-arrow').checked &&
-        Boolean(robot.vacuum.holdJoint);
+        robot.vacuum.attached;
     if (document.getElementById('trail').checked) {
         view.trail.add(toPcVector(physical.position));
     }
@@ -809,7 +804,7 @@ function updateVacuumReadouts() {
         ? 'sealed' : (suctionState === 'INSUFFICIENT' || suctionState === 'LEAKING' ? 'warning' : '');
     robot.vacuumState = {
         state: suctionState, maxForce: metrics.maxForce, weight: metrics.weight,
-        appliedForce: suctionForce, attached: Boolean(robot.vacuum.holdJoint)
+        appliedForce: suctionForce, attached: robot.vacuum.attached
     };
 }
 
@@ -958,7 +953,7 @@ function setupControls() {
         .forEach(id => document.getElementById(id).addEventListener('change', readTargetControls));
     document.getElementById('vacuum-enabled').addEventListener('change', event => {
         vacuumEnabled = event.target.checked;
-        if (!vacuumEnabled) releaseHoldingJoint();
+        if (!vacuumEnabled) releaseSuction();
         syncVacuumControls();
     });
     document.getElementById('vacuum-pressure').addEventListener('input', event => {
@@ -988,7 +983,7 @@ function setupControls() {
         robot.view.trail.setVisible(event.target.checked);
     });
     document.getElementById('force-arrow').addEventListener('change', event => {
-        robot.view.forceArrow.enabled = event.target.checked && Boolean(robot.vacuum.holdJoint);
+        robot.view.forceArrow.enabled = event.target.checked && robot.vacuum.attached;
     });
     document.getElementById('scenario').addEventListener('change', event => {
         scenario = event.target.value;
@@ -1111,6 +1106,9 @@ async function init() {
     if (solver && typeof solver.set_m_numIterations === 'function') {
         solver.set_m_numIterations(100);
     }
+    // The object hangs on the cup by friction alone. With friction along one
+    // direction of a contact it crept 43 mm across the cup on the way.
+    useTwoFrictionDirections(app);
     createMaterials();
     createStage();
     createWorld();

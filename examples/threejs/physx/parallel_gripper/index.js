@@ -55,6 +55,8 @@ const HOVER_HEIGHT = 0.06;
 const RELEASE_CLEARANCE = 0.004;
 const SWING_YAW = 25;
 const SLIP_SPEED = 0.02;
+// The slip speed is smoothed with this time constant (s).
+const SLIP_FILTER = 0.05;
 const GRASP_TOOL_HEIGHT = PEDESTAL_HEIGHT + OBJECT_HEIGHT / 2 + GRASP_OFFSET;
 const GRAVITY = -9.81;
 
@@ -171,6 +173,7 @@ let graspState = 'SEARCHING';
 let everGrasped = false;
 let graspAnchorLocal = null;
 let lastObjectLocal = null;
+let smoothSlipSpeed = 0;
 let running = false;
 let lastFrame = null;
 
@@ -572,6 +575,7 @@ function updateGraspState(dt) {
     const relative = rotate(objectPoint.subtract(gripper.palm.position), gripper.palm.rotationQuaternion.conjugate());
     const slipSpeed = lastObjectLocal ? LeftHanded.Vector3.Distance(relative, lastObjectLocal) / dt : 0;
     lastObjectLocal = relative;
+    smoothSlipSpeed += (slipSpeed - smoothSlipSpeed) * Math.min(1, dt / SLIP_FILTER);
     const inGripWindow = Math.abs(relative.x) < gripperOpening * 0.55 &&
         Math.abs(relative.y - GRASP_FROM_PALM) < 0.18;
     const bothContacts = left.contact && right.contact;
@@ -583,12 +587,13 @@ function updateGraspState(dt) {
         }
         // Slip is the drift of the object inside the grasp.
         gripper.slipDistance = LeftHanded.Vector3.Distance(graspAnchorLocal, relative);
-        const weak = gripForce < Math.max(6, objectMass * 6.0);
-        if (weak && gripper.objectOnPedestal && gripper.slipDistance > 0.02) {
+        // Whether the grasp holds is measured, not worked out from the grip
+        // force: the object slips while it moves between the fingers.
+        if (gripper.objectOnPedestal && gripper.slipDistance > 0.02) {
             // It slid down the fingers until the pedestal caught it.
             graspState = 'DROPPED';
         } else {
-            graspState = weak || slipSpeed > SLIP_SPEED ? 'SLIPPING' : 'GRASPED';
+            graspState = smoothSlipSpeed > SLIP_SPEED ? 'SLIPPING' : 'GRASPED';
         }
     } else if (everGrasped && closed) {
         graspState = objectPoint.y < PEDESTAL_HEIGHT || gripper.objectOnPedestal ? 'DROPPED' : 'SLIPPING';
@@ -853,6 +858,7 @@ function resetSimulation() {
     everGrasped = false;
     graspAnchorLocal = null;
     lastObjectLocal = null;
+    smoothSlipSpeed = 0;
     createWorld();
     syncControls();
 }
