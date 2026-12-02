@@ -773,9 +773,9 @@ function updateVacuumForce() {
     const metrics = getVacuumMetrics();
     suctionForce = 0;
     if (metrics.attached) {
-        const desiredForce = metrics.weight + objectMass * 6 +
-            Math.abs(metrics.gap) * 500 + metrics.lateral * 400;
-        suctionForce = Math.min(metrics.maxForce, desiredForce);
+        // A vacuum does not know what it carries: it pulls with pressure * area *
+        // efficiency, whatever the weight of the object.
+        suctionForce = metrics.maxForce;
         const pull = metrics.pullDirection.scale(suctionForce);
         robot.vacuum.objectAggregate.body.applyForce(pull, robot.vacuum.object.position);
         // The cup takes the opposite force, so the arm carries the payload.

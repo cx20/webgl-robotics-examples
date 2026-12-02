@@ -54,6 +54,8 @@ const LIFT_TASK_HEIGHT = 0.35;
 const PRE_PLACE_HEIGHT = 0.08;
 const RELEASE_CLEARANCE = 0.004;
 const SLIP_SPEED = 0.02;
+// The slip speed is smoothed with this time constant (s).
+const SLIP_FILTER = 0.05;
 const GRASP_TOOL_HEIGHT = TRAY_HEIGHT + OBJECT_HEIGHT / 2 + GRASP_OFFSET;
 const JOINT_GAIN = 16;
 const JOINT_MAX_SPEED = 2.5;
@@ -133,6 +135,7 @@ let graspState = 'SEARCHING';
 let everGrasped = false;
 let graspAnchorLocal = null;
 let lastObjectLocal = null;
+let smoothSlipSpeed = 0;
 let physicsShapesVisible = true;
 let task;
 let taskMotion = null;
@@ -544,6 +547,7 @@ function updateGraspState(dt) {
     const slipSpeed = lastObjectLocal
         ? LeftHanded.Vector3.Distance(relative, lastObjectLocal) / dt : 0;
     lastObjectLocal = relative.clone();
+    smoothSlipSpeed += (slipSpeed - smoothSlipSpeed) * Math.min(1, dt / SLIP_FILTER);
     const inGripWindow = Math.abs(relative.x) < gripperOpening * 0.55 &&
         Math.abs(relative.y - GRASP_FROM_PALM) < 0.18;
     const bothContacts = gripper.fingers[0].contact && gripper.fingers[1].contact;
@@ -554,9 +558,9 @@ function updateGraspState(dt) {
             everGrasped = true;
         }
         gripper.slipDistance = LeftHanded.Vector3.Distance(graspAnchorLocal, relative);
-        const weak = gripForce < Math.max(6, objectMass * 6.0);
-        graspState = weak && gripper.slipDistance > 0.02
-            ? 'DROPPED' : (weak || slipSpeed > SLIP_SPEED ? 'SLIPPING' : 'GRASPED');
+        // Whether the grasp holds is measured, not worked out from the grip
+        // force: the object slips while it moves between the fingers.
+        graspState = smoothSlipSpeed > SLIP_SPEED ? 'SLIPPING' : 'GRASPED';
     } else if (everGrasped && closed) {
         graspState = objectPosition.y < TRAY_HEIGHT
             ? 'DROPPED' : 'SLIPPING';
@@ -885,6 +889,7 @@ function resetSimulation() {
     everGrasped = false;
     graspAnchorLocal = null;
     lastObjectLocal = null;
+    smoothSlipSpeed = 0;
     createWorld();
     syncControls();
 }

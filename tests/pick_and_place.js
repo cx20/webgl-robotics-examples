@@ -124,18 +124,26 @@ export function runPickAndPlaceTests() {
             graspState: normal.grasp
         });
 
+        // The fingers close on the object with 2 N and hold it while it stands.
+        // Nothing works out from the force that this is too little: the arm
+        // lifts, the object slips out between the fingers and stays behind.
         const lowForce = runScenario('low-force', 15);
-        check(lowForce.state === 'FAIL' && lowForce.failure === 'Object was not grasped',
-            'Low-force scenario did not fail at grasp verification.');
+        check(lowForce.state === 'FAIL' && lowForce.failure === 'Grip force was too low' &&
+            lowForce.elapsed > 2 && !lowForce.contacts[0] && !lowForce.contacts[1] &&
+            lowForce.objectBottom < TRAY_HEIGHT + 0.005 && lowForce.objectSpeed < 0.05,
+        'The weak grip did not lose the object in the lift.', lowForce);
         results.push({
             test: 'Low grip force failure',
             failure: lowForce.failure,
-            elapsedSeconds: lowForce.elapsed
+            elapsedSeconds: lowForce.elapsed,
+            objectBottomMeters: lowForce.objectBottom
         });
 
         const heavy = runScenario('heavy', 15);
-        check(heavy.state === 'FAIL' && heavy.failure === 'Object was not grasped',
-            'Heavy-object scenario did not fail at grasp verification.');
+        check(heavy.state === 'FAIL' && heavy.failure === 'Object slipped during lift' &&
+            heavy.elapsed > 2 && !heavy.contacts[0] && !heavy.contacts[1] &&
+            heavy.objectBottom < TRAY_HEIGHT + 0.005,
+        'The heavy object did not slip out in the lift.', heavy);
         check(objectMass === 4 && robot.gripper.objectAggregate.body.getMassProperties().mass === 4,
             'Heavy scenario did not update physical object mass.');
         results.push({

@@ -17,7 +17,7 @@ import {
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
     setKinematicPose, syncFrame
-} from './arm.js?v=20261202b';
+} from './arm.js?v=20261202d';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -289,7 +289,7 @@ function createCup() {
     return {
         cup,
         cupBody: cup,
-        holdJoint: null,
+        attached: false,
         lastPlaceTick: -100000,
         lastContactTick: -100000,
         objectOnPlace: false
@@ -371,7 +371,9 @@ function createPhysicsWorld() {
         type: 'box',
         size: plain(0.18, OBJECT_HEIGHT, 0.18),
         position: pickObjectPose.position,
-        rotation: robot.tool.getRotation(),
+        // The object always stands flat on the pick tray, whatever the arm
+        // pose. It used to take the rotation of the tool.
+        rotation: pickObjectPose.rotation,
         mass: objectMass,
         friction: 1,
         material: materials.object,
@@ -542,27 +544,24 @@ function getVacuumMetrics() {
     };
 }
 
-function attachHoldingJoint(metrics) {
-    if (robot.vacuum.holdJoint) return;
-    const anchor = metrics.cupFace;
-    const joint = createFixedJoint(world, {
-        bodyA: robot.vacuum.cupBody.body,
-        bodyB: robot.vacuum.objectBody.body,
-        position: anchor,
-        contactsEnabled: true
-    });
-    robot.vacuum.holdJoint = joint;
-    robot.jointEntities.push(joint);
+// The vacuum pulls the object against the cup with a limited force, and the
+// cup toward the object, for the step that follows. No joint holds the two
+// together: the arm carries the object through the cup, and the object stays
+// behind or falls when the force is too small. The force is given as its
+// impulse over one step, because a force of Rapier would stay.
+function applySuction(metrics) {
+    // A vacuum does not know what it carries: it pulls with pressure * area *
+    // efficiency, whatever the weight of the object.
+    suctionForce = metrics.maxForce;
+    const pull = metrics.pullDirection.scale(suctionForce * TIME_STEP);
+    robot.vacuum.objectBody.rigidbody.applyImpulse(pull.x, pull.y, pull.z);
+    robot.vacuum.cupBody.rigidbody.applyImpulse(-pull.x, -pull.y, -pull.z);
+    robot.vacuum.attached = true;
     everAttached = true;
 }
 
-function releaseHoldingJoint() {
-    const joint = robot.vacuum.holdJoint;
-    if (!joint) return;
-    world.removeImpulseJoint(joint, true);
-    robot.vacuum.holdJoint = null;
-    const index = robot.jointEntities.indexOf(joint);
-    if (index >= 0) robot.jointEntities.splice(index, 1);
+function releaseSuction() {
+    robot.vacuum.attached = false;
     suctionForce = 0;
 }
 
@@ -592,18 +591,13 @@ function updateVacuumConstraint() {
         physicsTicks - robot.vacuum.lastPlaceTick <= CONTACT_HOLD_TICKS;
     const metrics = getVacuumMetrics();
     if (metrics.attached) {
-        attachHoldingJoint(metrics);
-        suctionForce = Math.min(
-            metrics.maxForce,
-            metrics.weight + objectMass * 6 +
-                Math.abs(metrics.gap) * 500 +
-                metrics.lateral * 400);
+        applySuction(metrics);
         suctionState = scenario === 'leaky' &&
             effectiveEfficiency < 0.6
             ? 'LEAKING'
             : 'SEALED';
     } else {
-        releaseHoldingJoint();
+        releaseSuction();
         suctionState = robot.vacuum.objectOnPlace && !vacuumEnabled
             ? 'PLACED'
             : vacuumEnabled ? 'INSUFFICIENT' : 'SEARCHING';
@@ -625,7 +619,7 @@ function getTaskContext() {
         toolSpeed,
         motionDone: !taskMotion || taskMotion.done,
         sealEligible: metrics.sealEligible,
-        attached: Boolean(robot.vacuum.holdJoint),
+        attached: robot.vacuum.attached,
         objectAbovePick: position.y >
             pickObjectPose.position.y + 0.22,
         objectAtPlace: robot.vacuum.objectOnPlace &&
@@ -688,7 +682,7 @@ function enterTaskState(state) {
         vacuumEnabled = true;
     } else if (state === 'VACUUM_OFF') {
         vacuumEnabled = false;
-        releaseHoldingJoint();
+        releaseSuction();
     } else if (state === 'RETREAT') {
         setTaskMove(CARRY_PLACE_JOINTS, true);
         vacuumEnabled = false;
@@ -890,7 +884,7 @@ function updateReadouts() {
     }
     robot.view.forceArrow.getSceneGraph().isVisible =
         document.getElementById('force-arrow').checked &&
-        Boolean(robot.vacuum.holdJoint);
+        robot.vacuum.attached;
     updateVacuumReadouts();
     document.getElementById('task-state').textContent =
         task.state + (task.paused ? ' (paused)' : '');
@@ -934,7 +928,7 @@ function updateVacuumReadouts() {
         maxForce: metrics.maxForce,
         weight: metrics.weight,
         appliedForce: suctionForce,
-        attached: Boolean(robot.vacuum.holdJoint)
+        attached: robot.vacuum.attached
     };
 }
 
@@ -1116,7 +1110,7 @@ function setupControls() {
     document.getElementById('vacuum-enabled').addEventListener(
         'change', event => {
             vacuumEnabled = event.target.checked;
-            if (!vacuumEnabled) releaseHoldingJoint();
+            if (!vacuumEnabled) releaseSuction();
             syncVacuumControls();
         });
     document.getElementById('vacuum-pressure').addEventListener(
@@ -1158,7 +1152,7 @@ function setupControls() {
     document.getElementById('force-arrow').addEventListener(
         'change', event => {
             robot.view.forceArrow.getSceneGraph().isVisible =
-                event.target.checked && Boolean(robot.vacuum.holdJoint);
+                event.target.checked && robot.vacuum.attached;
         });
     document.getElementById('scenario').addEventListener('change', event => {
         scenario = event.target.value;

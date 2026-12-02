@@ -28,6 +28,10 @@ const FINGER_GAIN = 10;
 const CENTER_STIFFNESS = 3000;
 const CENTER_DAMPING = 40;
 const CONTACT_HOLD_TICKS = 4;
+// The object slips while it moves between the fingers faster than this
+// (m/s). The speed is smoothed with the time constant SLIP_FILTER (s).
+const SLIP_SPEED = 0.02;
+const SLIP_FILTER = 0.05;
 
 // Task layout in cylindrical coordinates around the base axis. The gripper
 // points straight down in every task pose.
@@ -136,6 +140,8 @@ let scenario = 'normal';
 let graspState = 'SEARCHING';
 let everGrasped = false;
 let graspAnchorLocal = null;
+let lastObjectLocal = null;
+let smoothSlipSpeed = 0;
 
 function reportError(error) {
     console.error(error);
@@ -922,6 +928,10 @@ function updateGraspState() {
     const objectPoint = gripper.object.position;
     const relative = rotate(objectPoint.subtract(gripper.palm.position),
         gripper.palm.rotationQuaternion.conjugate());
+    // The speed at which the object moves between the fingers, smoothed.
+    const slipSpeed = lastObjectLocal ? BABYLON.Vector3.Distance(relative, lastObjectLocal) / TIME_STEP : 0;
+    lastObjectLocal = relative;
+    smoothSlipSpeed += (slipSpeed - smoothSlipSpeed) * Math.min(1, TIME_STEP / SLIP_FILTER);
     const inGripWindow = Math.abs(relative.x) < gripperOpening * 0.55 &&
         Math.abs(relative.y - GRASP_FROM_PALM) < 0.18;
     const bothContacts = left.contact && right.contact;
@@ -930,12 +940,14 @@ function updateGraspState() {
             graspAnchorLocal = relative.clone();
             everGrasped = true;
         }
-        graspState = gripForce < Math.max(6, objectMass * 6.0) ? 'SLIPPING' : 'GRASPED';
+        // Whether the grasp holds is measured, not worked out from the grip
+        // force: the object slips while it moves between the fingers.
+        graspState = smoothSlipSpeed > SLIP_SPEED ? 'SLIPPING' : 'GRASPED';
     } else if (objectPoint.y < 0.25 && everGrasped) {
         graspState = 'DROPPED';
     } else if (gripper.objectOnPlace && !left.contact && !right.contact) {
         graspState = 'PLACED';
-    } else if (everGrasped && (!bothContacts || gripForce < 4)) {
+    } else if (everGrasped && !bothContacts) {
         graspState = objectPoint.y < TRAY_HEIGHT ? 'DROPPED' : 'SLIPPING';
     } else {
         graspState = gripperOpening > 0.38 ? 'OPEN' : 'SEARCHING';
@@ -1186,6 +1198,8 @@ function resetSimulation() {
     graspState = 'SEARCHING';
     everGrasped = false;
     graspAnchorLocal = null;
+    lastObjectLocal = null;
+    smoothSlipSpeed = 0;
     scene = createScene();
     syncControls();
 }

@@ -1,8 +1,8 @@
 import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
-    createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js?v=20261201w';
+    createApp, destroyEntity, destroyMaterial, loadAmmo, material, useTwoFrictionDirections
+} from '../ammo-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -21,6 +21,7 @@ const HOME_ANGLES = [
 const BELT = { start: -1.9, length: 3.2, top: 1.02, width: 0.5, thickness: 0.06 };
 const BELT_END = BELT.start + BELT.length;
 const BELT_ACCELERATION = 0.3;
+const BELT_FRICTION = 0.6;
 const BELT_SPEED_MIN = 0.12;
 const MARK_PITCH = 0.2;
 const FEED_X = BELT.start + 0.12;
@@ -393,7 +394,7 @@ function createBelt() {
     const body = makeBox('belt',
         new pc.Vec3(BELT.length, BELT.thickness, BELT.width),
         center, {
-            type: 'kinematic', mass: 0, friction: 0,
+            type: 'kinematic', mass: 0, friction: BELT_FRICTION,
             material: materials.belt
         });
     fixedBodies.push(body);
@@ -406,6 +407,7 @@ function createBelt() {
     }
     return {
         body: body,
+        home: center,
         marks: marks,
         speed: 0,
         travel: 0
@@ -678,6 +680,28 @@ function constraintError() {
     return maximum;
 }
 
+// One step of Bullet with the belt running. The belt is a body that stays in
+// place and has the speed of its surface, so that the friction of the contact
+// carries the fruit. Bullet takes the velocity of a kinematic body from where
+// the body was one step ago: before the step the belt is put one step of
+// travel ahead and told that it comes from its place, and after the step it is
+// put back.
+let beltTransform = null;
+let beltOrigin = null;
+function stepWorld(dt) {
+    if (!beltTransform) {
+        beltTransform = new Ammo.btTransform();
+        beltOrigin = new Ammo.btVector3(0, 0, 0);
+    }
+    belt.body.setPosition(belt.home.x + belt.speed * dt, belt.home.y, belt.home.z);
+    beltOrigin.setValue(belt.home.x, belt.home.y, belt.home.z);
+    beltTransform.setIdentity();
+    beltTransform.setOrigin(beltOrigin);
+    belt.body.rigidbody.body.setInterpolationWorldTransform(beltTransform);
+    app.systems.rigidbody.step(dt);
+    belt.body.setPosition(belt.home);
+}
+
 function setInertia(entity, inertia) {
     const value = new Ammo.btVector3(inertia, inertia, inertia);
     entity.rigidbody.body.setMassProps(entity.rigidbody.mass, value);
@@ -696,9 +720,14 @@ function feedFruit(x) {
     });
     entity.addComponent('collision', { type: 'sphere', radius: radius });
     entity.addComponent('rigidbody', {
-        type: 'dynamic', mass: spec.mass, friction: 0,
+        // Bullet multiplies the friction of the two bodies of a contact: the
+        // belt has 0.6, and a fruit has 1.
+        type: 'dynamic', mass: spec.mass, friction: 1,
         restitution: 0, linearDamping: 0.02, angularDamping: 0.05
     });
+    // A fruit that has come to rest on a stopped belt must not fall asleep: a
+    // belt that starts again does not wake it.
+    entity.rigidbody.body.setActivationState(pc.BODYSTATE_DISABLE_DEACTIVATION);
     entity.render.castShadows = true;
     entity.render.receiveShadows = true;
     worldRoot.addChild(entity);
@@ -815,27 +844,6 @@ function control(dt) {
         sinceFeed -= pitch;
         feedFruit(FEED_X);
     }
-    for (const fruit of fruits) {
-        if (held && held.fruit === fruit || fruit.bin) {
-            continue;
-        }
-        const position = fruit.entity.getPosition();
-        const bottom = position.y - fruit.diameter / 2;
-        const onBelt = position.x >= BELT.start - fruit.diameter / 2 &&
-            position.x <= BELT_END + fruit.diameter / 2 &&
-            Math.abs(bottom - BELT.top) < 0.012;
-        if (!onBelt) {
-            continue;
-        }
-        // Fruit are carried by the belt's friction-limited contact force, not
-        // by changing their positions.
-        const velocity = fruit.entity.rigidbody.linearVelocity.x;
-        const acceleration = clamp(
-            (belt.speed - velocity) / dt, -0.6 * GRAVITY, 0.6 * GRAVITY);
-        fruit.entity.rigidbody.applyForce(
-            acceleration * fruit.mass, 0, 0);
-    }
-
     let lost = false;
     if (held) {
         if (!controller.vacuum) {
@@ -1028,7 +1036,7 @@ function stepPhysics(dt) {
         return;
     }
     control(dt);
-    app.systems.rigidbody.step(dt);
+    stepWorld(dt);
     measure();
 }
 
@@ -1037,7 +1045,7 @@ function stepOnce() {
         setPaused(true);
     }
     control(TIME_STEP);
-    app.systems.rigidbody.step(TIME_STEP);
+    stepWorld(TIME_STEP);
     measure();
     updateReadouts();
 }
@@ -1166,6 +1174,7 @@ window.sample = {
     get autoDemo() { return autoDemo; },
     get scenario() { return scenario; },
     get beltSpeedTarget() { return beltSpeedTarget; },
+    get belt() { return belt; },
     get pitch() { return pitch; },
     get vacuum() { return vacuum; },
     bodyVelocity: bodyVelocity,
@@ -1181,7 +1190,7 @@ window.sample = {
     advanceFixed: function (seconds, inspect) {
         for (let index = 0; index < Math.round(seconds / TIME_STEP); index++) {
             control(TIME_STEP);
-            app.systems.rigidbody.step(TIME_STEP);
+            stepWorld(TIME_STEP);
             measure();
             if (inspect) {
                 inspect();
@@ -1208,6 +1217,10 @@ async function init() {
     device = graphics.device;
     app.start();
     configurePhysics(app, TIME_STEP);
+    // The belt rubs a fruit along its travel, and the guides and the cup rub
+    // it across. By default Bullet solves the friction of a contact along one
+    // direction only.
+    useTwoFrictionDirections(app);
     createMaterials();
     createStage();
     createWorld();

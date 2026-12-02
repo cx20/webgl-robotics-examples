@@ -1,14 +1,24 @@
 import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics, createApp,
-    destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js?v=20261201w';
+    destroyEntity, destroyMaterial, loadAmmo, material, useTwoFrictionDirections
+} from '../ammo-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = 9.81;
 const BELT = { top: 0.8, width: 0.5, thickness: 0.06 };
-const INFEED = { start: -2.3, length: 1.6 };
-const MAIN = { start: -0.69, length: 2.6 };
+// The infeed belt lies 2 mm above the main belt. With the two belts level,
+// Bullet shares the weight of a box that lies on both in a different way for
+// each box: the boxes left the infeed belt at 0.40 to 0.69 m/s, turned by up
+// to 5 deg, and their spacing varied by 5%. With the step a box lies on the
+// infeed belt alone until its centre of mass has passed the end of it, and
+// then on that end and on its own front edge, which leaves nothing to share
+// out: the infeed belt holds the larger part of the weight and carries the
+// box until its rear end has left the belt.
+const TRANSFER_STEP = 0.002;
+const INFEED = { start: -2.3, length: 1.6, rise: TRANSFER_STEP };
+const MAIN = { start: -0.69, length: 2.6, rise: 0 };
+const INFEED_END = INFEED.start + INFEED.length;
 const MAIN_END = MAIN.start + MAIN.length;
 const SPEED_RATIO = 0.5;
 const BOX = { length: 0.30, height: 0.20, width: 0.24 };
@@ -188,12 +198,12 @@ function fixture(name, size, position, rotation, surface, look) {
 
 function createBelt(name, spec) {
     const center = new pc.Vec3(
-        spec.start + spec.length / 2, BELT.top - BELT.thickness / 2, 0);
+        spec.start + spec.length / 2, BELT.top + spec.rise - BELT.thickness / 2, 0);
     const body = boxBody(name,
         new pc.Vec3(spec.length, BELT.thickness, BELT.width), center, {
         type: 'kinematic',
         mass: 0,
-        friction: 0,
+        friction: friction,
         material: materials.belt
     });
     const marks = [];
@@ -201,7 +211,7 @@ function createBelt(name, spec) {
     for (let index = 0; index < count; index++) {
         const mark = addRender(worldRoot, name + '-mark-' + index, 'box',
             new pc.Vec3(0.015, 0.003, BELT.width * 0.96),
-            new pc.Vec3(spec.start, BELT.top + 0.002, 0), materials.frame);
+            new pc.Vec3(spec.start, BELT.top + spec.rise + 0.002, 0), materials.frame);
         mark.render.castShadows = false;
         mark.render.receiveShadows = false;
         marks.push(mark);
@@ -209,10 +219,37 @@ function createBelt(name, spec) {
     return {
         spec: spec,
         body: body,
+        home: center,
         speed: 0,
         travel: 0,
         marks: marks
     };
+}
+
+// One step of Bullet with the belts running. A belt is a body that stays in
+// place and has the speed of its surface, so that the friction of the contact
+// carries the boxes. Bullet takes the velocity of a kinematic body from where
+// the body was one step ago: before the step a belt is put one step of travel
+// ahead and told that it comes from its place, and after the step it is put
+// back.
+let beltTransform = null;
+let beltOrigin = null;
+function stepWorld(dt) {
+    if (!beltTransform) {
+        beltTransform = new Ammo.btTransform();
+        beltOrigin = new Ammo.btVector3(0, 0, 0);
+    }
+    for (const belt of [belts.infeed, belts.main]) {
+        belt.body.setPosition(belt.home.x + belt.speed * dt, belt.home.y, belt.home.z);
+        beltOrigin.setValue(belt.home.x, belt.home.y, belt.home.z);
+        beltTransform.setIdentity();
+        beltTransform.setOrigin(beltOrigin);
+        belt.body.rigidbody.body.setInterpolationWorldTransform(beltTransform);
+    }
+    app.systems.rigidbody.step(dt);
+    for (const belt of [belts.infeed, belts.main]) {
+        belt.body.setPosition(belt.home);
+    }
 }
 
 function createStage() {
@@ -408,11 +445,16 @@ function createWorld() {
 function feedBox() {
     const entity = boxBody('box-' + nextBoxId,
         new pc.Vec3(BOX.length, BOX.height, BOX.width),
-        new pc.Vec3(FEED_X, BELT.top + BOX.height / 2 + 0.002, 0), {
+        new pc.Vec3(FEED_X, BELT.top + INFEED.rise + BOX.height / 2 + 0.002, 0), {
             mass: boxMass,
-            friction: 0,
+            // Bullet multiplies the friction of the two bodies of a contact:
+            // the belt has the friction of the line, and a box has 1.
+            friction: 1,
             material: materials.box
         });
+    // A box that has come to rest on a stopped belt must not fall asleep: a
+    // belt that starts again does not wake it.
+    entity.rigidbody.body.setActivationState(pc.BODYSTATE_DISABLE_DEACTIVATION);
     entity.rigidbody.linearVelocity = new pc.Vec3(line.infeedSpeed, 0, 0);
     const record = {
         id: nextBoxId++, entity: entity, body: entity,
@@ -460,10 +502,10 @@ function setPitch(value) {
 
 function setFriction(value) {
     friction = clamp(Number(value), 0.05, 1);
-    belts.infeed.body.rigidbody.friction = 0;
-    belts.main.body.rigidbody.friction = 0;
+    belts.infeed.body.rigidbody.friction = friction;
+    belts.main.body.rigidbody.friction = friction;
     for (const box of boxes) {
-        box.entity.rigidbody.friction = 0;
+        box.entity.rigidbody.friction = 1;
     }
 }
 
@@ -512,25 +554,6 @@ function control(dt) {
     for (const belt of [belts.infeed, belts.main]) {
         belt.travel += belt.speed * dt;
     }
-    for (const box of boxes) {
-        const position = box.entity.getPosition();
-        const belt = position.x < MAIN.start ? belts.infeed : belts.main;
-        const bottom = position.y - BOX.height / 2;
-        const onBelt = position.x >= belt.spec.start - BOX.length / 2 &&
-            position.x <= belt.spec.start + belt.spec.length + BOX.length / 2 &&
-            Math.abs(bottom - BELT.top) < 0.012;
-        if (!onBelt) {
-            continue;
-        }
-        // A stationary collider carries a moving surface as a Coulomb contact
-        // force, capped by the normal load mu * m * g.
-        const velocity = box.entity.rigidbody.linearVelocity.x;
-        const acceleration = clamp(
-            (belt.speed - velocity) / dt,
-            -friction * GRAVITY, friction * GRAVITY);
-        box.entity.rigidbody.applyForce(
-            acceleration * box.entity.rigidbody.mass, 0, 0);
-    }
     if (line.feedDue && feedClear()) {
         feedBox();
         line.fed();
@@ -567,7 +590,9 @@ function measure() {
         box.speed = box.entity.rigidbody.linearVelocity.x;
         const onBelt = position.x < MAIN_END &&
             position.y < BELT.top + BOX.height;
-        const belt = position.x < MAIN.start ? belts.infeed : belts.main;
+        // The infeed belt carries a box until the rear end of the box has
+        // left it (see TRANSFER_STEP).
+        const belt = position.x - BOX.length / 2 < INFEED_END ? belts.infeed : belts.main;
         box.slipSpeed = onBelt ? belt.speed - box.speed : 0;
         box.slip += Math.abs(box.slipSpeed) * TIME_STEP;
         stats.maximumSlipSpeed = Math.max(
@@ -664,7 +689,7 @@ function updateReadouts() {
         for (let index = 0; index < belt.marks.length; index++) {
             const offset = (index * MARK_PITCH + belt.travel) % belt.spec.length;
             belt.marks[index].setPosition(
-                belt.spec.start + offset, BELT.top + 0.002, 0);
+                belt.spec.start + offset, BELT.top + belt.spec.rise + 0.002, 0);
         }
     }
     if (autoDemo) {
@@ -724,7 +749,7 @@ function stepPhysics(dt) {
         return;
     }
     control(dt);
-    app.systems.rigidbody.step(dt);
+    stepWorld(dt);
     measure();
 }
 
@@ -733,7 +758,7 @@ function stepOnce() {
         setPaused(true);
     }
     control(TIME_STEP);
-    app.systems.rigidbody.step(TIME_STEP);
+    stepWorld(TIME_STEP);
     measure();
     updateReadouts();
 }
@@ -851,6 +876,8 @@ window.sample = {
     BELT: BELT,
     MAIN: MAIN,
     MAIN_END: MAIN_END,
+    INFEED_END: INFEED_END,
+    TRANSFER_STEP: TRANSFER_STEP,
     BOX: BOX,
     SPEED_RATIO: SPEED_RATIO,
     DEFAULTS: DEFAULTS,
@@ -887,7 +914,7 @@ window.sample = {
     advanceFixed: function (seconds, inspect) {
         for (let index = 0; index < Math.round(seconds / TIME_STEP); index++) {
             control(TIME_STEP);
-            app.systems.rigidbody.step(TIME_STEP);
+            stepWorld(TIME_STEP);
             measure();
             if (inspect) {
                 inspect();
@@ -914,6 +941,10 @@ async function init() {
     device = graphics.device;
     app.start();
     configurePhysics(app, TIME_STEP);
+    // A box that lies on two belts at once is rubbed two ways. With friction
+    // along one direction of a contact it drifted 32 mm to the side, and one
+    // box in six crossed to the main belt 0.15 m late.
+    useTwoFrictionDirections(app);
     createMaterials();
     createStage();
     charts = TimeCharts.create(document.getElementById('charts'), {

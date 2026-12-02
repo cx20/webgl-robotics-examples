@@ -103,6 +103,48 @@ export function runFruitSortingRobotTests() {
             rodErrorMeters: maximumRods
         });
 
+        // The fruit are carried by the friction of their contact with the
+        // belt and by nothing else: on a belt without friction a fruit stays
+        // where it was fed.
+        const ride = function (beltFriction) {
+            reset('normal');
+            if (beltFriction !== undefined) {
+                s.belt.body.rigidbody.friction = beltFriction;
+            }
+            s.advanceFixed(0.1);
+            const fruit = s.fruits[s.fruits.length - 1];
+            const start = fruit.entity.getPosition().clone();
+            const travel = s.belt.travel;
+            let maximumLag = 0;
+            let ticks = 0;
+            s.advanceFixed(2, function () {
+                if (++ticks > 1 / s.TIME_STEP) {
+                    maximumLag = Math.max(maximumLag, Math.abs(
+                        s.belt.speed - fruit.entity.rigidbody.linearVelocity.x));
+                }
+            });
+            const end = fruit.entity.getPosition();
+            return {
+                fruitMeters: end.x - start.x,
+                beltMeters: s.belt.travel - travel,
+                lateralMeters: Math.abs(end.z - start.z),
+                maximumLagMetersPerSecond: maximumLag
+            };
+        };
+        const carried = ride();
+        const loose = ride(0);
+        check(carried.beltMeters > 0.2 &&
+            Math.abs(carried.fruitMeters - carried.beltMeters) < 0.003 &&
+            carried.lateralMeters < 0.001 && carried.maximumLagMetersPerSecond < 0.002 &&
+            loose.beltMeters > 0.2 && Math.abs(loose.fruitMeters) < 0.003,
+            'The fruit are not carried by the friction of the contact.',
+            [carried, loose]);
+        results.push({
+            test: 'Contact friction carries the fruit',
+            withFriction: carried,
+            withoutFriction: loose
+        });
+
         reset('weak-vacuum');
         s.advanceFixed(45);
         const weakLost = s.stats.lost;

@@ -100,15 +100,23 @@ export function runPickAndPlaceTests() {
             slip: normal.maximumSlip
         });
 
-        for (const name of ['low-force', 'heavy']) {
+        // The fingers close on the object and hold it while it stands. Nothing
+        // works out from the force that it is too little: the arm lifts, the
+        // object slips out between the fingers and stays behind.
+        for (const entry of [['low-force', 'Grip force was too low'], ['heavy', 'Object slipped during lift']]) {
+            const name = entry[0];
             const result = runScenario(name, 12);
             check(
                 result.state === 'FAIL' &&
-                result.failure === 'Object was not grasped',
-                name + ' did not fail at grasp verification.',
+                result.failure === entry[1] && result.elapsed > 2 &&
+                result.contacts.every(contact => !contact) &&
+                result.objectBottom < 0.805 && result.speed < 0.05,
+                name + ' did not lose the object in the lift.',
                 result);
             results.push({
                 test: name + ' failure',
+                failure: result.failure,
+                objectBottom: result.objectBottom,
                 elapsed: result.elapsed
             });
         }

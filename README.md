@@ -934,6 +934,13 @@ transfers, descends, releases and retreats.
   allow them to support the object without pushing the robot links.
 - Normal mode uses a 1 kg object and 35 N per finger.
 - Low-force and heavy-object modes intentionally fail and show the reason.
+- The grasp readout is measured: both fingers touch the object, and the object
+  moves between them at less than 20 mm/s (smoothed over 0.05 s), or it is
+  `SLIPPING`. The grip force that is set does not enter it. The readout used
+  to be worked out from the force, and showed `SLIPPING` below 6 N per kg of
+  object whether the object moved or not. With 2 N per finger on the 1 kg
+  object, or 8 N on the 4 kg object, the object slides out of the closed
+  fingers when the arm lifts, and stays on the Pick tray.
 - Start/Pause/Step, cycle time, success/failure counts and last failure are visible.
 
 ```text
@@ -953,10 +960,16 @@ examples/
 Vacuum Gripper reuses the 6 DOF IK arm and Pick and Place task flow, replacing
 the mechanical fingers with a primitive suction cup and bellows.
 
-- Suction capacity is `pressure * cup area * seal efficiency` in N.
-- Havok applies the bounded suction force to the payload body and the opposite
-  force to the cup, so the arm carries the payload weight; no lock constraint
-  is used to fake attachment.
+- The suction force is `pressure * cup area * seal efficiency` in N. A vacuum
+  does not know what it carries: the whole of that force pulls the payload
+  against the cup, whatever the payload weighs, and the opposite force pulls
+  the cup. The arm carries the payload weight, and the friction of the cup
+  keeps the payload from sliding. No joint or lock constraint holds the
+  payload, in any of the four stacks: with the vacuum switched off on the way
+  it falls. The force used to be scaled to the weight of the payload.
+- Whether the vacuum takes hold is a rule and not a simulation of air flow:
+  the seal conditions below, and a suction force of more than 1.05 times the
+  payload weight.
 - The cup points straight down in every task pose. Lift, descent and retreat
   are straight vertical tool lines tracked by the IK; the transfer is a joint
   move that swings the base, so the payload stays level under the cup.
@@ -1005,9 +1018,11 @@ one symmetric target; left and right fingers move in opposite directions.
 - Finger force controls the `LINEAR_X` motor max force in N for each finger.
 - Finger friction is applied to both physical finger shapes and affects contact.
 - Object mass can be changed from 0.2 to 5 kg.
-- Finger contacts, grip force and the measured sliding speed drive the
-  `GRASPED`, `SLIPPING`, `DROPPED`, `SEARCHING` and `OPEN` status, once per
-  physics step.
+- Finger contacts and the measured speed of the object between the fingers
+  drive the `GRASPED`, `SLIPPING`, `DROPPED`, `SEARCHING` and `OPEN` status,
+  once per physics step. The grip force that is set does not enter it: the
+  status used to show `SLIPPING` below 6 N per kg of object, whether the
+  object moved or not.
 - Slip distance is measured in the palm's local frame, so arm motion does not
   inflate the reported object slip. Each new grasp starts from zero.
 - Auto Demo repeats a 22 s cycle with the gripper pointing straight down. It
@@ -1517,11 +1532,27 @@ or task controller.
   angle is unwrapped into each joint's range, because J3 spans the Ammo wrap at
   +/-180 degrees.
 - **Additional constraints.** The six-axis arms and closed delta mechanism use
-  Hinge and Fixed joints; grippers use Slider joints for the fingers; vacuum
-  gripping adds a Fixed joint after a physical seal/force check; the Hanoi
+  Hinge and Fixed joints; grippers use Slider joints for the fingers; the
+  suction of the Vacuum Gripper is a pair of opposite forces on the payload
+  and the cup, as in the Babylon.js sample, and no joint; the Hanoi
   disks are compound collision rings; the mobile and legged robots use driven
   wheel or limb Hinge joints and planar guides. Direct transforms drive only
   kinematic views and static fixtures, not joint motion.
+- **Conveyor belts.** A belt is a kinematic body that stays in place. Bullet
+  takes the velocity of a kinematic body from where the body was one step
+  before, so before every step a belt is put one step of its travel ahead and
+  told that it comes from its own place, and after the step it is put back.
+  The friction of the contact then carries the boxes and the fruit. A script
+  used to push them toward the belt speed with a force, on belts without
+  friction. Bullet multiplies the frictions of the two bodies, so a belt has
+  the friction of the line and a box or a fruit has 1; contacts are solved
+  with two friction directions. The infeed belt of the Conveyor Belt lies 2 mm
+  above the main belt, which the other stacks do not need. With level belts
+  Bullet shared the weight of a box that lay on both belts in a different way
+  for each box: the boxes left the infeed belt at 0.40 to 0.69 m/s, turned by
+  up to 5 deg, and their spacing varied by 5%. With the step a box lies on the
+  infeed belt alone until its centre of mass has passed the end of it, and
+  rides at the speed of that belt until its rear end has left it.
 - **Stack timing.** Most samples run a local accumulator at 1/240 s. The Mobile
   Robot retains the 1/120 s calibration of the other stacks. The URDF loader,
   belts and fruit sorter supply controller updates immediately before each
@@ -1639,6 +1670,12 @@ place.
   the URDF sample applies principal inertia and center of mass explicitly.
   Reset frees the Rapier world, deletes Rhodonite entities and restores camera,
   gravity, controls and render flags without object-count growth.
+- **Vacuum Gripper.** The suction is a pair of opposite forces on the payload
+  and the cup, as in the Babylon.js sample; a fixed joint used to hold the
+  payload. A force that is added to a Rapier body stays until it is removed,
+  so each step applies the force as an impulse of force * step. The payload
+  hangs by the friction of the cup, and comes to rest 5.9 mm from the target
+  (0.24 mm with the joint).
 - **Cube Solver Hand.** The generic joint of Rapier 0.21 has no motor, so each
   pad turns on a carrier body of 10 g that slides on a prismatic joint. Before
   every step the colliders of the cube are given their own size again, which
@@ -1984,9 +2021,9 @@ WebGPU; no console errors were reported. Results include:
 | Sample group | Validation |
 |:--|:--|
 | 6 DOF arm / FK / IK / motor control / payload | Four FK presets, six independent arm targets, physical Hinge limits, four inverse-kinematics targets, sine/saturation controls, four payload stages and ten-minute arm/FK soaks passed. 6 DOF anchor separation stayed within 5.22 mm; continuous IK tracking stayed within 4.88 mm / 0.22 deg |
-| Parallel Gripper / Pick and Place / Vacuum Gripper / Tower of Hanoi | Physical slider contacts and force/friction failures ran. Parallel Gripper: with 35 N set, the fingers push with 35.1 and 34.9 N (sum of the contact impulses); a 60 N grip lifts the 1 kg object 0.25 m with 1.6 mm of slip; 8 N carry it with a friction of 1.4 and do not lift it with 0.2; a cycle of the Auto Demo takes 21.9 s, with 2.7 mm of slip in the strong lift and 60.5 mm, the hover height, in the weak grip. Pick and Place left the object on the tray within 1.1 mm with 3.0 mm worst in-grip slip. Vacuum achieved 1.2 mm placement. The verified three-disk Hanoi mode solved all seven moves in 73.83 s with the ring threaded over real peg collision shapes: the fingers hold each disk by its rim, with 1.1 mm of slip in the grip and every disk within 1.2 mm of its peg axis. With the weak grip of 1.5 N the first disk is moved, and the second slips out during the lift and falls back onto its peg |
+| Parallel Gripper / Pick and Place / Vacuum Gripper / Tower of Hanoi | Physical slider contacts and force/friction failures ran. Parallel Gripper: with 35 N set, the fingers push with 35.1 and 34.9 N (sum of the contact impulses); a 60 N grip lifts the 1 kg object 0.25 m with 1.6 mm of slip; 8 N carry it with a friction of 1.4 and do not lift it with 0.2; a cycle of the Auto Demo takes 21.9 s, with 2.7 mm of slip in the strong lift and 60.5 mm, the hover height, in the weak grip. Pick and Place left the object on the tray within 1.1 mm with 3.0 mm worst in-grip slip; with 2 N per finger, or with 8 N on the 4 kg object, the object slid out of the fingers at the lift and stayed on the Pick tray. Vacuum: the 23.9 N of the suction hold the 1 kg payload against the cup without a joint; it moved 0.1 mm under the cup and was placed within 0.6 mm, and with the vacuum switched off on the way it fell 0.35 m in 0.4 s. The verified three-disk Hanoi mode solved all seven moves in 73.83 s with the ring threaded over real peg collision shapes: the fingers hold each disk by its rim, with 1.1 mm of slip in the grip and every disk within 1.2 mm of its peg axis. With the weak grip of 1.5 N the first disk is moved, and the second slips out during the lift and falls back onto its peg |
 | Delta Robot / Mobile Robot / Quadruped / Humanoid | Closed-chain Delta tracking stayed within 3.38 mm; the mobile course finished in 20.2 s with 0.120 m odometry error; quadruped Crawl/Trot and low-friction/low-torque failures completed; the humanoid made six physical, contact-gated steps and finished a 1.055 m walk |
-| URDF Loader / Conveyor Belt / Fruit Sorting | Three built-in URDF models parsed and moved, the SCARA ink/slider paths ran, belt spacing was 0.9998 m at a 0.5 m pitch, and the normal fruit stage sorted 17 good fruit into the correct bins with zero wrong or lost fruit |
+| URDF Loader / Conveyor Belt / Fruit Sorting | Three built-in URDF models parsed and moved, the SCARA ink/slider paths ran. The belts carry by contact friction: in 2 s a box travelled 754 mm on 756 mm of belt travel, and 8 mm, at the speed it was fed with, on belts without friction. A box crossed to the main belt at 0.405 m/s, the speed of the infeed belt, and reached 0.8 m/s 0.083 s and 18.5 mm of slip after its rear end had left the infeed belt (friction * g gives 0.067 s and 13.3 mm for a box that lies flat; the box first comes down the 2 mm step); it turned 0.07 deg. Belt spacing was 0.987 to 1.009 m (mean 0.998 m) at a 0.5 m pitch, and the boxes stopped 7.9 mm before the station on average. A fruit travelled 275.5 mm on 276.3 mm of belt travel without lateral drift, and 0.005 mm on a belt without friction; the normal fruit stage sorted 17 good fruit into the correct bins with zero wrong or lost fruit |
 | Renderer / cleanup | Every one of the 16 pages reported an actual WebGPU device and a populated Ammo world. Each focused suite exercised Reset; counts returned to the initial rigid bodies, collisions, joints and render components |
 | URDF Loader | The stroke of the SCARA carries about 10 N: an effort of 20 N holds it at its target and 5 N let it sink to its end. The writing of "hello" is the same as before, 5 strokes of 3427 points |
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
@@ -2016,7 +2053,7 @@ on WebGL 2.
 | Robot Arm (3 DOF) | Four independent targets settled within 0.082 deg; all six forced stops stayed within 0.050 deg; Auto Demo lag 0.418 deg; gravity/90 N m cap behaved physically |
 | 3 DOF endurance / renderer | Identical poses at simulated 30, 60 and 144 FPS; ten minutes had 0.00184 mm maximum anchor separation, 2.848 m maximum body distance and 0.909 rad/s maximum angular speed; 20 resets kept 6 bodies, 6 colliders, 3 joints and 47 render entities |
 | 6 DOF arm / FK / IK / motor control / payload | 6 DOF hard limits overshot at most 0.015 deg; FK was within 0.035 mm / 0.002 deg in a ten-minute run; continuous IK stayed within 8.7 mm / 0.371 deg; sine, saturation, overload, pause/step, four payload stages and reset checks passed |
-| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 1.26 mm; Pick and Place placed the object 0.72 mm from target with 0.80 mm maximum in-grip slip; vacuum placed within 0.24 mm; the 3-disk Hanoi task solved 7 moves in 73.83 s, with 1.76 mm peg-axis error and 4.29 mm slip |
+| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 1.26 mm; Pick and Place placed the object 0.72 mm from target with 0.80 mm maximum in-grip slip; with 2 N per finger, or with 8 N on the 4 kg object, the object slid out of the fingers at the lift and stayed on the Pick tray; the vacuum held the payload with 23.9 N and no joint and placed it within 5.9 mm, and with the vacuum switched off on the way the payload fell 0.34 m in 0.4 s; the 3-disk Hanoi task solved 7 moves in 73.83 s, with 1.76 mm peg-axis error and 4.29 mm slip |
 | Delta / Mobile / Quadruped / Humanoid | Delta Auto Demo stayed within 1.56 mm; mobile waypoint and safety-stop modes completed. With the caster on the correct side of the axle, the low-friction preset uses the slider minimum (0.10); all four waypoints were reached with 2.97 m maximum odometry error versus 0.23 m in normal mode. Quadruped Crawl/Trot moved 2.86 m with 169 mm stance slip; humanoid completed six contact-gated steps and 1.009 m of travel with 2.74 mm slip |
 | URDF / Conveyor / Sorting | Three URDF models parsed and moved with mass/COM/inertia; fixed descendants merge into movable bodies, and massless-intermediate, limitless-continuous and rotated-prismatic-frame cases were checked. SCARA wrote the whole "hello" (1.62 m of line) with 739 ink points and no gap above 1.3 mm, and a second text on top by moving the oldest of its 1200 points; conveyor delivered 6 boxes with 2.0 mm mean station error and identical 30/60/144 FPS stepping; normal sorting produced 9 correct fruit, no wrong bin, 3.7 mm platform error and physical 5.11° / 109.99° shoulder stops |
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
@@ -2140,8 +2177,8 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 | Normal task | Completed in about 12.5 s with the object resting on the Place tray, within 3 mm of the target |
 | Motion quality | Tool stayed within 8 mm of its command; the object slipped less than 1 mm in the grasp and tilted less than 0.5 deg |
 | Tray clearance | Palm and fingers stayed at least 29 mm above the Place tray |
-| Low-force mode | FAILED during grasp verification after about 6.0 s |
-| Heavy-object mode | 4 kg case FAILED during grasp verification |
+| Low-force mode | 2 N per finger: the object slid out of the closed fingers at the lift and stayed on the Pick tray; FAILED with "Grip force was too low" after 3.1 s |
+| Heavy-object mode | 4 kg and 8 N per finger: the object slid out of the fingers at the lift and stayed on the Pick tray; FAILED with "Object slipped during lift" |
 | Low finger friction | Friction 0.1 let the object slide out; FAILED with "Object slipped during lift" |
 | Pause / Step / Resume | Paused clock remained fixed and the arm stopped mid-transfer; the task resumed and completed |
 | Manual pose preset | Ready pose reached with a smooth joint move |
@@ -2157,8 +2194,8 @@ Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
 |:--|:--|
 | Task poses | Pick, carry and place poses hold the cup vertical, at least 5 deg inside the joint limits; the off-angle pose tilts it 12 deg |
 | Normal task | Completed in about 11.5 s with the object resting on the Place tray, within 3 mm of the target |
-| Motion quality | Tool stayed within 7 mm of its command; the payload slipped less than 0.1 mm under the cup and tilted about 0.4 deg |
-| Suction model | 5.0 kPa, 80 mm cup and 95% seal produced about 23.9 N maximum force |
+| Motion quality | Tool stayed within 7 mm of its command; the payload slipped 0.03 mm under the cup and tilted 0.06 deg (0.4 deg while the force was scaled to its weight) |
+| Suction model | 5.0 kPa, 80 mm cup and 95% seal give 23.9 N, and all of it pulls the 1 kg payload (9.8 N of weight) against the cup |
 | Low pressure | FAILED with insufficient suction force |
 | Heavy object | 4 kg case FAILED at the holding-capacity check |
 | Developing leak | Sealed first, then released the payload during lift |
@@ -2517,9 +2554,9 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | | Grasp state | While the grip was strong the state stayed `GRASPED` (with 4 solver iterations it showed `SLIPPING` in 16% of the steps of the lift) |
 | Pick and Place | Normal task | Done in 12.5 s; the object rests 0.02 mm from the target on the place tray (Havok: within 3 mm); tool within 3.7 mm of its command (Havok: 8 mm) |
 | | Carrying | The object moved at most 0.4 mm in the grasp and tilted 0.03 deg; the 3 mm drop onto the tray at the release counts as slip in the test (3.0 mm) |
-| | Failures | Low force and the 4 kg object fail the grasp check; friction 0.1 fails the lift |
-| Vacuum Gripper | Normal task | Done in 11.5 s; the object rests 0.005 mm from the target; tool within 3.7 mm of its command; the payload moved 0.006 mm under the cup and tilted 0.001 deg |
-| | Suction | 5.0 kPa, an 80 mm cup and a 95% seal give 23.9 N; low pressure, the 4 kg object, a developing leak and a tilted cup fail as designed |
+| | Failures | With 2 N per finger, or with 8 N on the 4 kg object, the object slides out of the fingers at the lift and stays on the Pick tray; friction 0.1 fails the lift |
+| Vacuum Gripper | Normal task | Done in 11.5 s; the object rests 0.006 mm from the target; tool within 3.7 mm of its command; the payload moved 0.007 mm under the cup and tilted 0.004 deg |
+| | Suction | 5.0 kPa, an 80 mm cup and a 95% seal give 23.9 N, all of which pulls the payload against the cup; low pressure, the 4 kg object, a developing leak and a tilted cup fail as designed |
 | Tower of Hanoi | Disks and pegs | Five disks of 0.16 to 1.0 kg with the moment of inertia of a ring; rays pass the hole and find rim, peg top and peg side where they belong |
 | | Three disks | 7 moves in 73 s; disks land within 0.7 mm of the peg axis and slip 0.008 mm; tool within 3.4 mm of its command (Havok: 1.9 mm, 0.5 mm, 10.7 mm) |
 | | Five disks | 31 moves in 312 s; disks within 0.7 mm of the axis, slip 0.012 mm, tool within 3.4 mm (Havok: 2.3 mm, 0.8 mm, 12.0 mm) |

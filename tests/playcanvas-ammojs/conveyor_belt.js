@@ -118,6 +118,97 @@ export function runConveyorBeltTests() {
             'Contact friction did not produce the expected scenarios.', slide);
         results.push({ test: 'Friction scenarios', stationErrorMeters: slide });
 
+        // The boxes are carried by the friction of their contact with the
+        // belts and by nothing else: on belts without friction a box only
+        // coasts at the 4 mm/s it was fed with.
+        const ride = function (beltFriction) {
+            reset('normal');
+            if (beltFriction !== undefined) {
+                s.belts.infeed.body.rigidbody.friction = beltFriction;
+                s.belts.main.body.rigidbody.friction = beltFriction;
+            }
+            s.advanceFixed(0.1);
+            const box = s.boxes[0];
+            const start = box.entity.getPosition().x;
+            const coast = box.entity.rigidbody.linearVelocity.x * 2;
+            const travel = s.belts.infeed.travel;
+            s.advanceFixed(2);
+            return {
+                boxMeters: box.entity.getPosition().x - start,
+                coastMeters: coast,
+                beltMeters: s.belts.infeed.travel - travel
+            };
+        };
+        const carried = ride();
+        const loose = ride(0);
+        check(carried.beltMeters > 0.5 &&
+            Math.abs(carried.boxMeters - carried.beltMeters) < 0.005 &&
+            loose.beltMeters > 0.5 && loose.boxMeters < 0.02 &&
+            Math.abs(loose.boxMeters - loose.coastMeters) < 0.002,
+            'The boxes are not carried by the friction of the contact.',
+            [carried, loose]);
+        results.push({
+            test: 'Contact friction carries the boxes',
+            withFriction: carried,
+            withoutFriction: loose
+        });
+
+        // The transfer. The infeed belt lies 2 mm above the main belt, so a
+        // box rides at the speed of the infeed belt until its rear end has
+        // left that belt. The main belt then speeds it up at friction * g:
+        // from 0.4 to 0.8 m/s in 0.068 s, over 13.6 mm of slip, for a box
+        // that lies flat on the belt. The box first comes down the step, and
+        // takes 0.083 s and 18.5 mm.
+        reset('normal');
+        const transfer = { maximumYawDegrees: 0 };
+        let seconds = 0;
+        s.advanceFixed(6, function () {
+            seconds += s.TIME_STEP;
+            const box = s.boxes.find(function (entry) { return entry.id === 0; });
+            if (!box || transfer.gripSeconds !== undefined) {
+                return;
+            }
+            const x = box.entity.getPosition().x;
+            const speed = box.entity.rigidbody.linearVelocity.x;
+            const q = box.entity.getRotation();
+            transfer.maximumYawDegrees = Math.max(transfer.maximumYawDegrees, Math.abs(
+                Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z))) * 180 / Math.PI);
+            if (transfer.centreSpeed === undefined && x > s.INFEED_END) {
+                transfer.centreSpeed = speed;
+            }
+            if (transfer.leaveSpeed === undefined && x - s.BOX.length / 2 > s.INFEED_END) {
+                transfer.leaveSpeed = speed;
+                transfer.leaveSeconds = seconds;
+                transfer.leaveX = x;
+                transfer.leaveTravel = s.belts.main.travel;
+                transfer.infeedSpeed = s.belts.infeed.speed;
+                transfer.speedStep = s.belts.main.speed - speed;
+            }
+            if (transfer.leaveSpeed !== undefined && speed > 0.995 * s.belts.main.speed) {
+                transfer.gripSeconds = seconds - transfer.leaveSeconds;
+                transfer.slipMeters = s.belts.main.travel - transfer.leaveTravel -
+                    (x - transfer.leaveX);
+            }
+        });
+        const expectedSeconds = transfer.speedStep / (s.friction * s.GRAVITY);
+        const expectedSlip = transfer.speedStep * transfer.speedStep /
+            (2 * s.friction * s.GRAVITY);
+        check(Math.abs(transfer.centreSpeed / transfer.infeedSpeed - 1) < 0.05 &&
+            Math.abs(transfer.leaveSpeed / transfer.infeedSpeed - 1) < 0.05 &&
+            transfer.gripSeconds > expectedSeconds - 0.005 &&
+            transfer.gripSeconds < expectedSeconds + 0.03 &&
+            transfer.slipMeters > expectedSlip - 0.002 &&
+            transfer.slipMeters < expectedSlip + 0.01 &&
+            transfer.maximumYawDegrees < 1,
+            'A box did not cross from the infeed belt to the main belt as friction predicts.',
+            [transfer, expectedSeconds, expectedSlip]);
+        results.push({
+            test: 'Transfer between the belts',
+            transfer: transfer,
+            expectedGripSeconds: expectedSeconds,
+            expectedSlipMeters: expectedSlip
+        });
+
         const runs = [];
         for (const fps of [30, 60, 144]) {
             reset();
