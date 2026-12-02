@@ -1,0 +1,93 @@
+# Structure, local use and tests
+
+## Structure
+
+```text
+examples/
+  babylonjs/
+    havok/
+      robot_arm/
+        index.html
+        index.js
+  threejs/
+    physx/
+      physx-common.js
+      left-handed-math.js
+      robot_arm/
+        index.html
+        index.js
+```
+
+The layout follows [webgl-physics-examples](https://github.com/cx20/webgl-physics-examples):
+`examples/<rendering-library>/<physics-engine>/<sample>/`.
+Future engines should preserve the same robot dimensions, joint conventions and
+controls. Model creation, joint control and rendering are separate functions in
+the sample; no common framework is required yet. Asset directories will be added
+only when needed.
+
+The stacks of this repository:
+
+| Stack | Folder | Tests | Notes |
+|:--|:--|:--|:--|
+| Babylon.js + Havok | [`examples/babylonjs/havok/`](../examples/babylonjs/havok/) | [`tests/`](../tests/) | [Robot Arm (3 DOF)](samples/robot_arm.md#physics-model) |
+| three.js + PhysX | [`examples/threejs/physx/`](../examples/threejs/physx/) | [`tests/threejs-physx/`](../tests/threejs-physx/) | [three.js + PhysX](engines/threejs-physx.md) |
+| PlayCanvas + Ammo.js | [`examples/playcanvas/ammojs/`](../examples/playcanvas/ammojs/) | [`tests/playcanvas-ammojs/`](../tests/playcanvas-ammojs/) | [PlayCanvas + Ammo.js](engines/playcanvas-ammojs.md) |
+| Rhodonite + Rapier | [`examples/rhodonite/rapier/`](../examples/rhodonite/rapier/) | [`tests/rhodonite-rapier/`](../tests/rhodonite-rapier/) | [Rhodonite + Rapier](engines/rhodonite-rapier.md) |
+
+## Local use
+
+No build step or package installation is required. Serve the repository with any
+static HTTP server (for example `python -m http.server 8000`), then open
+`http://localhost:8000/examples/<rendering-library>/<physics-engine>/<sample>/`,
+for example `http://localhost:8000/examples/babylonjs/havok/robot_arm/`.
+The page of each sample under [samples/](samples/) has its URLs.
+Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
+An internet connection is needed for CDN JavaScript and WASM.
+
+## Pinned dependencies
+
+- Babylon.js **9.38.0**, loaded as a classic script from jsDelivr.
+- `@babylonjs/havok` **1.3.14**, with matching UMD JavaScript and WASM URLs.
+- WebGPU shader translators from the Babylon.js **9.38.0** tag, also via jsDelivr.
+- PlayCanvas **2.24.3**, with its Ammo WASM glue and binary from the matching
+  PlayCanvas Engine **2.24.3** tag.
+- Rhodonite **0.27.0**, loaded as ESM from jsDelivr.
+- `@dimforge/rapier3d-compat` **0.21.0**, including Rapier's bundled WASM.
+
+The Babylon.js HTML script URLs are the single source of truth for its
+dependency versions.
+[`cdn-loader.js`](../examples/babylonjs/havok/cdn-loader.js) derives the adjacent
+Havok WASM URL and Babylon shader-translator URLs from the actually loaded script
+URLs. Versioned query strings on that loader and each sample entry point prevent
+an older cached entry script from pairing assets from a different release. The
+PlayCanvas import map and `ammo-common.js` pin the corresponding engine and Ammo
+asset tag. The Rhodonite / Rapier import maps and
+`rhodonite-rapier-common.js` pin the remaining dependency pair.
+
+The versions of three.js and PhysX are in the page of [three.js + PhysX](engines/threejs-physx.md).
+
+## GitHub Pages
+
+Publish from **Settings > Pages > Deploy from a branch > main > / (root)**.
+GitHub serves the HTML and JavaScript directly, without a custom Actions workflow.
+The samples are under `https://cx20.github.io/webgl-robotics-examples/examples/<rendering-library>/<physics-engine>/<sample>/`, for example:
+
+https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/
+
+## Tests
+
+Every sample has a regression test in [`tests/`](../tests/), one file for each stack.
+Open the sample, wait for the controls, then run its test in the browser console. For the Robot Arm (3 DOF):
+
+```javascript
+(await import('../../../../tests/robot_arm.js')).runRobotArmTests();
+```
+
+The page of each sample has its line, and its results under "Validation".
+
+The dependency-free regression checks pause each sample's fixed-step loop,
+exercise the actual physics world, then reset and resume the sample. A failure
+throws an error. The tests directly step the selected engine only to accelerate
+simulation time; production uses the normal render update.
+
+[Back to the overview](../README.md)
