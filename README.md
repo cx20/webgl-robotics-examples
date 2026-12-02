@@ -6,9 +6,9 @@ Compare the same robot simulations across rendering libraries and physics engine
 Every sample exists for **Babylon.js + Havok**. The **three.js + PhysX** versions
 are being added one group at a time. **PlayCanvas + Ammo.js** now covers the
 same implemented sample table, and **Rhodonite + Rapier** covers that table too.
-The seven newest samples, the SCARA Robot, the Cartesian Robot, the Stewart
-Platform, the LiDAR Sensor, the Dual Arm Robot, RRT Motion Planning and
-Impedance Control, exist for Babylon.js + Havok so far.
+The eight newest samples, the SCARA Robot, the Cartesian Robot, the Stewart
+Platform, the LiDAR Sensor, the Dual Arm Robot, RRT Motion Planning, Impedance
+Control and Peg-in-Hole, exist for Babylon.js + Havok so far.
 Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
@@ -40,6 +40,7 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | [Dual Arm Robot](docs/samples/dual_arm_robot.md) | [<img src="assets/screenshot/dual_arm_robot.jpg" width="240" alt="Dual Arm Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dual_arm_robot/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dual_arm_robot/) | | | |
 | [RRT Motion Planning](docs/samples/rrt_motion_planning.md) | [<img src="assets/screenshot/rrt_motion_planning.jpg" width="240" alt="RRT Motion Planning">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/rrt_motion_planning/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/rrt_motion_planning/) | | | |
 | [Impedance Control](docs/samples/impedance_control.md) | [<img src="assets/screenshot/impedance_control.jpg" width="240" alt="Impedance Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/impedance_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/impedance_control/) | | | |
+| [Peg-in-Hole](docs/samples/peg_in_hole.md) | [<img src="assets/screenshot/peg_in_hole.jpg" width="240" alt="Peg-in-Hole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | | | |
 
 The name of a sample leads to its page, with what it does, how it is built, what was measured and how to test it.
 
@@ -70,6 +71,7 @@ The name of a sample leads to its page, with what it does, how it is built, what
 - **[Dual Arm Robot](docs/samples/dual_arm_robot.md)**: Two arms hand a baton from one to the other in the air, and carry a bar together.
 - **[RRT Motion Planning](docs/samples/rrt_motion_planning.md)**: The arm brings its hand past a wall, through a window and into a shelf, along a path that RRT-Connect finds in the space of its joint angles.
 - **[Impedance Control](docs/samples/impedance_control.md)**: The arm is driven by joint torques that make its tool behave like a mass on a spring and a damper: it gives way to a push, and it presses on a plate with the force that the spring sets.
+- **[Peg-in-Hole](docs/samples/peg_in_hole.md)**: The arm puts a peg into a hole that leaves 0.5 mm of room, although it is never exactly over it: a chamfer, a virtual spring, a search by touch and a soft wrist get the peg in.
 
 ## What the samples share
 
@@ -135,7 +137,7 @@ WASM from the CDN. See [docs/development.md](docs/development.md).
 - [x] Dual Arm Robot - Babylon.js + Havok
 - [x] RRT Motion Planning - Babylon.js + Havok
 - [x] Impedance Control - Babylon.js + Havok
-- [ ] Peg-in-Hole (`peg_in_hole`)
+- [x] Peg-in-Hole - Babylon.js + Havok
 - [ ] Dexterous Hand (`dexterous_hand`)
 - [ ] Cart Pole (`cart_pole`)
 - [ ] Robot Control API
