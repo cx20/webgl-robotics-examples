@@ -24,6 +24,13 @@ const HOME_ANGLES = [50, 50, 50];
 const COLORS = ['#387ace', '#e89538', '#20a69a'];
 const GRAVITY = -9.81;
 const GROUP_ROBOT = 1;
+// The ArcRotateCamera of the Babylon.js sample (alpha, beta, radius, target),
+// as the yaw and elevation of the orbit camera, mirrored like the scene.
+const CAMERA_ALPHA = -Math.PI / 2.5;
+const CAMERA_BETA = Math.PI / 2.9;
+const CAMERA_RADIUS = 4.4;
+const CAMERA_YAW = Math.atan2(Math.cos(CAMERA_ALPHA), -Math.sin(CAMERA_ALPHA)) / DEG;
+const CAMERA_ELEVATION = 90 - CAMERA_BETA / DEG;
 const canvas = document.getElementById('c');
 const materials = {};
 let app;
@@ -69,6 +76,22 @@ function reportError(error) {
 
 function clamp(value, minimum, maximum) {
     return Math.min(Math.max(value, minimum), maximum);
+}
+
+// The kinematics, the paths and the numbers in the GUI keep the left-handed
+// frame of the Babylon.js sample. PlayCanvas is right-handed, so Z is mirrored
+// where they meet the scene, and a turn about a left-handed axis is the same
+// turn about the negated, mirrored axis.
+function toPcVector(value) {
+    return new pc.Vec3(value.x, value.y, -value.z);
+}
+
+function toPcAxis(value) {
+    return new pc.Vec3(-value.x, -value.y, value.z);
+}
+
+function fromPcVector(value) {
+    return new pc.Vec3(value.x, value.y, -value.z);
 }
 
 function rotate(vector, rotation) {
@@ -212,6 +235,7 @@ function createMarker(root, name, mat) {
     marker.setLocalScale(0.07, 0.07, 0.07);
     root.addChild(marker);
     const axes = [];
+    // pc.Vec3.FORWARD is -Z: the blue line shows the left-handed Z axis.
     [
         { axis: pc.Vec3.RIGHT, material: materials.platform },
         { axis: pc.Vec3.UP, material: materials.ideal },
@@ -285,7 +309,7 @@ function createStage() {
     });
     app.root.addChild(camera);
     camera.setPosition(0, 3.6, 4.6);
-    orbitCamera = createOrbitCamera(new pc.Vec3(0, 1.45, 0), 4.6);
+    orbitCamera = createOrbitCamera(new pc.Vec3(0, 1.45, 0), CAMERA_RADIUS);
     floor = boxBody(app.root, 'floor', new pc.Vec3(10, 0.1, 10),
         new pc.Vec3(0, -0.05, 0), 0, materials.floor, {
             friction: 0.8, group: 2, mask: 0, castShadows: false
@@ -307,8 +331,8 @@ function createStage() {
 }
 
 function createOrbitCamera(target, radius) {
-    let yaw = 0;
-    let elevation = 24;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
     let distance = radius;
     let dragging = false;
     let previousX = 0;
@@ -346,8 +370,8 @@ function createOrbitCamera(target, radius) {
     update();
     return {
         reset: function () {
-            yaw = 0;
-            elevation = 24;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
             distance = radius;
             update();
         }
@@ -374,7 +398,7 @@ function createDeltaRobot() {
         targetTrail: null
     };
     const base = cylinderBody(root, 'delta-base', 0.81, 0.12,
-        new pc.Vec3(0, DeltaKinematics.geometry.baseHeight + 0.10, 0),
+        toPcVector(new pc.Vec3(0, DeltaKinematics.geometry.baseHeight + 0.10, 0)),
         new pc.Quat(), 0, materials.base, { friction: 0.8 });
     result.bodies.push(base);
     const initial = DeltaKinematics.forward(HOME_ANGLES);
@@ -382,7 +406,7 @@ function createDeltaRobot() {
         throw new Error('Delta home geometry is not reachable.');
     }
     const platform = cylinderBody(root, 'moving-platform', 0.29, 0.08,
-        initial.position, new pc.Quat(), PLATFORM_MASS, materials.platform, {
+        toPcVector(initial.position), new pc.Quat(), PLATFORM_MASS, materials.platform, {
             angularDamping: 0.25
         });
     result.bodies.push(platform);
@@ -393,15 +417,17 @@ function createDeltaRobot() {
         const elbow = initial.elbows[index];
         const armMaterial = [materials.blue, materials.orange, materials.teal][index];
         const upper = cylinderBetween(root, 'upper-arm-' + (index + 1),
-            shoulder, elbow, 0.055, UPPER_MASS, armMaterial);
+            toPcVector(shoulder), toPcVector(elbow), 0.055, UPPER_MASS, armMaterial);
         result.bodies.push(upper);
-        const axis = DeltaKinematics.tangent(index);
+        // The mapped tangent keeps the hinge angle, its limits and the motor
+        // speed of the left-handed tangent axis, with the same signs.
+        const axis = toPcAxis(DeltaKinematics.tangent(index));
         const limits = [
             -(DeltaKinematics.geometry.minAngle - home),
             -(DeltaKinematics.geometry.maxAngle - home)
         ];
         const hinge = createJoint(root, 'J' + (index + 1) + '-hinge',
-            pc.JOINTTYPE_HINGE, shoulder, axis, {
+            pc.JOINTTYPE_HINGE, toPcVector(shoulder), axis, {
                 entityA: upper,
                 entityB: base,
                 properties: {
@@ -423,7 +449,7 @@ function createDeltaRobot() {
         });
         const axisEntity = new pc.Entity('joint-axis-' + (index + 1));
         axisEntity.addComponent('render', { type: 'cylinder', material: armMaterial });
-        axisEntity.setPosition(shoulder);
+        axisEntity.setPosition(toPcVector(shoulder));
         axisEntity.setRotation(alignFromY(axis));
         axisEntity.setLocalScale(0.025, 0.48, 0.025);
         root.addChild(axisEntity);
@@ -431,8 +457,9 @@ function createDeltaRobot() {
         for (const side of [-1, 1]) {
             const tangent = DeltaKinematics.tangent(index)
                 .mulScalar(side * DeltaKinematics.geometry.rodOffset);
-            const upperPoint = elbow.clone().add(tangent);
-            const platformPoint = initial.platformAttachments[index].clone().add(tangent);
+            const upperPoint = toPcVector(elbow.clone().add(tangent));
+            const platformPoint = toPcVector(
+                initial.platformAttachments[index].clone().add(tangent));
             const rod = cylinderBetween(root,
                 'lower-rod-' + (index + 1) + '-' + (side < 0 ? 'a' : 'b'),
                 upperPoint, platformPoint, 0.0225, ROD_MASS, armMaterial);
@@ -472,7 +499,7 @@ function createDeltaRobot() {
         }
     });
     const orientation = createJoint(root, 'platform-orientation-guide',
-        pc.JOINTTYPE_6DOF, initial.position, pc.Vec3.RIGHT, {
+        pc.JOINTTYPE_6DOF, toPcVector(initial.position), pc.Vec3.RIGHT, {
             entityA: platform,
             entityB: base,
             properties: {
@@ -522,13 +549,18 @@ function createDeltaRobot() {
 }
 
 function getJointAngle(joint) {
-    const direction = rotate(pc.Vec3.UP, joint.body.getRotation());
+    const direction = fromPcVector(rotate(pc.Vec3.UP, joint.body.getRotation()));
     return Math.atan2(-direction.y,
         direction.dot(DeltaKinematics.radial(joint.index))) / DEG;
 }
 
 function quaternionAngle(a, b) {
     return 2 * Math.acos(clamp(Math.abs(a.dot(b)), 0, 1)) / DEG;
+}
+
+// The platform position in the left-handed frame of the kinematics.
+function platformPosition() {
+    return fromPcVector(robot.platform.getPosition());
 }
 
 function constraintError() {
@@ -551,7 +583,7 @@ function constraintError() {
 function getContext() {
     return {
         positionError: targetReachable
-            ? commandPosition.distance(robot.platform.getPosition()) : Infinity,
+            ? commandPosition.distance(platformPosition()) : Infinity,
         orientationError: quaternionAngle(new pc.Quat(), robot.platform.getRotation()),
         reachable: targetReachable,
         trajectoryDone: demoPhase === 'done'
@@ -717,9 +749,9 @@ function syncVisuals() {
         overlay.entity.setPosition(overlay.body.getPosition());
         overlay.entity.setRotation(overlay.body.getRotation());
     });
-    robot.ideal.marker.setPosition(idealPosition);
+    robot.ideal.marker.setPosition(toPcVector(idealPosition));
     robot.physical.marker.setPosition(robot.platform.getPosition());
-    robot.targetMarker.setPosition(commandPosition);
+    robot.targetMarker.setPosition(toPcVector(commandPosition));
     robot.rods.forEach(function (rod) {
         rod.axis.setPosition(rod.body.getPosition());
         rod.axis.setRotation(alignFromY(rotate(
@@ -736,7 +768,7 @@ function updateReadouts() {
         document.getElementById(name + '-target-value').textContent =
             joint.target.toFixed(1) + ' deg';
     });
-    const physicalPosition = robot.platform.getPosition();
+    const physicalPosition = platformPosition();
     const positionError = targetReachable
         ? commandPosition.distance(physicalPosition) : Infinity;
     const orientationError = quaternionAngle(
@@ -1008,6 +1040,9 @@ window.sample = {
     get patternTime() { return patternTime; },
     get device() { return device; },
     getJointAngle: getJointAngle,
+    platformPosition: platformPosition,
+    toPcVector: toPcVector,
+    fromPcVector: fromPcVector,
     constraintError: constraintError,
     quaternionAngle: quaternionAngle,
     solveTarget: solveTarget,
@@ -1060,7 +1095,7 @@ async function init() {
         if (document.getElementById('trail').checked && physicsTicks % 12 === 0) {
             robot.physicalTrail.add(robot.platform.getPosition());
             robot.physicalTrail.mark();
-            robot.targetTrail.add(commandPosition);
+            robot.targetTrail.add(toPcVector(commandPosition));
             robot.targetTrail.mark();
         }
     });

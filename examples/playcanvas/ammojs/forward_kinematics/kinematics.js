@@ -89,44 +89,46 @@ export function quaternionAngle(a, b) {
     return 2 * Math.acos(similarity);
 }
 
+// Euler angles as Babylon.js Quaternion.FromEulerAngles / toEulerAngles use them
+// (x = pitch, y = yaw, z = roll, yaw-pitch-roll order), so the GUI matches Babylon.js.
 export function fromEulerAngles(xDegrees, yDegrees, zDegrees) {
-    const x = xDegrees * DEG * 0.5;
-    const y = yDegrees * DEG * 0.5;
-    const z = zDegrees * DEG * 0.5;
-    const sx = Math.sin(x);
-    const cx = Math.cos(x);
-    const sy = Math.sin(y);
-    const cy = Math.cos(y);
-    const sz = Math.sin(z);
-    const cz = Math.cos(z);
+    const pitch = xDegrees * DEG * 0.5;
+    const yaw = yDegrees * DEG * 0.5;
+    const roll = zDegrees * DEG * 0.5;
+    const sinPitch = Math.sin(pitch);
+    const cosPitch = Math.cos(pitch);
+    const sinYaw = Math.sin(yaw);
+    const cosYaw = Math.cos(yaw);
+    const sinRoll = Math.sin(roll);
+    const cosRoll = Math.cos(roll);
     return normalizeQuaternion({
-        x: sx * cy * cz - cx * sy * sz,
-        y: cx * sy * cz + sx * cy * sz,
-        z: cx * cy * sz - sx * sy * cz,
-        w: cx * cy * cz + sx * sy * sz
+        x: cosYaw * sinPitch * cosRoll + sinYaw * cosPitch * sinRoll,
+        y: sinYaw * cosPitch * cosRoll - cosYaw * sinPitch * sinRoll,
+        z: cosYaw * cosPitch * sinRoll - sinYaw * sinPitch * cosRoll,
+        w: cosYaw * cosPitch * cosRoll + sinYaw * sinPitch * sinRoll
     });
 }
 
 export function toEulerAngles(rotation) {
     const q = normalizeQuaternion(rotation);
-    const a2 = 2 * (q.w * q.y - q.x * q.z);
+    const zAxisY = q.y * q.z - q.x * q.w;
     let x;
     let y;
     let z;
-    if (a2 <= -0.99999) {
-        x = 2 * Math.atan2(q.x, q.w);
-        y = -Math.PI / 2;
+    if (zAxisY < -0.4999999) {
+        x = Math.PI / 2;
+        y = 2 * Math.atan2(q.y, q.w);
         z = 0;
-    } else if (a2 >= 0.99999) {
-        x = 2 * Math.atan2(q.x, q.w);
-        y = Math.PI / 2;
+    } else if (zAxisY > 0.4999999) {
+        x = -Math.PI / 2;
+        y = 2 * Math.atan2(q.y, q.w);
         z = 0;
     } else {
-        x = Math.atan2(2 * (q.w * q.x + q.y * q.z),
-            1 - 2 * (q.x * q.x + q.y * q.y));
-        y = Math.asin(a2);
-        z = Math.atan2(2 * (q.w * q.z + q.x * q.y),
-            1 - 2 * (q.y * q.y + q.z * q.z));
+        x = Math.asin(-2 * zAxisY);
+        y = Math.atan2(2 * (q.z * q.x + q.y * q.w),
+            q.z * q.z - q.x * q.x - q.y * q.y + q.w * q.w);
+        z = Math.atan2(2 * (q.x * q.y + q.z * q.w),
+            -q.z * q.z - q.x * q.x + q.y * q.y + q.w * q.w);
     }
     return { x: x / DEG, y: y / DEG, z: z / DEG };
 }

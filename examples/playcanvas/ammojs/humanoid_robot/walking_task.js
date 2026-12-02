@@ -25,6 +25,12 @@ function smootherstep(t) {
     return t * t * t * (t * (6 * t - 15) + 10);
 }
 
+// The task uses the left-handed frame of the Babylon.js sample, where the
+// robot walks to +Z. PlayCanvas is right-handed, so there it walks to -Z.
+function forwardOf(entity) {
+    return -entity.getPosition().z;
+}
+
 export class WalkingTask {
     constructor(scenario, torsoHeight) {
         this.balance = scenario === 'balance';
@@ -54,7 +60,7 @@ export class WalkingTask {
     startSwing(legs) {
         this.enter('Swing');
         this.swing = this.count % 2;
-        this.takeoffZ = legs[this.swing].foot.getPosition().z;
+        this.takeoffZ = forwardOf(legs[this.swing].foot);
         if (!this.balance) {
             this.planStep();
         }
@@ -131,7 +137,7 @@ export class WalkingTask {
             } else {
                 this.singleSupport = 0;
             }
-            const advanced = foot.foot.getPosition().z -
+            const advanced = forwardOf(foot.foot) -
                 this.takeoffZ > 0.08;
             if (t === 1 && both && this.leftGround &&
                 (this.balance ? this.longestSupport >= 0.5 : advanced)) {

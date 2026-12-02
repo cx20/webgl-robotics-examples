@@ -5,7 +5,7 @@ import {
 } from '../ammo-common.js?v=20261201w';
 import {
     HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, STEP_LIFT, WalkingTask, legAngles
-} from './walking_task.js?v=20261130c';
+} from './walking_task.js?v=20261202a';
 
 const DT = 1 / 240;
 const DEG = Math.PI / 180;
@@ -23,6 +23,13 @@ const GROUP_TORSO = 1;
 const GROUP_LEG = 2;
 const GROUP_FOOT = 4;
 const GROUP_GROUND = 8;
+// Every hinge and link turns about -X, the X axis of the left-handed
+// Babylon.js sample mirrored, so joint angles keep the signs of that sample.
+const HINGE_AXIS = new pc.Vec3(-1, 0, 0);
+const HINGE_FRAME = new pc.Quat().setFromEulerAngles(0, 180, 0);
+// The Babylon.js ArcRotateCamera (alpha 0.34, beta 1.33), mirrored.
+const CAMERA_YAW = 90 + 0.34 / DEG;
+const CAMERA_ELEVATION = 90 - 1.33 / DEG;
 const materials = {};
 const canvas = document.getElementById('c');
 const element = function (id) { return document.getElementById(id); };
@@ -57,6 +64,17 @@ function clamp(value, minimum, maximum) {
 
 function rotate(vector, rotation) {
     return rotation.clone().transformVector(vector.clone());
+}
+
+// The walking task, the leg angles and the numbers in the panel keep the
+// left-handed frame of the Babylon.js sample, where the robot walks to +Z.
+// PlayCanvas is right-handed, so Z is mirrored where they meet the scene.
+function scenePoint(point) {
+    return new pc.Vec3(point.x, point.y, -point.z);
+}
+
+function leftPoint(point) {
+    return new pc.Vec3(point.x, point.y, -point.z);
 }
 
 function addBody(root, options) {
@@ -105,6 +123,9 @@ function boxBody(root, name, size, position, rotation, mass, mat, options) {
 function createJoint(root, name, pivot, entityA, entityB, options) {
     const entity = new pc.Entity(name);
     entity.setPosition(pivot);
+    if (options.rotation) {
+        entity.setRotation(options.rotation);
+    }
     root.addChild(entity);
     entity.addComponent('joint', Object.assign({
         type: options.type || pc.JOINTTYPE_HINGE,
@@ -128,8 +149,8 @@ function createMaterials() {
 }
 
 function createOrbitCamera(target, radius) {
-    let yaw = 20;
-    let elevation = 14;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
     let distance = radius;
     let dragging = false;
     let x = 0;
@@ -167,9 +188,9 @@ function createOrbitCamera(target, radius) {
     update();
     return {
         reset: function () {
-            target.set(0, 0.72, 0.35);
-            yaw = 20;
-            elevation = 14;
+            target.set(0, 0.72, -0.35);
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
             distance = radius;
             update();
         },
@@ -198,7 +219,7 @@ function createStage() {
         farClip: 100
     });
     app.root.addChild(camera);
-    orbitCamera = createOrbitCamera(new pc.Vec3(0, 0.72, 0.35), 3.2);
+    orbitCamera = createOrbitCamera(new pc.Vec3(0, 0.72, -0.35), 3.2);
 }
 
 function scaleSoleInertia(sole) {
@@ -225,7 +246,11 @@ function createCover(root, name, size, offset, mat, source) {
     entity.addComponent('render', { type: 'box', material: mat });
     entity.setLocalScale(size);
     root.addChild(entity);
-    source.push({ entity: entity, parent: torso, offset: new pc.Vec3(...offset) });
+    source.push({
+        entity: entity,
+        parent: torso,
+        offset: scenePoint(new pc.Vec3(...offset))
+    });
 }
 
 function createJointHub(root, name, parent, pivot) {
@@ -254,7 +279,7 @@ function createLeg(root, name, x, legMaterial) {
 
     function link(part, parent, top, angle, width, mass) {
         const rotation = new pc.Quat().setFromAxisAngle(
-            pc.Vec3.RIGHT, angle / DEG);
+            HINGE_AXIS, angle / DEG);
         const offset = rotate(new pc.Vec3(0, -LINK_LENGTH, 0), rotation);
         const entity = boxBody(root, name + part,
             new pc.Vec3(width, LINK_LENGTH, width),
@@ -274,6 +299,7 @@ function createLeg(root, name, x, legMaterial) {
         const entity = createJoint(
             root, child.entity.name + '-joint', pivot,
             child.entity, parent, {
+                rotation: HINGE_FRAME,
                 properties: {
                     enableLimits: true,
                     limits: new pc.Vec2(
@@ -427,12 +453,13 @@ function control(dt) {
         }
     }
     speed = torso.rigidbody.linearVelocity.length();
-    const pose = torso.getPosition();
-    const eulerX = torso.getEulerAngles().x;
+    const pose = leftPoint(torso.getPosition());
+    // Mirrored, a turn about X changes sign.
+    const eulerX = -torso.getEulerAngles().x;
     const pitch = Math.atan2(
         Math.sin(eulerX * DEG), Math.cos(eulerX * DEG));
     task.update(dt, legs, { position: pose, pitch: pitch }, speed, slip);
-    const pitchRate = torso.rigidbody.angularVelocity.x;
+    const pitchRate = -torso.rigidbody.angularVelocity.x;
     legs.forEach(function (leg, legIndex) {
         const target = task.targets[legIndex];
         const angles = legAngles(target.z, target.lift);
@@ -514,7 +541,7 @@ function syncVisuals() {
 }
 
 function updateView() {
-    const torsoPosition = torso.getPosition();
+    const torsoPosition = leftPoint(torso.getPosition());
     element('phase').textContent =
         paused ? task.phase + ' (paused)' : task.phase;
     element('contacts').textContent = legs
@@ -528,13 +555,14 @@ function updateView() {
     element('time').textContent = task.time.toFixed(2) + ' s';
     element('travel').textContent = torsoPosition.z.toFixed(2) + ' m';
     element('speed').textContent =
-        torso.rigidbody.linearVelocity.z.toFixed(2) + ' m/s';
+        forwardSpeed().toFixed(2) + ' m/s';
     element('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     element('reason').textContent = task.reason;
 }
 
+// Forward speed of the torso (m/s, +Z of the left-handed frame).
 function forwardSpeed() {
-    return torso.rigidbody.linearVelocity.z;
+    return -torso.rigidbody.linearVelocity.z;
 }
 
 function resetSimulation() {

@@ -17,20 +17,28 @@ export function clamp(value, minimum, maximum) {
     return Math.min(Math.max(value, minimum), maximum);
 }
 
+// The kinematics, the task and the numbers in the GUI keep the left-handed
+// frame of the Babylon.js sample. PlayCanvas is right-handed, so Z is mirrored
+// where they meet the scene, and a turn about a left-handed axis is the same
+// turn about the negated, mirrored axis.
 export function toPcVector(value) {
-    return new pc.Vec3(value.x, value.y, value.z);
+    return new pc.Vec3(value.x, value.y, -value.z);
 }
 
 export function toPcQuaternion(value) {
-    return new pc.Quat(value.x, value.y, value.z, value.w);
+    return new pc.Quat(-value.x, -value.y, value.z, value.w);
+}
+
+export function toPcAxis(value) {
+    return new pc.Vec3(-value.x, -value.y, value.z);
 }
 
 export function fromPcVector(value) {
-    return new LeftHanded.Vector3(value.x, value.y, value.z);
+    return new LeftHanded.Vector3(value.x, value.y, -value.z);
 }
 
 export function fromPcQuaternion(value) {
-    return new LeftHanded.Quaternion(value.x, value.y, value.z, value.w);
+    return new LeftHanded.Quaternion(-value.x, -value.y, value.z, value.w);
 }
 
 export function positionFromPose(pose) {
@@ -111,7 +119,7 @@ export function createSlider(root, options) {
 }
 
 function axisInFrame(spec, frameRotation) {
-    return toPcVector(rotateVector(
+    return toPcAxis(rotateVector(
         spec.axis === 'y' ? new LeftHanded.Vector3(0, 1, 0) : new LeftHanded.Vector3(0, 0, 1),
         frameRotation));
 }
@@ -309,12 +317,14 @@ export function bodyBottom(body) {
     return position.y - extent;
 }
 
+// The frame of a pose given with toPcQuaternion. Its blue line points to -Z,
+// so it shows the left-handed Z axis of the Babylon.js sample.
 export function createFrame(root, materials, name, size, target = false) {
     const group = new pc.Entity(name);
     const definitions = [
         ['x', materials.axisRed, new pc.Vec3(size / 2, 0, 0), new pc.Vec3(size, 0.012, 0.012)],
         ['y', materials.axisGreen, new pc.Vec3(0, size / 2, 0), new pc.Vec3(0.012, size, 0.012)],
-        ['z', materials.axisBlue, new pc.Vec3(0, 0, size / 2), new pc.Vec3(0.012, 0.012, size)]
+        ['z', materials.axisBlue, new pc.Vec3(0, 0, -size / 2), new pc.Vec3(0.012, 0.012, size)]
     ];
     const axes = [];
     for (const [key, mat, position, scale] of definitions) {

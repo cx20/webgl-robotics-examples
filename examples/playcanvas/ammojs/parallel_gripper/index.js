@@ -13,7 +13,7 @@ import {
     createTrail, driveRobotMotors, formatVector, fromPcQuaternion, fromPcVector,
     getJointAngle, jointAnchorGap, physicalToolPose, quaternionAngle, setFilter,
     syncArmVisuals, toPcQuaternion, toPcVector
-} from './arm.js?v=20261201w';
+} from './arm.js?v=20261202a';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -65,6 +65,13 @@ const TRACKING_IK = {
     maxIterations: 12, damping: 0.05, maxStepDegrees: 5,
     positionTolerance: 0.00002, orientationTolerance: 0.002 * DEG, multiStart: false
 };
+// The initial view is the Babylon.js ArcRotateCamera (alpha -PI / 2.5,
+// beta PI / 2.9) with Z mirrored: yaw = atan2(cos alpha, -sin alpha) and
+// elevation = 90 deg - beta.
+const CAMERA_TARGET = new pc.Vec3(-0.45, 1.05, 0);
+const CAMERA_RADIUS = 4.4;
+const CAMERA_YAW = 18;
+const CAMERA_ELEVATION = 90 - 180 / 2.9;
 
 function graspJoints(yawDegrees, toolHeight) {
     const links = RobotKinematics.linkOffsets;
@@ -248,12 +255,12 @@ function createStage() {
         grid.addChild(zLine);
     }
     app.root.addChild(grid);
-    orbit = setupOrbitCamera(new pc.Vec3(-0.42, 1.05, 0), 4.5);
+    orbit = setupOrbitCamera(CAMERA_TARGET, CAMERA_RADIUS);
 }
 
 function setupOrbitCamera(target, radius) {
-    let yaw = 8;
-    let elevation = 18;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
     let distance = radius;
     let dragging = false;
     let previousX = 0;
@@ -290,7 +297,9 @@ function setupOrbitCamera(target, radius) {
         update();
     }, { passive: false });
     update();
-    return { reset() { yaw = 8; elevation = 18; distance = radius; update(); } };
+    return {
+        reset() { yaw = CAMERA_YAW; elevation = CAMERA_ELEVATION; distance = radius; update(); }
+    };
 }
 
 // The wireframes follow their bodies: those of the arm, and those of the

@@ -7,8 +7,8 @@ import {
 import {
     RobotKinematics, distance as mathDistance, quaternionAngle as mathQuaternionAngle,
     fromEulerAngles, toEulerAngles
-} from './kinematics.js';
-import { InverseKinematics } from './inverse_kinematics.js';
+} from './kinematics.js?v=20261202a';
+import { InverseKinematics } from './inverse_kinematics.js?v=20261202a';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -38,6 +38,12 @@ const JOINT_ACCELERATION = 2.5;
 const MOVE_MIN_SECONDS = 0.4;
 const HINGE_WINDOW = 80;
 const HINGE_REBASE = 68;
+// The Babylon.js ArcRotateCamera (alpha -PI / 2.5, beta PI / 2.9, radius 5.6)
+// in the mirrored scene: yaw = atan2(cos alpha, -sin alpha), elevation =
+// 90 deg - beta.
+const CAMERA_YAW = 18;
+const CAMERA_ELEVATION = 90 - 180 / 2.9;
+const CAMERA_RADIUS = 5.6;
 const TRACKING_POSITION_ERROR = 0.0005;
 const TRACKING_ORIENTATION_ERROR = 0.05;
 const TRACKING_MAX_STEP = 1;
@@ -100,12 +106,32 @@ function localPoint(body, point) {
         point.clone().sub(body.getPosition()));
 }
 
-function axisOf(spec) {
-    return spec.axis === 'y' ? pc.Vec3.UP.clone() : pc.Vec3.BACK.clone();
+// The kinematics, the IK, the target pose, the joint angles and the numbers in
+// the GUI keep the left-handed frame of the Babylon.js sample. PlayCanvas is
+// right-handed, so Z is mirrored where they meet the scene, and a turn about a
+// left-handed axis is the same turn about the negated, mirrored axis.
+function toPcVector(value) {
+    return new pc.Vec3(value.x, value.y, -value.z);
 }
 
-function axisRotation(axis, angle) {
-    return new pc.Quat().setFromAxisAngle(axis, angle);
+function toPcQuaternion(value) {
+    return new pc.Quat(-value.x, -value.y, value.z, value.w);
+}
+
+function toPcAxis(value) {
+    return new pc.Vec3(-value.x, -value.y, value.z);
+}
+
+function fromPcVector(value) {
+    return { x: value.x, y: value.y, z: -value.z };
+}
+
+function fromPcQuaternion(value) {
+    return { x: -value.x, y: -value.y, z: value.z, w: value.w };
+}
+
+function axisOf(spec) {
+    return toPcAxis(spec.axis === 'y' ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 });
 }
 
 function alignX(direction) {
@@ -147,9 +173,9 @@ function createGrid() {
 }
 
 function setupOrbitCamera(target) {
-    let yaw = 0;
-    let elevation = 18;
-    let radius = 5.6;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
+    let radius = CAMERA_RADIUS;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -188,9 +214,9 @@ function setupOrbitCamera(target) {
     update();
     return {
         reset: function () {
-            yaw = 0;
-            elevation = 18;
-            radius = 5.6;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
+            radius = CAMERA_RADIUS;
             update();
         }
     };
@@ -239,21 +265,11 @@ function createStage() {
 }
 
 function homeFrames() {
-    const rotations = [];
-    const pivots = [];
-    const offsets = [0.30, 1.20, 1.00, 0.28, 0.24];
-    let rotation = new pc.Quat();
-    let pivot = new pc.Vec3(0, 0.30, 0);
-    for (let index = 0; index < JOINT_SPECS.length; index++) {
-        rotation = rotation.clone().mul(axisRotation(axisOf(JOINT_SPECS[index]),
-            JOINT_SPECS[index].home));
-        pivots.push(pivot.clone());
-        rotations.push(rotation.clone());
-        if (index < offsets.length) {
-            pivot = add(pivot, rotate(new pc.Vec3(0, offsets[index], 0), rotation));
-        }
-    }
-    return { pivots, rotations };
+    const fk = RobotKinematics.forward(JOINT_SPECS.map(function (spec) { return spec.home; }));
+    return {
+        pivots: fk.frames.map(function (frame) { return toPcVector(frame.position); }),
+        rotations: fk.frames.map(function (frame) { return toPcQuaternion(frame.rotation); })
+    };
 }
 
 function createAxis(root, parent, pivot, direction, colorMaterial, name) {
@@ -269,13 +285,15 @@ function createAxis(root, parent, pivot, direction, colorMaterial, name) {
     };
 }
 
+// The frame of a pose given with toPcQuaternion. Its blue line points to -Z,
+// so it shows the left-handed Z axis of the Babylon.js sample.
 function createFrameAxes(root) {
     const axes = new pc.Entity('fk-axes');
     root.addChild(axes);
     [
         { name: 'x', material: materials.axisX, position: new pc.Vec3(0.11, 0, 0), rotation: new pc.Vec3(0, 0, 90) },
         { name: 'y', material: materials.axisY, position: new pc.Vec3(0, 0.11, 0), rotation: new pc.Vec3(0, 0, 0) },
-        { name: 'z', material: materials.axisZ, position: new pc.Vec3(0, 0, 0.11), rotation: new pc.Vec3(90, 0, 0) }
+        { name: 'z', material: materials.axisZ, position: new pc.Vec3(0, 0, -0.11), rotation: new pc.Vec3(90, 0, 0) }
     ].forEach(function (entry) {
         const line = new pc.Entity('fk-axis-' + entry.name);
         line.addComponent('render', { type: 'cylinder', material: entry.material });
@@ -731,31 +749,23 @@ function updateReadouts() {
     });
     const angles = robot.joints.map(getJointAngle);
     const ideal = RobotKinematics.forward(angles);
-    const physicalPosition = add(robot.tool.getPosition(),
-        rotate(new pc.Vec3(0, 0.08, 0), robot.tool.getRotation()));
-    const physicalRotation = {
-        x: robot.tool.getRotation().x,
-        y: robot.tool.getRotation().y,
-        z: robot.tool.getRotation().z,
-        w: robot.tool.getRotation().w
-    };
-    robot.fk.marker.setPosition(ideal.position.x, ideal.position.y, ideal.position.z);
-    robot.fk.marker.setRotation(new pc.Quat(
-        ideal.rotation.x, ideal.rotation.y, ideal.rotation.z, ideal.rotation.w));
-    robot.fk.axes.setPosition(ideal.position.x, ideal.position.y, ideal.position.z);
-    robot.fk.axes.setRotation(new pc.Quat(
-        ideal.rotation.x, ideal.rotation.y, ideal.rotation.z, ideal.rotation.w));
+    const toolRotation = robot.tool.getRotation();
+    const physicalPosition = fromPcVector(add(robot.tool.getPosition(),
+        rotate(new pc.Vec3(0, 0.08, 0), toolRotation)));
+    const physicalRotation = fromPcQuaternion(toolRotation);
+    const markerPosition = toPcVector(ideal.position);
+    const markerRotation = toPcQuaternion(ideal.rotation);
+    robot.fk.marker.setPosition(markerPosition);
+    robot.fk.marker.setRotation(markerRotation);
+    robot.fk.axes.setPosition(markerPosition);
+    robot.fk.axes.setRotation(markerRotation);
     robot.fk.trail.add(robot.fk.marker.getPosition());
-    robot.fk.targetMarker.setPosition(
-        targetPose.position.x, targetPose.position.y, targetPose.position.z);
-    robot.fk.targetMarker.setRotation(new pc.Quat(
-        targetPose.rotation.x, targetPose.rotation.y,
-        targetPose.rotation.z, targetPose.rotation.w));
-    robot.fk.targetAxes.setPosition(
-        targetPose.position.x, targetPose.position.y, targetPose.position.z);
-    robot.fk.targetAxes.setRotation(new pc.Quat(
-        targetPose.rotation.x, targetPose.rotation.y,
-        targetPose.rotation.z, targetPose.rotation.w));
+    const targetPosition = toPcVector(targetPose.position);
+    const targetRotation = toPcQuaternion(targetPose.rotation);
+    robot.fk.targetMarker.setPosition(targetPosition);
+    robot.fk.targetMarker.setRotation(targetRotation);
+    robot.fk.targetAxes.setPosition(targetPosition);
+    robot.fk.targetAxes.setRotation(targetRotation);
     if (autoDemo) {
         syncTargetPoseControls();
     }

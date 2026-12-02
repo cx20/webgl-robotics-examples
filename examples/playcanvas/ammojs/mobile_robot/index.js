@@ -27,7 +27,19 @@ const GROUP_CHASSIS = 1;
 const GROUP_GROUND = 2;
 const GROUP_OBSTACLE = 4;
 const GROUP_WHEEL = 8;
+// The Babylon.js sample is left-handed: the robot drives along -Z, and a
+// positive yaw turns it about +Y. PlayCanvas is right-handed, so this scene is
+// the Babylon.js scene mirrored in Z, and the robot drives along +Z. The goals,
+// the pose, the yaw, odometry and the readouts keep the left-handed numbers of
+// the Babylon.js sample; points cross to the scene with Z negated, and a turn
+// about +Y there is the same turn about -Y here.
 const FORWARD = new pc.Vec3(0, 0, 1);
+// The Babylon.js ArcRotateCamera (alpha -PI / 2.3, beta PI / 3, radius 7.5,
+// target (0, 0.5, -1.2)) as the yaw and elevation of the mirrored orbit.
+const CAMERA_ALPHA = -Math.PI / 2.3;
+const CAMERA_BETA = Math.PI / 3;
+const CAMERA_YAW = Math.atan2(Math.cos(CAMERA_ALPHA), -Math.sin(CAMERA_ALPHA)) / DEG;
+const CAMERA_ELEVATION = 90 - CAMERA_BETA / DEG;
 const canvas = document.getElementById('c');
 const materials = {};
 let app;
@@ -73,6 +85,11 @@ function clamp(value, minimum, maximum) {
 
 function rotate(vector, rotation) {
     return rotation.clone().transformVector(vector.clone());
+}
+
+// A left-handed point of the Babylon.js sample in the mirrored scene.
+function scenePoint(x, y, z) {
+    return new pc.Vec3(x, y, -z);
 }
 
 function addBody(root, options) {
@@ -191,8 +208,8 @@ function createMaterials() {
 }
 
 function createOrbitCamera(target, radius) {
-    let yaw = -28;
-    let elevation = 24;
+    let yaw = CAMERA_YAW;
+    let elevation = CAMERA_ELEVATION;
     let distance = radius;
     let dragging = false;
     let x = 0;
@@ -230,8 +247,8 @@ function createOrbitCamera(target, radius) {
     update();
     return {
         reset: function () {
-            yaw = -28;
-            elevation = 24;
+            yaw = CAMERA_YAW;
+            elevation = CAMERA_ELEVATION;
             distance = radius;
             update();
         }
@@ -258,7 +275,7 @@ function createStage() {
         farClip: 100
     });
     app.root.addChild(camera);
-    orbitCamera = createOrbitCamera(new pc.Vec3(0, 0.5, 1.2), 7.5);
+    orbitCamera = createOrbitCamera(scenePoint(0, 0.5, -1.2), 7.5);
 }
 
 function createMarker(root, name, mat, radius, height) {
@@ -334,7 +351,7 @@ function createWorld() {
     if (scenario === 'obstacle') {
         const obstacle = boxBody(root, 'obstacle',
             new pc.Vec3(1.10, 0.75, 0.45),
-            new pc.Vec3(0, 0.375, 2.6), 0, materials.obstacle, {
+            scenePoint(0, 0.375, -2.6), 0, materials.obstacle, {
                 friction: 0.8,
                 group: GROUP_OBSTACLE,
                 mask: GROUP_CHASSIS | GROUP_WHEEL
@@ -344,7 +361,7 @@ function createWorld() {
     }
     const chassis = boxBody(root, 'robot-chassis',
         new pc.Vec3(0.82, 0.30, 1.12),
-        new pc.Vec3(0, 0.42, -AXLE_OFFSET),
+        scenePoint(0, 0.42, -AXLE_OFFSET),
         CHASSIS_MASS + payloadMass, materials.chassis, {
             friction: 0.75,
             linearDamping: 0.08,
@@ -354,13 +371,15 @@ function createWorld() {
         });
     robot.chassisBody = chassis;
     robot.bodies.push(chassis);
-    const wheelRotation = new pc.Quat().setFromEulerAngles(0, 0, 90);
+    // The turn of the wheels about Z by -90 degrees of the Babylon.js sample:
+    // a turn about Z keeps its axis and angle in the mirrored scene.
+    const wheelRotation = new pc.Quat().setFromEulerAngles(0, 0, -90);
     for (const spec of [
         { name: 'left-wheel', side: -1, mat: materials.left },
         { name: 'right-wheel', side: 1, mat: materials.right }
     ]) {
         const radius = DifferentialDrive.constants.wheelRadius;
-        const center = new pc.Vec3(
+        const center = scenePoint(
             spec.side * DifferentialDrive.constants.wheelSeparation * 0.5,
             radius, 0);
         const wheel = cylinderBody(root, spec.name, radius, 0.12,
@@ -371,6 +390,9 @@ function createWorld() {
                 group: GROUP_WHEEL,
                 mask: GROUP_GROUND | GROUP_OBSTACLE
             });
+        // The hinge turns about +X of the scene. A positive motor speed rolls
+        // the wheel toward +Z of the scene, which is forward (-Z in the
+        // Babylon.js sample), as a positive wheel speed does there.
         const hinge = createJoint(root, spec.name + '-hinge',
             pc.JOINTTYPE_HINGE, center, {
                 entityA: wheel,
@@ -384,7 +406,7 @@ function createWorld() {
         const axis = new pc.Entity(spec.name + '-axis');
         axis.addComponent('render', { type: 'cylinder', material: spec.mat });
         axis.setLocalScale(0.018, 0.50, 0.018);
-        axis.setRotation(new pc.Quat().setFromEulerAngles(0, 0, 90));
+        axis.setRotation(wheelRotation);
         root.addChild(axis);
         robot.axes.push({
             entity: axis,
@@ -401,7 +423,7 @@ function createWorld() {
         });
         robot.bodies.push(wheel);
     }
-    const casterPoint = new pc.Vec3(0, 0.12, -0.46 - AXLE_OFFSET);
+    const casterPoint = scenePoint(0, 0.12, -0.46 - AXLE_OFFSET);
     const caster = sphereBody(root, 'caster-wheel', 0.12,
         casterPoint, 0.25, materials.caster, {
             friction: 0.3,
@@ -422,7 +444,7 @@ function createWorld() {
         root, 'odometry-marker', materials.odometry, 0.16, 0.008);
     robot.view.physicalMarker = createMarker(
         root, 'physical-marker', materials.physical, 0.12, 0.009);
-    robot.view.goalMarker.setLocalPosition(goals[0].x, 0.03, goals[0].z);
+    robot.view.goalMarker.setLocalPosition(goals[0].x, 0.03, -goals[0].z);
     robot.view.sensorRays = [];
     for (let index = 0; index < 3; index++) {
         const ray = new pc.Entity('sensor-ray-' + index);
@@ -456,37 +478,44 @@ function initializeGoals() {
     goalIndex = 0;
     allGoalsReached = false;
     obstacleStopped = false;
+    // Left-handed points, as in the Babylon.js sample.
     if (scenario === 'obstacle') {
-        goals = [new pc.Vec3(0, 0, 4)];
+        goals = [new pc.Vec3(0, 0, -4)];
     } else if (scenario === 'spin') {
         goals = [new pc.Vec3(0, 0, 0)];
     } else {
         goals = [
-            new pc.Vec3(0, 0, 2.2),
-            new pc.Vec3(1.8, 0, 3.0),
-            new pc.Vec3(1.8, 0, 0.9),
+            new pc.Vec3(0, 0, -2.2),
+            new pc.Vec3(1.8, 0, -3.0),
+            new pc.Vec3(1.8, 0, -0.9),
             new pc.Vec3(0, 0, 0)
         ];
     }
 }
 
+// The left-handed yaw: forward is (-sin(yaw), 0, -cos(yaw)) in the Babylon.js
+// sample, so (-sin(yaw), 0, cos(yaw)) in the mirrored scene.
 function getPhysicalYaw() {
     const forward = forwardDirection();
-    return DifferentialDrive.wrapAngle(Math.atan2(forward.x, forward.z));
+    return DifferentialDrive.wrapAngle(Math.atan2(-forward.x, forward.z));
 }
 
 function forwardDirection() {
     return rotate(FORWARD, robot.chassisBody.getRotation()).normalize();
 }
 
+// Three range sensors on the front of the chassis, as in the Babylon.js
+// sample: rays at -25, 0 and 25 degrees of left-handed yaw from forward, which
+// are turns about -Y in the mirrored scene.
 function updateSensors() {
     const forward = forwardDirection();
-    const origin = getPhysicalPoseVector().add(forward.clone().mulScalar(0.62));
+    const origin = robot.chassisBody.getPosition().clone()
+        .add(forward.clone().mulScalar(0.62));
     origin.y = 0.32;
     const angles = [-25 * DEG, 0, 25 * DEG];
     sensorDistances = angles.map(function (angle, index) {
         const direction = new pc.Quat().setFromAxisAngle(
-            pc.Vec3.UP, angle / DEG).transformVector(forward.clone()).normalize();
+            pc.Vec3.UP, -angle / DEG).transformVector(forward.clone()).normalize();
         const end = origin.clone().add(direction.clone().mulScalar(SENSOR_LENGTH));
         const hit = app.systems.rigidbody.raycastFirst(origin, end, {
             filterCallback: function (entity) {
@@ -505,6 +534,10 @@ function updateSensors() {
     });
 }
 
+// Wheel encoders: the spin of each wheel relative to the chassis, about the
+// axle (+X of the chassis). Positive speed drives the robot forward, and a
+// faster right wheel turns it to a larger left-handed yaw, as in the
+// Babylon.js sample.
 function updateOdometry(dt) {
     const axle = rotate(pc.Vec3.RIGHT, robot.chassisBody.getRotation());
     const chassisRate = robot.chassisBody.rigidbody.angularVelocity.dot(axle);
@@ -514,11 +547,13 @@ function updateOdometry(dt) {
         robot.wheels[1].body.rigidbody.angularVelocity.dot(axle) - chassisRate;
     const calculated = DifferentialDrive.twist(
         actualWheelSpeedLeft, actualWheelSpeedRight);
-    const heading = odometry.yaw - calculated.angular * dt * 0.5;
-    odometry.x += Math.sin(heading) * calculated.linear * dt;
-    odometry.z += Math.cos(heading) * calculated.linear * dt;
+    // Integrate along the heading at the middle of the step, in the
+    // left-handed frame.
+    const heading = odometry.yaw + calculated.angular * dt * 0.5;
+    odometry.x += -Math.sin(heading) * calculated.linear * dt;
+    odometry.z += -Math.cos(heading) * calculated.linear * dt;
     odometry.yaw = DifferentialDrive.wrapAngle(
-        odometry.yaw - calculated.angular * dt);
+        odometry.yaw + calculated.angular * dt);
     odometry.distance += Math.abs(calculated.linear * dt);
 }
 
@@ -533,9 +568,11 @@ function getPhysicalPoseVector() {
     return left.clone().add(right).mulScalar(0.5);
 }
 
+// The robot pose in the left-handed frame: the midpoint of the drive axle and
+// the chassis heading.
 function getPhysicalPose() {
     const point = getPhysicalPoseVector();
-    return { x: point.x, z: point.z, yaw: physicalYaw };
+    return { x: point.x, z: -point.z, yaw: physicalYaw };
 }
 
 function controllerCommand() {
@@ -574,7 +611,7 @@ function controllerCommand() {
         remaining += goals[index].distance(goals[index + 1]);
     }
     const headingError = DifferentialDrive.wrapAngle(
-        Math.atan2(dx, dz) - physicalYaw);
+        Math.atan2(-dx, -dz) - physicalYaw);
     let linear = Math.min(MAX_LINEAR_SPEED,
         brakingSpeed(remaining, LINEAR_ACCELERATION)) *
         Math.max(0.1, Math.cos(headingError));
@@ -605,7 +642,7 @@ function updateWheelMotors(dt) {
     commandAngular += clamp(desired.angular - commandAngular,
         -ANGULAR_ACCELERATION * dt, ANGULAR_ACCELERATION * dt);
     const speeds = DifferentialDrive.wheelSpeeds(
-        commandLinear, -commandAngular);
+        commandLinear, commandAngular);
     robot.wheels[0].targetSpeed = clamp(speeds.left, -8, 8);
     robot.wheels[1].targetSpeed = clamp(speeds.right, -8, 8);
     robot.wheels.forEach(function (wheel) {
@@ -659,9 +696,9 @@ function syncVisuals() {
     const physical = getPhysicalPose();
     const target = goalIndex < goals.length
         ? goals[goalIndex] : goals[goals.length - 1];
-    robot.view.goalMarker.setPosition(target.x, 0.03, target.z);
-    robot.view.odometryMarker.setPosition(odometry.x, 0.008, odometry.z);
-    robot.view.physicalMarker.setPosition(physical.x, 0.012, physical.z);
+    robot.view.goalMarker.setPosition(target.x, 0.03, -target.z);
+    robot.view.odometryMarker.setPosition(odometry.x, 0.008, -odometry.z);
+    robot.view.physicalMarker.setPosition(physical.x, 0.012, -physical.z);
     if (document.getElementById('trail').checked && physicsTicks % 6 === 0) {
         robot.view.chassisTrail.add(robot.view.physicalMarker.getPosition());
         robot.view.odometryTrail.add(robot.view.odometryMarker.getPosition());
@@ -690,9 +727,10 @@ function updateReadouts() {
     document.getElementById('wheel-slip').textContent =
         (wheelSlip(robot.wheels[0]) * 100).toFixed(0) + ' / ' +
         (wheelSlip(robot.wheels[1]) * 100).toFixed(0) + ' %';
+    // The left-handed yaw rate: an axial vector, so its Y changes sign.
     document.getElementById('chassis-speed').textContent =
         robot.chassisBody.rigidbody.linearVelocity.length().toFixed(2) +
-        ' m/s / ' + robot.chassisBody.rigidbody.angularVelocity.y
+        ' m/s / ' + (-robot.chassisBody.rigidbody.angularVelocity.y)
             .toFixed(2) + ' rad/s';
     document.getElementById('sensor-distance').textContent =
         sensorDistances.map(function (distance) {

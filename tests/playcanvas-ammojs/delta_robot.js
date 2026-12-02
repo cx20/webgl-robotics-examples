@@ -56,7 +56,7 @@ export function runDeltaRobotTests() {
         let maximumOrientationError = 0;
         s.advanceFixed(5, function () {
             maximumPositionError = Math.max(maximumPositionError,
-                distance(s.commandPosition, s.robot.platform.getPosition()));
+                distance(s.commandPosition, s.platformPosition()));
             maximumConstraintError = Math.max(
                 maximumConstraintError, s.constraintError());
             maximumOrientationError = Math.max(maximumOrientationError,
@@ -64,7 +64,7 @@ export function runDeltaRobotTests() {
                     return q.w;
                 } }, s.robot.platform.getRotation()));
         });
-        const finalError = distance(offset, s.robot.platform.getPosition());
+        const finalError = distance(offset, s.platformPosition());
         check(solved.reachable && finalError < 0.015 &&
             maximumPositionError < 0.02 &&
             maximumConstraintError < 0.04 &&
@@ -89,7 +89,7 @@ export function runDeltaRobotTests() {
         let demoTracking = 0;
         s.advanceFixed(60, function () {
             demoTracking = Math.max(demoTracking,
-                distance(s.commandPosition, s.robot.platform.getPosition()));
+                distance(s.commandPosition, s.platformPosition()));
             return s.task.active;
         });
         check(s.task.state === 'SUCCESS' && s.task.successes === 1 &&
