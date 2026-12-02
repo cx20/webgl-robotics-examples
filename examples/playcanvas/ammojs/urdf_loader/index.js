@@ -1,8 +1,8 @@
 import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, alignFromY, configurePhysics,
-    createApp, destroyEntity, destroyMaterial, loadAmmo, material
-} from '../ammo-common.js?v=20261201w';
+    createApp, destroyEntity, destroyMaterial, loadAmmo, material, sliderForceLimit
+} from '../ammo-common.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -704,7 +704,7 @@ function createRobot(description) {
                     (upper - position) * (prismatic ? 1 : 1 / DEG))
                 : new pc.Vec2(0, 0),
             motorSpeed: 0,
-            maxMotorForce: passive ? 0 : effort
+            maxMotorForce: passive ? 0 : motorLimit(spec.type, effort)
         });
         const reach = clamp(size * 0.07, 0.05, 0.4);
         const localPivot = parent.node.getRotation().clone().invert()
@@ -881,6 +881,14 @@ function followTarget(joint, dt) {
         joint.lower, joint.upper);
 }
 
+// The effort of a joint as the limit of its motor. PlayCanvas scales the
+// torque of a hinge by the step itself. It hands the force of a slider to
+// Bullet as it is, where it acts as F / step^2, so a prismatic joint needs
+// its effort scaled: the 60 N of the SCARA stroke pushed with up to 3.5 MN.
+function motorLimit(type, effort) {
+    return type === 'prismatic' ? sliderForceLimit(effort, TIME_STEP) : effort;
+}
+
 function updateMotors(dt) {
     if (!robot) {
         return;
@@ -912,7 +920,7 @@ function updateMotors(dt) {
                 -joint.speed, joint.speed);
             joint.entity.joint.motorSpeed = joint.type === 'prismatic'
                 ? velocity : velocity / DEG;
-            joint.entity.joint.maxMotorForce = joint.effort;
+            joint.entity.joint.maxMotorForce = motorLimit(joint.type, joint.effort);
         }
     }
 }

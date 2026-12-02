@@ -163,6 +163,19 @@ export function runUrdfLoaderTests() {
             Boolean(s.robot.ink),
             'The slider joint or writing surface was not created.',
             [joint('stroke').position, !!s.robot.ink]);
+        // The effort of a prismatic joint is the force of its motor. The
+        // stroke carries about 10 N: 20 N hold it and 5 N let it sink to its
+        // end. Passed unscaled, 5 N held it too.
+        const strokeEffort = joint('stroke').effort;
+        joint('stroke').effort = 5;
+        s.advanceFixed(3);
+        const sunk = joint('stroke').position;
+        joint('stroke').effort = 20;
+        s.advanceFixed(3);
+        const held = joint('stroke').position;
+        joint('stroke').effort = strokeEffort;
+        check(sunk > 0.19 && Math.abs(held - 0.1) < 0.004,
+            'The effort of the stroke does not limit the force of its motor.', [sunk, held]);
         const badLine = good.replace('0 0 1', '0 0 0');
         const current = s.source.key;
         check(!s.loadSource('custom', badLine, true) &&

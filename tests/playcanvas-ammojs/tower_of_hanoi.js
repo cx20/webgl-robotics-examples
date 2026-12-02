@@ -46,26 +46,47 @@ export function runTowerOfHanoiTests() {
             'The initial tower did not rest on peg A.', rest);
         results.push({ test: 'Compound disks threaded on peg', rest });
 
+        // The fingers have to hold every disk by its rim. With a force limit
+        // that was far too large they closed through the disk and pressed it
+        // out below their tips. The puzzle still ended solved then, because a
+        // disk that hung under the gripper fell onto its peg.
+        const carried = ['LIFT', 'TRANSFER', 'ALIGN', 'LOWER'];
+        let closedBy = 0;
         document.getElementById('solve').click();
-        s.advanceFixed(110, () => !s.task.busy && !s.solving);
+        s.advanceFixed(110, () => {
+            if (carried.includes(s.task.phase)) {
+                const width = 2 * s.move.disk.radius * Math.cos(Math.PI / s.DISK.segments);
+                closedBy = Math.max(closedBy, width - s.getGripperGap());
+            }
+            return !s.task.busy && !s.solving;
+        });
         const solved = towersInPhysics();
         check(s.stats.moves === 7 && s.stats.failures === 0 && s.stats.solved === 1 &&
-            s.Hanoi.solved(s.towers, s.TARGET_PEG) && solved.axis < 0.034 &&
+            s.Hanoi.solved(s.towers, s.TARGET_PEG) && solved.axis < 0.005 &&
             solved.height < 0.003, 'The robot did not solve three disks physically.',
         { moves: s.stats.moves, towers: s.towers, solved });
+        check(closedBy < 0.010 && s.stats.largestSlip < 0.005,
+            'The fingers did not hold the disks by their rims.',
+            { closedBy, largestSlip: s.stats.largestSlip });
         results.push({ test: 'Seven physical moves', seconds: s.physicsTicks * s.TIME_STEP,
-            placement: solved, largestSlip: s.stats.largestSlip });
+            placement: solved, largestSlip: s.stats.largestSlip, fingersClosedBy: closedBy });
 
         reset(3);
         s.scenario = 'weak-grip';
         document.getElementById('solve').click();
         s.advanceFixed(40, () => !s.task.busy && !s.solving);
+        // 1.5 N a finger and a friction of 0.8 carry 2.4 N: the smallest
+        // disk (1.6 N) is moved, and the second (3.1 N) slips out during the
+        // lift and falls back onto its peg.
+        s.advanceFixed(1);
+        const fallen = s.axisOffset(s.disks[1], 0);
         check(s.task.phase === 'FAILED' &&
             s.task.failure.includes('slipped out of the gripper') &&
-            s.stats.failures === 1,
+            s.stats.failures === 1 && s.stats.moves === 1 && fallen < 0.02 &&
+            Math.abs(s.disks[1].body.getPosition().y - s.diskHeight(1)) < 0.003,
         'The weak-grip scenario did not fail through physics.',
-        { phase: s.task.phase, failure: s.task.failure });
-        results.push({ test: 'Weak-grip failure', moves: s.stats.moves });
+        { phase: s.task.phase, failure: s.task.failure, moves: s.stats.moves, fallen });
+        results.push({ test: 'Weak-grip failure', moves: s.stats.moves, failure: s.task.failure });
 
         reset(3);
         const before = s.counts();

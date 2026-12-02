@@ -49,9 +49,11 @@ export function runPickAndPlaceTests() {
         // sample; the object is in the PlayCanvas scene, where Z is mirrored.
         const distance = Math.hypot(normal.object.x - place.x, -normal.object.z - place.z);
         check(normal.state === 'SUCCESS' && normal.objectBottom >= s.TRAY_HEIGHT - 0.005 &&
-            distance < 0.01 && normal.speed < 0.02 && normal.contacts.every(contact => !contact),
+            distance < 0.005 && normal.speed < 0.02 && normal.contacts.every(contact => !contact),
         'The normal task did not leave the object on the Place tray.', normal);
-        check(normal.minimumClearance > 0.02 && normal.maximumSlip < 0.02,
+        // With the friction of the fingers the object slips by 3 mm. It used
+        // to slip by 18 mm, held by a force that stood in for the friction.
+        check(normal.minimumClearance > 0.02 && normal.maximumSlip < 0.008,
             'Placement penetrated the tray or the grasp slipped excessively.', normal);
         results.push({ test: 'Normal pick and place', elapsed: normal.elapsed,
             distance, minimumClearance: normal.minimumClearance, slip: normal.maximumSlip });

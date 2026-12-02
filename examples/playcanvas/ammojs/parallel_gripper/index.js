@@ -2,8 +2,9 @@ import * as pc from 'playcanvas';
 import {
     AMMO_URLS, PLAYCANVAS_VERSION, FixedStepLoop, configurePhysics, createApp,
     createBoxBody, createFixed, createShapeOverlay, destroyEntity, destroyMaterial,
-    loadAmmo, material
-} from '../ammo-common.js?v=20261201w';
+    loadAmmo, material, sliderForceLimit,
+    useTwoFrictionDirections
+} from '../ammo-common.js?v=20261202b';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector
 } from './kinematics.js';
@@ -13,7 +14,7 @@ import {
     createTrail, driveRobotMotors, formatVector, fromPcQuaternion, fromPcVector,
     getJointAngle, jointAnchorGap, physicalToolPose, quaternionAngle, setFilter,
     syncArmVisuals, toPcQuaternion, toPcVector
-} from './arm.js?v=20261202a';
+} from './arm.js?v=20261202b';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = -9.81;
@@ -349,7 +350,7 @@ function createGripper() {
             entityA: palm, entityB: body,
             limitMin: lower - initialOffset,
             limitMax: upper - initialOffset,
-            maxMotorForce: gripForce
+            maxMotorForce: sliderForceLimit(gripForce, TIME_STEP)
         });
         return { side, body, slider, initialOffset, contact: false, lastContactTick: -100000 };
     });
@@ -521,8 +522,8 @@ function updateGripperMotors(dt) {
         finger.slider.joint.motorSpeed = clamp(
             finger.side * gripperRate / 2 + FINGER_GAIN * (target - offsets[index]),
             -GRIPPER_FINGER_SPEED, GRIPPER_FINGER_SPEED);
-        finger.slider.joint.maxMotorForce =
-            Math.max(0, gripForce + finger.side * bias / 2);
+        finger.slider.joint.maxMotorForce = sliderForceLimit(
+            Math.max(0, gripForce + finger.side * bias / 2), TIME_STEP);
     });
 }
 
@@ -1054,6 +1055,8 @@ async function init() {
     if (solver && typeof solver.set_m_numIterations === 'function') {
         solver.set_m_numIterations(100);
     }
+    // The friction of the fingers has to hold what they carry.
+    useTwoFrictionDirections(app);
     createMaterials();
     createStage();
     createWorld();

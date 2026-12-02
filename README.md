@@ -1229,6 +1229,30 @@ or task controller.
   Without two friction directions a held cube slid down at about 4 cm/s.
   Reset makes a new Bullet world, so a run after Reset does not depend on what
   happened before it.
+- **Slider motors.** PlayCanvas hands the force limit of a slider motor to
+  Bullet as it is, and this build of Bullet multiplies it by the step rate
+  where it should divide by it: a limit of F pushes with F / step^2. The
+  samples pass F * step^2 (`sliderForceLimit()` in `ammo-common.js`). Passed
+  unscaled, the 35 N of a finger were up to 2 MN. In the Tower of Hanoi the
+  fingers closed through the disk to their smallest gap and pressed it out
+  below their tips, and the puzzle still ended solved, because a disk that
+  hung under the gripper fell onto its peg. In the Parallel Gripper a finger
+  pushed with 234 N, and 5 N of effort held the stroke of the URDF SCARA,
+  which carries 10 N. The limit of a hinge is a torque: PlayCanvas scales that
+  one itself.
+- **Finger friction.** By default Bullet solves the friction of a contact along
+  one direction, and an object between two fingers crept down at about 2 cm/s
+  however hard they pressed. `useTwoFrictionDirections()` in `ammo-common.js`
+  sets the solver mode with friction in both directions of a contact, and
+  split impulse for every overlap: without the latter two Hanoi disks shook
+  for a second after one was put on the other. This build of Ammo does not
+  bind the mode, so it is written into the memory of the solver settings after
+  a check of their layout, and the page stops with an error if the layout
+  differs. The Parallel Gripper, the Pick and Place and the Tower of Hanoi use
+  it. The friction of the contacts carries the object now: the Pick and Place
+  and the Tower of Hanoi no longer add a force that stood in for it, and what a
+  grip can carry is 2 * grip force * friction (Bullet multiplies the friction
+  of the two bodies).
 - **Physics shapes.** Show Physics Shapes draws every collision shape as a
   white wireframe, as the Babylon.js and three.js samples do: a mesh of the
   size of the shape at the place of its body, drawn with
@@ -1625,17 +1649,17 @@ WebGPU; no console errors were reported. Results include:
 | Sample group | Validation |
 |:--|:--|
 | 6 DOF arm / FK / IK / motor control / payload | Four FK presets, six independent arm targets, physical Hinge limits, four inverse-kinematics targets, sine/saturation controls, four payload stages and ten-minute arm/FK soaks passed. 6 DOF anchor separation stayed within 5.22 mm; continuous IK tracking stayed within 4.88 mm / 0.22 deg |
-| Parallel Gripper / Pick and Place / Vacuum Gripper / Tower of Hanoi | Physical slider contacts and force/friction failures ran; Pick and Place left the object on the tray within 4.5 mm with 18.3 mm worst in-grip slip, vacuum achieved 1.2 mm placement, and the verified three-disk Hanoi mode solved all seven moves with the ring threaded over real peg collision shapes |
+| Parallel Gripper / Pick and Place / Vacuum Gripper / Tower of Hanoi | Physical slider contacts and force/friction failures ran. Parallel Gripper: with 35 N set, the fingers push with 35.1 and 34.9 N (sum of the contact impulses); a 60 N grip lifts the 1 kg object 0.25 m with 1.6 mm of slip; 8 N carry it with a friction of 1.4 and do not lift it with 0.2; a cycle of the Auto Demo takes 21.9 s, with 2.7 mm of slip in the strong lift and 60.5 mm, the hover height, in the weak grip. Pick and Place left the object on the tray within 1.1 mm with 3.0 mm worst in-grip slip. Vacuum achieved 1.2 mm placement. The verified three-disk Hanoi mode solved all seven moves in 73.83 s with the ring threaded over real peg collision shapes: the fingers hold each disk by its rim, with 1.1 mm of slip in the grip and every disk within 1.2 mm of its peg axis. With the weak grip of 1.5 N the first disk is moved, and the second slips out during the lift and falls back onto its peg |
 | Delta Robot / Mobile Robot / Quadruped / Humanoid | Closed-chain Delta tracking stayed within 3.38 mm; the mobile course finished in 20.2 s with 0.120 m odometry error; quadruped Crawl/Trot and low-friction/low-torque failures completed; the humanoid made six physical, contact-gated steps and finished a 1.055 m walk |
 | URDF Loader / Conveyor Belt / Fruit Sorting | Three built-in URDF models parsed and moved, the SCARA ink/slider paths ran, belt spacing was 0.9998 m at a 0.5 m pitch, and the normal fruit stage sorted 17 good fruit into the correct bins with zero wrong or lost fruit |
 | Renderer / cleanup | Every one of the 16 pages reported an actual WebGPU device and a populated Ammo world. Each focused suite exercised Reset; counts returned to the initial rigid bodies, collisions, joints and render components |
+| URDF Loader | The stroke of the SCARA carries about 10 N: an effort of 20 N holds it at its target and 5 N let it sink to its end. The writing of "hello" is the same as before, 5 strokes of 3427 points |
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
 | Same picture as Babylon.js | The places of meshes of the same name, at the start and while the sample runs, were compared with the Babylon.js sample. In all 18 samples they are the Babylon.js places with Z negated, not their mirror image, and the cameras of the 14 samples changed for this start at the mirror of the Babylon.js camera. Before, 12 samples were the mirror image, the Mobile Robot had its chassis and caster behind the axle, and the near and far guides of the Conveyor Belt had changed places. The boxes of the Hanoi rings used to be turned about Y the wrong way, up to 90 deg across their radius; they lie along it now. Forward Kinematics, Inverse Kinematics and Payload and Torque turn Euler angles in the order of Babylon.js now, so their panels show the pitch, yaw and roll of the Babylon.js sample |
 
 Ammo's Bullet constraints remain softer than the PhysX articulation at some
-high-load contacts. In particular, an engaged Hanoi disk can settle against the
-side of a peg (inside the designed hole), and stance-foot and carried-object
-slip are reported rather than replaced by direct mesh constraints. The tests
+high-load contacts. Stance-foot and carried-object slip are reported rather
+than replaced by direct mesh constraints. The tests
 keep contacts, gravity and motor torque caps enabled.
 The PlayCanvas Hanoi UI exposes the validated three-disk physics task; the
 engine-independent solver is still checked for one to five disks. The 4/5-disk
