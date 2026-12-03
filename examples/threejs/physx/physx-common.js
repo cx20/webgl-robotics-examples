@@ -19,10 +19,11 @@ const DRIVE_LIMITS_ARE_FORCES = 1 << 5;
 // An articulation drive with this damping and no stiffness is a velocity
 // motor: it reaches the target speed within its effort limit.
 const VELOCITY_DRIVE_DAMPING = 1e7;
-// The filter shader of physx-js-webidl lets two shapes collide only when the
-// group (word0) of each is in the mask (word1) of the other, and it reports
-// the contact events in word2 of either shape. A shape without filter data
-// collides with nothing, so every shape gets a group and a mask.
+// The filter shader of physx-js-webidl lets two shapes collide when the group
+// (word0) of either is in the mask (word1) of the other: one side accepting
+// the other is enough. It reports the contact events in word2 of either
+// shape. A shape without filter data collides with nothing, so every shape
+// gets a group and a mask.
 export const ALL_GROUPS = 0xffffffff;
 // PxPairFlag eNOTIFY_TOUCH_FOUND | eNOTIFY_TOUCH_PERSISTS | eNOTIFY_TOUCH_LOST.
 const CONTACT_EVENTS = 4 | 8 | 16;

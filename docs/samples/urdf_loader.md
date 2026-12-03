@@ -16,7 +16,8 @@ that were written for this repository, and an editor for other texts.
 - **Models.** `arm_6dof.urdf` is the six-axis arm of the arm samples.
   `scara.urdf` is a SCARA arm with a pen, whose prismatic joint lifts and lowers
   the pen. `cart.urdf` has a root link that is free to move and continuous
-  joints for its wheels. Auto Demo shows them in turn.
+  joints for its wheels. Auto Demo shows them in turn. All stacks load the
+  same files, in [`assets/models/urdf/`](../../assets/models/urdf/).
 - **Writing.** In Auto Demo the SCARA arm writes "hello" on a sheet of paper.
   Every letter is a pen stroke. The pen tip follows the strokes at 0.12 m/s and
   stops where a stroke turns sharply; the inverse kinematics of the two arm
@@ -95,10 +96,12 @@ examples/
         urdf_bodies.js
         scara_writing.js
         xml_highlight.js
-        models/
-          arm_6dof.urdf
-          scara.urdf
-          cart.urdf
+assets/
+  models/
+    urdf/
+      arm_6dof.urdf
+      scara.urdf
+      cart.urdf
 ```
 
 ## Validation

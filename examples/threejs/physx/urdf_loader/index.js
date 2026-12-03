@@ -58,7 +58,7 @@ const WRITING = {
 };
 // The finished text stays in view for this long before the next model.
 const WRITING_HOLD_SECONDS = 2.5;
-const MODEL_VERSION = '20261129a';
+const MODEL_VERSION = '20261204a';
 // Built-in models. `demo` holds the Auto Demo motion of each joint in URDF
 // units: wave = [centre, amplitude, period in s] for a position, steps =
 // [[time in s, speed]] for the speed of a continuous joint, write = a text
@@ -67,7 +67,7 @@ const MODEL_VERSION = '20261129a';
 // has to show, the angle of the camera around the vertical axis and, if
 // given, its angle from the vertical.
 const MODELS = [
-    { key: 'arm', name: '6-axis arm', file: 'models/arm_6dof.urdf', seconds: 20,
+    { key: 'arm', name: '6-axis arm', file: '../../../../assets/models/urdf/arm_6dof.urdf', seconds: 20,
         stage: '6-axis arm: six revolute joints; the tool is fixed to the last link',
         demo: {
             shoulder_pan: { wave: [0, 50 * DEG, 10] },
@@ -80,13 +80,13 @@ const MODELS = [
     // The time of this stage follows from the text; loadModels() fills it
     // in. The camera stands in front of the robot, where the text reads
     // upright.
-    { key: 'scara', name: 'SCARA arm with a pen', file: 'models/scara.urdf', seconds: 0,
+    { key: 'scara', name: 'SCARA arm with a pen', file: '../../../../assets/models/urdf/scara.urdf', seconds: 0,
         stage: 'SCARA arm: writes "hello"; the prismatic joint lifts and lowers the pen',
         demo: { write: 'hello' },
         view: { target: [0.34, 0, 0.50], radius: 1.6, across: 0.62, alpha: 0.3, beta: 0.85 } },
     // The wheel speeds drive a figure of eight: one circle of 0.5 m radius to
     // the left, then one to the right, at 0.35 m/s.
-    { key: 'cart', name: 'Cart', file: 'models/cart.urdf', seconds: 18,
+    { key: 'cart', name: 'Cart', file: '../../../../assets/models/urdf/cart.urdf', seconds: 18,
         stage: 'Cart: a free root link, and continuous joints that drive the wheels',
         demo: {
             left_wheel_joint: { steps: [[0, 2.61], [9, 5.17]] },

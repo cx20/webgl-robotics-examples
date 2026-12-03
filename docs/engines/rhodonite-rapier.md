@@ -193,6 +193,57 @@ place.
   (Havok 0.9 s). Rhodonite moves an entity only when the scene is drawn, so
   the display test draws before it reads the marks, and it allows 1e-6 for
   float32.
+- **glTF Physics Robot Arm.** The page builds the Rapier world from the
+  `KHR_physics_rigid_bodies` and `KHR_implicit_shapes` of the shared file,
+  with the reader and modules of the Babylon.js sample byte for byte. glTF,
+  Rhodonite and Rapier are all right-handed, so this sample uses the numbers
+  of the file as they are, with no Z mirroring; only the camera is given
+  mirrored to `createStage`. Each joint is a generic impulse joint on the two
+  frames of the file: an axis limited to zero is locked, a range is a limit of
+  Rapier, and a soft limit is a spring and damper of the page outside the
+  range, applied with the drives. The page applies the drives as forces that
+  last the step (`addForce`, reset before every step). As impulses they acted
+  in the first of the 4 substeps alone: the arm lost energy (2.0% swing past
+  for a model of 3.8%), J2 sagged 0.792 degrees for 0.816, and the fingers
+  held the block only in that substep: with 8 substeps it slid out of the
+  hand at 16 mm/s (40 mm with contacts at 960 Hz, 6.5 mm with 16 substeps of
+  16 passes), and with 4 one finger pressed 2.97 N for a spring of 2.81 N. As forces
+  the step of 0.2 rad swings past by 4.19% where one body, integrated in 4
+  substeps as Rapier does, swings past by 4.12%; J2 sags 0.816 degrees for
+  0.816, and the block moves 0.48 mm in the hand (Havok 0.01 mm). On the step
+  of 1.2 rad J1 turns at up to 18 rad/s, the arm bends out by up to 7.4
+  degrees at J2 to J4 and its inertia about J1 grows from 0.0437 to
+  0.0471 kg m^2, so it swings past by 4.5% for 3.7%: the check allows 0.3% on
+  the small step and 1% on the big one, either way (Havok's check allows any
+  swing past below the model, because Havok loses energy in the chain). The
+  world uses the real gravity: with gravity scaled by 1e6 the sag is the same
+  to 0.0001 degrees, and the test checks both. It steps at 960 Hz with 4
+  substeps of 4 passes and a contact frequency of 240 Hz (at 30 Hz the fingers
+  sank into the block; at 120 Hz they pressed 5% short of their spring).
+  Masses and inertias are those of the file (density 0 on the colliders and
+  `setAdditionalMassProperties`), within 4.2e-5%. Boxes, spheres, capsules and
+  cylinders are Rapier's own shapes; a tapered cylinder or capsule is a convex
+  hull, a plane a box 0.1 m thick, a mesh a convex hull or a triangle mesh.
+  Rapier has one friction coefficient, so a collider takes the dynamic friction
+  of its material. Its combine rules are those of the file, but Rapier takes
+  the rule of the higher priority, Max > Multiply > Min > Average, where the
+  specification has average > minimum > maximum > multiply: they agree where
+  both say the same, where one says nothing, or where maximum meets multiply,
+  and not where minimum meets average (0.2 for 0.4 in the test). The page
+  compares every pair of colliders of the file and finds no difference. A
+  filter becomes collision groups of 16 bits of membership and 16 of what it
+  collides with (up to 15 systems), compared pair by pair with the rule of the
+  specification. The trigger is a sensor with the filter of the trigger on a
+  fixed body; it reports the block and no finger. Of the quirks of Havok,
+  none shows here: Rapier gives a ball the speed of its bounce in the step of
+  the impact (-2.496 m/s, then 2.247 m/s), the turret does not touch the
+  pedestal even with contacts on in J1 (the joint is still made with the
+  static body of the pedestal), each body has the filters of its own
+  colliders, and twelve resets leave the counts of bodies, colliders, joints
+  and entities as they were. Both fingers at their maxForce let the block slide
+  as in Havok (the fingers ended 3.5 and 19.2 mm in, and the block 7.5 mm off
+  the middle of the tray), so the 3.5 mm squeeze is kept. Bounces are 80.3%,
+  35.7% and 8.9% of the drop (Havok 81.7%, 36.5% and 9.2%).
 
 ```text
 examples/
@@ -228,6 +279,7 @@ examples/
       dexterous_hand/
       collision_detection/
       cart_pole/
+      gltf_physics_robot_arm/
 ```
 
 ## Samples
@@ -263,6 +315,7 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dexterous_hand/), [`examples/rhodonite/rapier/dexterous_hand/`](../../examples/rhodonite/rapier/dexterous_hand/)
 - [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/collision_detection/), [`examples/rhodonite/rapier/collision_detection/`](../../examples/rhodonite/rapier/collision_detection/)
 - [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cart_pole/), [`examples/rhodonite/rapier/cart_pole/`](../../examples/rhodonite/rapier/cart_pole/)
+- [glTF Physics Robot Arm](../samples/gltf_physics_robot_arm.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/gltf_physics_robot_arm/), [`examples/rhodonite/rapier/gltf_physics_robot_arm/`](../../examples/rhodonite/rapier/gltf_physics_robot_arm/)
 
 ## Validation
 
@@ -282,7 +335,7 @@ on WebGL 2.
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
 | Physics shapes (WebGL 2) | In all 17 samples every collider, and every part of a compound collider, has a wireframe of its size at its place: 5 to 88 shapes for each sample, the floor included. The largest difference is 1.8 mm, of which 1 mm is the distance of the lines from the shape. The switch hides all of them |
 
-The eleven newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+The twelve newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
 
 | Sample | Tests | Result |
 |:--|:--|:--|
@@ -297,11 +350,13 @@ The eleven newer samples, each with its full suite (headless Chrome, WebGL 2, no
 | Dexterous Hand | 12 | All six stages end DONE; the pinch presses with 3.000 and 2.985 N; the can slides 14.4 mm in the hand (Havok 0.05 mm) and the whole turn reaches 319 degrees; with a friction of 0.2, 0.3 N lose the cube and 1.5 N hold it |
 | Collision Detection | 14 | Free motion leaves 6.5% of a threshold (Havok 12%); the pushes are read as 40.008 N and 30.000 N; a touch is found in the step it happens, at 1.4 N, and the stop presses 14.7 N at most (Havok 17.7 N); the hand pad is named forearm |
 | Cart Pole | 15 | A free swing keeps its amplitude (Havok loses 2%) with 1.19507 s for 1.19507 s; balance within 0.009 degrees; the swing-up is caught after 3.18 s; the critical delay is 61.5 ms, as with Havok |
+| glTF Physics Robot Arm | 10 | The file builds 11 bodies, 18 colliders, a trigger and 6 joints with the masses of the file within 4.2e-5%; the arm swings past a step of J1 by 4.19% for 4.12%; the arm bends out on the big step and swings past by 4.5% for 3.7%; J2 sags 0.816 degrees for 0.816; the block moves 0.48 mm in the hand (Havok 0.01 mm); bounces of 80.3%, 35.7% and 8.9% of the drop |
 
 In real time, in headless Chrome on the GPU at 57 frames a second, the Auto
 Demo of Collision Detection did its 6 stages in 78.9 s for 78.4 s of
-simulated time, and that of Cart Pole in 83.3 s for 83.0 s, without a
-failure or a console error. With SwiftShader, which draws about 2.5 frames a
+simulated time, that of Cart Pole in 83.3 s for 83.0 s, and that of glTF
+Physics Robot Arm in 69.4 s for 68.7 s, without a failure or a console
+error. With SwiftShader, which draws about 2.5 frames a
 second here, the loop drops the time beyond 0.1 s of each frame and falls
 behind by that much, as Impedance Control does.
 
@@ -346,6 +401,7 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/rhodonite-rapier/dexterous_hand.js')).runDexterousHandTests();
 (await import('../../../../tests/rhodonite-rapier/collision_detection.js')).runCollisionDetectionTests();
 (await import('../../../../tests/rhodonite-rapier/cart_pole.js')).runCartPoleTests();
+(await import('../../../../tests/rhodonite-rapier/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
 ```
 
 [Back to the overview](../../README.md)

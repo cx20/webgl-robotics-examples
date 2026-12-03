@@ -36,10 +36,10 @@ const WRITING = {
     parkOffset: [-0.19, 0.27], parkLift: 0.06
 };
 const WRITING_HOLD_SECONDS = 2.5;
-const MODEL_VERSION = '20261201a';
+const MODEL_VERSION = '20261204a';
 const MODELS = [
     {
-        key: 'arm', name: '6-axis arm', file: 'models/arm_6dof.urdf', seconds: 20,
+        key: 'arm', name: '6-axis arm', file: '../../../../assets/models/urdf/arm_6dof.urdf', seconds: 20,
         stage: '6-axis arm: six revolute joints and explicit fixed tool joints',
         demo: {
             shoulder_pan: { wave: [0, 50 * DEG, 10] },
@@ -51,12 +51,12 @@ const MODELS = [
         }
     },
     {
-        key: 'scara', name: 'SCARA arm with a pen', file: 'models/scara.urdf',
+        key: 'scara', name: 'SCARA arm with a pen', file: '../../../../assets/models/urdf/scara.urdf',
         seconds: 0, stage: 'SCARA arm: writes “hello” with a prismatic pen stroke',
         demo: { write: 'hello' }
     },
     {
-        key: 'cart', name: 'Cart', file: 'models/cart.urdf', seconds: 18,
+        key: 'cart', name: 'Cart', file: '../../../../assets/models/urdf/cart.urdf', seconds: 18,
         stage: 'Cart: a free root link and continuous wheel joints',
         demo: {
             left_wheel_joint: { steps: [[0, 2.61], [9, 5.17]] },

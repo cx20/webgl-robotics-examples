@@ -1,4 +1,4 @@
-// The glTF Physics Robot Arm sample: the page reads models/robot_arm.gltf
+// The glTF Physics Robot Arm sample: the page reads robot_arm.gltf
 // with GltfPhysics, builds Havok bodies, shapes and constraints from its
 // KHR_physics_rigid_bodies and KHR_implicit_shapes extensions, applies the
 // joint drives of the file in every step, and runs programs that measure
@@ -13,7 +13,8 @@ const GP = GltfPhysics;
 const JS = GltfJointSpace;
 const K = ArmKinematics;
 const P = ArmPrograms;
-const FILE = 'models/robot_arm.gltf?v=20261204b';
+// The file is shared by the four stacks, in assets/models/gltf/ of the repository.
+const FILE = '../../../../assets/models/gltf/robot_arm.gltf?v=20261204c';
 // The gravity of the Havok world is this many times weaker than gravity, and
 // every body takes it this many times over (see createScene).
 let gravityScale = 1e6;
