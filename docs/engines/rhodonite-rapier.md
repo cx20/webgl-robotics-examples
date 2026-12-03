@@ -87,7 +87,8 @@ place.
   default, the fingers of the Dual Arm Robot sank 10 mm into what they held,
   and the ball of the Stewart Platform sank 0.4 mm into the plate, bobbed and
   never came to rest. The Dual Arm Robot and Peg-in-Hole use 120 Hz,
-  Impedance Control, the Stewart Platform and the Dexterous Hand 240 Hz.
+  Impedance Control, Collision Detection, the Stewart Platform and the
+  Dexterous Hand 240 Hz.
 - **Contact events.** Rapier reports when a contact starts and stops, within
   its prediction distance of 2 cm, not in every step as Havok does; the
   samples keep the pairs that touch, so that a touch that goes on counts in
@@ -158,6 +159,40 @@ place.
   degrees and 30 from what the fingers say. The larger inertia of the wrist is
   still needed (with its own the wrist sagged 0.31 degrees and the can was
   lost); that of the knuckles is kept because `hand_model.js` uses it.
+- **Collision Detection.** The arm runs at the real gravity with 4 iterations
+  of 16 passes and a contact frequency of 240 Hz, as in Impedance Control.
+  Free motion leaves residuals of at most 6.5% of a threshold (0.39 N m on the
+  base joint; Havok 12%), so the false-alarm test lowers the thresholds to
+  0.05 of their size, not 0.08, to make the observer go off without its model.
+  Rapier makes the contact of the hand with a post within one step (0.34 mm
+  deep at 0.78 m/s) and the residual jumps in the same step, where Havok took
+  two steps; the page therefore reads the pads before it looks for a
+  collision, and the reactions are found 0 ms after the touch (Havok 2.1 ms).
+  The stop and the retract press 14.7 N at most (Havok 17.7 and 17.3 N), and
+  the arm that does not react presses 87 N (Havok 81 N). In the Which link
+  stage the touch at the hand is named forearm (J3), not wrist (J5): it loads
+  the wrist joint with 0.27 N m, 14% of its threshold, and the forearm joint
+  with more than its threshold. That is what Rapier does, and the test expects
+  the forearm there (Babylon.js names the wrist). The joints are impulse
+  joints with their motors off, as in the other samples; the controller sets
+  every torque itself.
+- **Cart Pole.** Rapier keeps the energy of a free pole. A 15-degree swing loses
+  0.021 degrees in 6 s at 240 Hz, 0.007 degrees at 480 Hz and nothing at
+  960 Hz (it gains 0.002), with the period within 6e-6 s of the equations;
+  Havok loses 1.15, 0.59 and 0.30 degrees. The weak gravity of the Babylon.js
+  sample is not used: with gravity scaled by 1e6 the period agrees to 1e-6 s
+  and the swing to 0.0001 degrees, and a pole let go 0.1 degrees from the top
+  falls to 30 degrees in 1.2115 s either way, as the model says; the test
+  checks both. The cart and the pole may not sleep: with sleeping allowed, a
+  pole that swung by 1 degree or less went to sleep after 0.5 s and stayed
+  0.88 degrees off. The sample keeps 960 Hz, though 240 Hz would do for the
+  physics, so that the LQR, the delays of the Delay stage and the pushes are
+  those of the Babylon.js sample. The prismatic and revolute joints are
+  impulse joints without motors, as in the other samples: the controller only
+  pushes the cart. After the 80 ms delay the pole falls 0.57 s after the push
+  (Havok 0.9 s). Rhodonite moves an entity only when the scene is drawn, so
+  the display test draws before it reads the marks, and it allows 1e-6 for
+  float32.
 
 ```text
 examples/
@@ -191,6 +226,8 @@ examples/
       impedance_control/
       peg_in_hole/
       dexterous_hand/
+      collision_detection/
+      cart_pole/
 ```
 
 ## Samples
@@ -224,6 +261,8 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Impedance Control](../samples/impedance_control.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/impedance_control/), [`examples/rhodonite/rapier/impedance_control/`](../../examples/rhodonite/rapier/impedance_control/)
 - [Peg-in-Hole](../samples/peg_in_hole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/peg_in_hole/), [`examples/rhodonite/rapier/peg_in_hole/`](../../examples/rhodonite/rapier/peg_in_hole/)
 - [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dexterous_hand/), [`examples/rhodonite/rapier/dexterous_hand/`](../../examples/rhodonite/rapier/dexterous_hand/)
+- [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/collision_detection/), [`examples/rhodonite/rapier/collision_detection/`](../../examples/rhodonite/rapier/collision_detection/)
+- [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cart_pole/), [`examples/rhodonite/rapier/cart_pole/`](../../examples/rhodonite/rapier/cart_pole/)
 
 ## Validation
 
@@ -243,7 +282,7 @@ on WebGL 2.
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
 | Physics shapes (WebGL 2) | In all 17 samples every collider, and every part of a compound collider, has a wireframe of its size at its place: 5 to 88 shapes for each sample, the floor included. The largest difference is 1.8 mm, of which 1 mm is the distance of the lines from the shape. The switch hides all of them |
 
-The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+The eleven newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
 
 | Sample | Tests | Result |
 |:--|:--|:--|
@@ -256,6 +295,15 @@ The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no c
 | Impedance Control | 20 | A free pendulum swings with 1.2868 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.15 N by a stiff one |
 | Peg-in-Hole | 20 | From 6 mm off the peg goes in with 13.2 N at most; the search finds the hole 0.28 mm off; 20 more tries all went in, with 34 N at most |
 | Dexterous Hand | 12 | All six stages end DONE; the pinch presses with 3.000 and 2.985 N; the can slides 14.4 mm in the hand (Havok 0.05 mm) and the whole turn reaches 319 degrees; with a friction of 0.2, 0.3 N lose the cube and 1.5 N hold it |
+| Collision Detection | 14 | Free motion leaves 6.5% of a threshold (Havok 12%); the pushes are read as 40.008 N and 30.000 N; a touch is found in the step it happens, at 1.4 N, and the stop presses 14.7 N at most (Havok 17.7 N); the hand pad is named forearm |
+| Cart Pole | 15 | A free swing keeps its amplitude (Havok loses 2%) with 1.19507 s for 1.19507 s; balance within 0.009 degrees; the swing-up is caught after 3.18 s; the critical delay is 61.5 ms, as with Havok |
+
+In real time, in headless Chrome on the GPU at 57 frames a second, the Auto
+Demo of Collision Detection did its 6 stages in 78.9 s for 78.4 s of
+simulated time, and that of Cart Pole in 83.3 s for 83.0 s, without a
+failure or a console error. With SwiftShader, which draws about 2.5 frames a
+second here, the loop drops the time beyond 0.1 s of each frame and falls
+behind by that much, as Impedance Control does.
 
 The Rhodonite Hanoi UI exposes the validated three-disk physical task; its
 engine-independent solver is checked from one to five disks. The 4/5-disk
@@ -296,6 +344,8 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/rhodonite-rapier/impedance_control.js')).runImpedanceControlTests();
 (await import('../../../../tests/rhodonite-rapier/peg_in_hole.js')).runPegInHoleTests();
 (await import('../../../../tests/rhodonite-rapier/dexterous_hand.js')).runDexterousHandTests();
+(await import('../../../../tests/rhodonite-rapier/collision_detection.js')).runCollisionDetectionTests();
+(await import('../../../../tests/rhodonite-rapier/cart_pole.js')).runCartPoleTests();
 ```
 
 [Back to the overview](../../README.md)

@@ -166,6 +166,43 @@ points:
   21). The whole turn ends at 341 degrees for the 360 planned (Havok 363),
   because the fingers go 80 to 87 degrees around the roller in each grasp, so
   the test asks for 360 within 25 degrees.
+- **Collision Detection and Cart Pole** keep their engine-independent modules
+  byte for byte too, and step at 960 Hz as in the Babylon.js samples. Neither
+  needs the weak gravity of the Babylon.js samples.
+- **Collision Detection.** The arm is an articulation whose velocity drives
+  are switched off, as in Impedance Control; the post and the pads slide on D6
+  joints of PhysX. In free motion the observer is off by 0.35 N m on joint 1
+  at most (Havok 0.75), 5.8% of its threshold, so the false-alarm check
+  lowers the thresholds to 0.04 times instead of 0.08, where PhysX gives no
+  alarm. The contacts are stiffer than in Havok: the residuals and the spring
+  of the post rise in the same step, so the page reads the springs before it
+  looks for a detection (the Babylon.js sample reads them after, which there
+  makes no difference). The post is found in the step of the touch, at 1.4 N,
+  while the hand still moves at 0.77 m/s; Havok finds it two steps later, at
+  1.9 N and 0.45 m/s. Without a reaction the post takes 80 N at most and 71 N
+  0.3 s after the touch, but then the hand slides round it while the arm
+  holds: joint 6 turns 33 degrees in 1.5 s and the post ends at 36 N (Havok
+  72.7 N). With a frictionless post it stays at 51.5 N, so the test asks for
+  60 N after 0.3 s and 30 N at the end. On the pad of the hand both fingers
+  land together and the force passes within 3 mm of the axis of joint 5,
+  which feels 2% of its threshold, so the forearm (J3) is named where Havok
+  names the wrist (J5).
+- **Cart Pole.** The cart and the pole are an articulation on the rail: a
+  prismatic joint and a revolute joint, without friction or drives. A free
+  swing of 15 degrees keeps the period of the equations (1.19507 s) and loses
+  0.014, 0.007 and 0.003 degrees in 6 s at 240, 480 and 960 steps a second
+  (Havok 1.15, 0.59 and 0.30), the same to the last digit with gravity put on
+  as a force. The sample keeps 960 Hz for the LQR, the linear model and the
+  delays, which are whole steps of 1/960 s. The articulation lets the centre
+  of mass of cart and pole drift along the rail by 0.21, 0.10 and 0.05 mm in
+  those 6 s, where nothing pushes it (Havok 0.0034 mm at 960 Hz). A rig of D6
+  joints drifted 0.0006 mm, but lost 0.083 to 0.020 degrees of the swing and
+  opened the hinge by up to 0.024 mm. Until a program starts the pole is held
+  by the velocity drive of its hinge (target 0, at most 10 N m), where the
+  Babylon.js sample makes it an animated body; the drive is then switched off
+  and both joints are let go from rest. In balance the pole is within 0.0044
+  degrees RMS of the linear model (Havok 0.0028), and after the fall in the
+  delay stage the cart stops 41 mm before the left end stop (Havok 31 mm).
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -212,6 +249,8 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Impedance Control](../samples/impedance_control.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/impedance_control/), [`examples/threejs/physx/impedance_control/`](../../examples/threejs/physx/impedance_control/)
 - [Peg-in-Hole](../samples/peg_in_hole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/peg_in_hole/), [`examples/threejs/physx/peg_in_hole/`](../../examples/threejs/physx/peg_in_hole/)
 - [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dexterous_hand/), [`examples/threejs/physx/dexterous_hand/`](../../examples/threejs/physx/dexterous_hand/)
+- [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/collision_detection/), [`examples/threejs/physx/collision_detection/`](../../examples/threejs/physx/collision_detection/)
+- [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cart_pole/), [`examples/threejs/physx/cart_pole/`](../../examples/threejs/physx/cart_pole/)
 
 ## Validation
 
@@ -334,6 +373,21 @@ The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no c
 | Peg-in-Hole | 20 | From 6 mm off the peg goes in with 11.9 N at most and drops at 0.086 m/s; the search finds the hole 0.064 mm off its axis; the soft wrist takes a leaning peg in, the stiff one jams; 20 more tries all went in |
 | Dexterous Hand | 12 | Can 0.01 mm, cube 0.02 mm and ball 0.21 mm from where they were held; the cube is lost at 0.162 N, where friction needs 0.184 N; the roller turns 44.7 degrees for 44.0 planned, and 341 degrees in the whole turn |
 
+Collision Detection and Cart Pole, each with its full suite (headless Chrome, WebGL 2, no console errors):
+
+| Sample | Tests | Result |
+|:--|:--|:--|
+| Collision Detection | 14 | No alarm in free motion, 5.8% of a threshold at most (Havok 12%), the tool at 1.97 m/s; pushes of 40 and 30 N found as 40.00 and 30.00 N, on the forearm and the wrist; the post found in the step of the touch; Stop and Retract keep it to 15.0 and 14.5 N (Havok 17.7 and 17.3); the three pads name J2, J3 and J3 (Havok J2, J3 and J5); the Auto Demo in 81 s, all done |
+| Cart Pole | 15 | The free swing has the period of the equations (1.19507 s) and loses 0.003 of its 15 degrees in 6 s (Havok 0.30); balance within 0.0044 degrees RMS of the linear model; the pushes lean the pole 6.4, 13.4 and 20.3 degrees and the fourth makes it fall; the swing-up is caught after 3.18 s; delays of 20, 40 and 50 ms give 6.7, 7.5 and 10.7 degrees, and 80 ms makes it fall; the Auto Demo in 86 s, all done |
+
+Both pages have no horizontal overflow in a 390 px wide viewport. In real
+time, in headless Chrome on the GPU, the Auto Demo of Collision Detection did
+its 6 stages in 78.7 s for 78.4 s of simulated time, and that of Cart Pole in
+84.0 s for 82.6 s, without a failure or a console error. With SwiftShader,
+which drew 10 to 13 frames a second, a frame longer than 0.1 s loses
+simulated time, and the pages fell behind the clock, as Impedance Control
+does.
+
 WebGPU, Firefox, Safari and mobile devices have not been validated with these
 samples.
 
@@ -369,6 +423,8 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/threejs-physx/impedance_control.js')).runImpedanceControlTests();
 (await import('../../../../tests/threejs-physx/peg_in_hole.js')).runPegInHoleTests();
 (await import('../../../../tests/threejs-physx/dexterous_hand.js')).runDexterousHandTests();
+(await import('../../../../tests/threejs-physx/collision_detection.js')).runCollisionDetectionTests();
+(await import('../../../../tests/threejs-physx/cart_pole.js')).runCartPoleTests();
 ```
 
 [Back to the overview](../../README.md)
