@@ -5,11 +5,12 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/gltf_physics_robot_arm/) | [`examples/babylonjs/havok/gltf_physics_robot_arm/`](../../examples/babylonjs/havok/gltf_physics_robot_arm/) | [`tests/gltf_physics_robot_arm.js`](../../tests/gltf_physics_robot_arm.js) |
-
-The other stacks do not have this sample yet.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/gltf_physics_robot_arm/) | [`examples/threejs/physx/gltf_physics_robot_arm/`](../../examples/threejs/physx/gltf_physics_robot_arm/) | [`tests/threejs-physx/gltf_physics_robot_arm.js`](../../tests/threejs-physx/gltf_physics_robot_arm.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/gltf_physics_robot_arm/) | [`examples/playcanvas/ammojs/gltf_physics_robot_arm/`](../../examples/playcanvas/ammojs/gltf_physics_robot_arm/) | [`tests/playcanvas-ammojs/gltf_physics_robot_arm.js`](../../tests/playcanvas-ammojs/gltf_physics_robot_arm.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/gltf_physics_robot_arm/) | [`examples/rhodonite/rapier/gltf_physics_robot_arm/`](../../examples/rhodonite/rapier/gltf_physics_robot_arm/) | [`tests/rhodonite-rapier/gltf_physics_robot_arm.js`](../../tests/rhodonite-rapier/gltf_physics_robot_arm.js) |
 
 Everything that moves in this sample comes from one glTF file,
-[`models/robot_arm.gltf`](../../examples/babylonjs/havok/gltf_physics_robot_arm/models/robot_arm.gltf).
+[`assets/models/gltf/robot_arm.gltf`](../../assets/models/gltf/robot_arm.gltf).
 Its nodes and meshes are an ordinary glTF scene: a robot arm with two
 fingers, a hexagonal block, a tray, a plate and four balls. Its physics is in
 two extensions of the Khronos glTF physics work: `KHR_physics_rigid_bodies`
@@ -18,8 +19,9 @@ and `KHR_implicit_shapes` gives boxes, spheres, capsules and cylinders. The
 page reads the file, builds the bodies, shapes and joints in Havok, and then
 checks each of them against the numbers in the file.
 
-- **The file.** `models/build_robot_arm.js` writes the file and its buffer
-  (36 nodes, 14 meshes); run it with Node.js. A viewer without the
+- **The file.** [`build_robot_arm.js`](../../assets/models/gltf/build_robot_arm.js),
+  next to it, writes the file and its buffer (36 nodes, 14 meshes); run it
+  with Node.js. All stacks load the same file. A viewer without the
   extensions shows the scene as it stands.
 - **The reader.** Babylon.js does not read the two extensions yet, so
   `gltf_physics.js` reads the file itself: the node tree and its
@@ -156,15 +158,74 @@ examples/
         arm_kinematics.js
         arm_programs.js
         task_state_machine.js
-        models/
-          build_robot_arm.js
-          robot_arm.gltf
-          robot_arm.bin
+assets/
+  models/
+    gltf/
+      build_robot_arm.js
+      robot_arm.gltf
+      robot_arm.bin
 ```
+
+## On the other stacks
+
+The three other stacks read the same file with the same reader, and run the
+same programs and tests; what their engines do differently is in their notes,
+with the numbers.
+
+- **They keep the energy of the chain, and have real gravity.** J2 sags
+  0.816 degrees on all three, as gravity torque / stiffness says, and the
+  wrist rests at 2.043 rad, where the two springs balance. The arm swings
+  past the step of 0.2 rad by 4.0% (PhysX), 3.9% (Ammo.js) and 4.19%
+  (Rapier), against 3.8% for one body, at the time of the model. On the step
+  of 1.2 rad it swings past by 4.4%, 4.2% and 4.5% (model 3.5%): J2 and J3
+  give way to the centrifugal load, the arm reaches out, and its inertia
+  about J1 grows. Their tests no longer ask for a swing past no larger than
+  the model's: PhysX takes 1 point either way, Ammo.js up to 0.3 points more
+  on the small step and 1 point more on the big one, and Rapier 0.3 and 1
+  point either way. They keep 960 Hz.
+- **No engine combines materials as the specification does by itself.**
+  PhysX and Rapier have the four combine modes, but between two different
+  modes they take the higher of maximum, multiply, minimum and average, in
+  that order; the specification puts average first. Every pair of colliders
+  in this file has the same modes on both sides, so the pages check each pair
+  and find no difference; Rapier would differ on minimum against average.
+  Bullet has no combine modes: the Ammo.js page writes the friction and
+  restitution of the specification into each contact from a contact
+  callback. Bullet and Rapier have one friction coefficient, so the pads
+  hold with the static friction (Ammo.js) or the dynamic one (Rapier).
+- **Filters.** The filter shader of PhysX lets two shapes collide when either
+  accepts the other, so the page gives each filter a bit of its own and the
+  bits of the filters it collides with by the rule of the specification.
+  Ammo.js and Rapier have 16-bit groups and masks. The trigger reports the
+  block and no finger on all three.
+- **Rapier takes the drives as forces.** Rapier solves a step in four
+  substeps, and an impulse acts in the first one only: the arm lost energy,
+  and the block slid out of the hand. As a force that lasts the step, a
+  drive acts in every substep.
+- **Joints.** PhysX makes the joints D6 joints, and the soft limit of the
+  wrist is a limit spring of PhysX. Rapier's limits are hard, and the build
+  of Ammo.js has no `btGeneric6DofSpring2Constraint` (its joints are
+  `btGeneric6DofSpringConstraint`, whose angles run the other way), so on
+  both the soft limit is the page's own spring, worked out like the drives.
+- **Ammo.js** needs polyhedral contact clipping on boxes and hulls; with one
+  contact point the fingers stopped 0.3 mm short of the block.
+- **Most Havok quirks are not there.** A ball gets the speed of its bounce
+  in the step of its impact. Joined to the world instead of the pedestal,
+  the turret rubs on the pedestal in Ammo.js as in Havok, but not in PhysX
+  or Rapier; all three join it to the pedestal, as this page does. The
+  grasp targets 3.5 mm inside the block are still needed: with both fingers
+  at their maxForce, the block slid 8.35 mm in PhysX, and ended 7.5 mm off
+  the middle of the tray in Rapier.
+- The block moves 0.002 mm (PhysX), 0.29 mm (Ammo.js) and 0.48 mm (Rapier)
+  in the hand while it is carried, and bounces are 81.7 / 36.7 / 9.6%,
+  81.2 / 36.1 / 9.0% and 80.3 / 35.7 / 8.9% of the drop. On a GPU the Auto
+  Demo keeps up with the clock: 69.6 s, 68.7 s and 69.4 s for 68.4 to 68.7 s
+  of simulated time.
 
 ## Validation
 
-Validation of the Babylon.js + Havok sample on Windows / headless Chrome (WebGL 2, SwiftShader):
+Validation of the Babylon.js + Havok sample on Windows / headless Chrome (WebGL 2, SwiftShader); the other
+stacks are validated in their notes:
 
 | Test | Result |
 |:--|:--|
@@ -184,10 +245,35 @@ The tests take 11 s.
 ## Run it
 
 Serve the repository with a static HTTP server (see [Structure, local use and tests](../development.md))
-and open `http://localhost:8000/examples/babylonjs/havok/gltf_physics_robot_arm/`.
+and open:
+
+- Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/gltf_physics_robot_arm/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/gltf_physics_robot_arm/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/gltf_physics_robot_arm/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/gltf_physics_robot_arm/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
 ```

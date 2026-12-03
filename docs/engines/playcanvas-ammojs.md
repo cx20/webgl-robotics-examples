@@ -247,6 +247,42 @@ or task controller.
   the pole over the first two steps, so the test of the masses compares the
   rates 20 steps later (within 0.02%). The getters of the mass and the
   inertia are not bound in this build, so the masses are measured that way.
+- **glTF Physics Robot Arm.** The page builds Bullet bodies from the file,
+  in its right-handed frame. A body is a compound in the frame of its
+  centre of mass on its principal axes, as Bullet takes a diagonal inertia
+  only; the mass and inertia, measured back by impulses, are those of the
+  file within 1.1e-5%. A joint is a `btGeneric6DofSpringConstraint` (this
+  build has no `btGeneric6DofSpring2Constraint`) with the turning axis moved
+  to X; Bullet measures its angles the other way round, so a range [min, max]
+  becomes [-max, -min] (before that, J2 sagged 21 degrees and the elbow
+  stopped at 2.2 rad). A soft limit is a spring of the page, as the drives
+  are. Bullet has one friction coefficient: a contact-added callback writes
+  the static friction and the restitution of the combine modes into each
+  contact, at byte offsets 84 and 92 of the contact point, which the page
+  finds at start-up. The filters are the group and mask of `addRigidBody`,
+  16 bits in this build. The trigger is a static body without contact
+  response, read from the contact manifolds: it reports the block and no
+  finger. Bullet does not slow slow bodies in joints, so the world has real
+  gravity: J2 sags 0.816 degrees where gravity torque / stiffness says 0.816,
+  and the wrist rests at 2.043 rad on its soft limit (Havok 2.033). It keeps
+  the energy of the chain: the arm swings past a step of 0.2 rad by 3.9%
+  (model 3.8%, Havok 1.4%). On the step of 1.2 rad it swings past by 4.2%
+  (model 3.5%): J1 turns at 15 rad/s and J2 and J3 give way to the
+  centrifugal load on their springs; with these drives ten times as stiff
+  the gap is 3.6% to 3.4%. The check allows 1 point more on that step only.
+  Boxes and hulls have polyhedral features, so that Bullet clips their faces
+  for a contact: with one point from GJK the fingers stopped 0.3 mm short of
+  the block and pressed 3.06 N where the springs say 2.81. A hull keeps a
+  margin of 0.2 mm outside it. The block moves 0.29 mm in the hand while it
+  is carried (Havok 0.01 mm). A ball bounces within the step of its impact
+  (-2.80 to +2.52 m/s for e = 0.9), and the bounces need nothing more than
+  the restitution. J1 is joined to the static body of the pedestal: with a
+  separate anchor the turret rubbed on the pedestal and swung past by 1.2%,
+  late. Bullet's box of a capsule is its default margin of 0.04 m larger
+  than the capsule, and `setMargin` would make the capsule bigger, so the
+  test of the physics shapes leaves that out. This build has `_malloc` but
+  not `_free`, so the centres of the tapered capsule live in memory taken
+  once. A step takes 0.25 to 0.32 ms.
 
 ```text
 examples/
@@ -282,6 +318,7 @@ examples/
       dexterous_hand/
       collision_detection/
       cart_pole/
+      gltf_physics_robot_arm/
 ```
 
 Each sample directory contains its `index.html`, `index.js` and only the
@@ -320,6 +357,7 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dexterous_hand/), [`examples/playcanvas/ammojs/dexterous_hand/`](../../examples/playcanvas/ammojs/dexterous_hand/)
 - [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/collision_detection/), [`examples/playcanvas/ammojs/collision_detection/`](../../examples/playcanvas/ammojs/collision_detection/)
 - [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cart_pole/), [`examples/playcanvas/ammojs/cart_pole/`](../../examples/playcanvas/ammojs/cart_pole/)
+- [glTF Physics Robot Arm](../samples/gltf_physics_robot_arm.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/gltf_physics_robot_arm/), [`examples/playcanvas/ammojs/gltf_physics_robot_arm/`](../../examples/playcanvas/ammojs/gltf_physics_robot_arm/)
 
 ## Validation
 
@@ -354,7 +392,7 @@ WebGPU; no console errors were reported. Results include:
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
 | Same picture as Babylon.js | The places of meshes of the same name, at the start and while the sample runs, were compared with the Babylon.js sample. In all 18 samples they are the Babylon.js places with Z negated, not their mirror image, and the cameras of the 14 samples changed for this start at the mirror of the Babylon.js camera. Before, 12 samples were the mirror image, the Mobile Robot had its chassis and caster behind the axle, and the near and far guides of the Conveyor Belt had changed places. The boxes of the Hanoi rings used to be turned about Y the wrong way, up to 90 deg across their radius; they lie along it now. Forward Kinematics, Inverse Kinematics and Payload and Torque turn Euler angles in the order of Babylon.js now, so their panels show the pitch, yaw and roll of the Babylon.js sample |
 
-The eleven newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+The twelve newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
 
 | Sample | Tests | Result |
 |:--|:--|:--|
@@ -369,6 +407,7 @@ The eleven newer samples, each with its full suite (headless Chrome, WebGL 2, no
 | Dexterous Hand | 12 | The first five stages run; the whole turn ends with "The hand has lost what it held" at the first change of grasp, and the test reports it |
 | Collision Detection | 14 | No false alarm in free motion (16% of a threshold at most); the pushes are found as 40.11 N and 30.00 N; the post is found 1.04 ms after the touch, and Stop, Retract and Float keep it to 18.9 N at most; the hand pad is named "forearm (J3)" (see above) |
 | Cart Pole | 15 | The free swing has the period of the equations within 1.4e-6 and keeps its amplitude; balance within 0.0044 degrees RMS; the swing-up is caught after 3.18 s; the pole falls at a delay of 80 ms, 0.89 s after the push |
+| glTF Physics Robot Arm | 10 | Mass and inertia within 1.1e-5% of the file; the arm swings past a step of J1 by 3.9% (model 3.8%) and 4.2% (model 3.5%, see above); J2 sags 0.816 degrees for 0.816; the fingers stop 11.5 mm in and press 2.81 N; bounces of 81.2%, 36.1% and 9.0% for 81%, 36% and 9%; the Auto Demo loop takes 71.3 s; the tests take 39 s |
 
 In real time, in headless Chrome on the GPU at 60 frames a second, the Auto
 Demo of Collision Detection did its 6 stages in 78.6 s for 78.2 s of
@@ -423,6 +462,7 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/playcanvas-ammojs/dexterous_hand.js')).runDexterousHandTests();
 (await import('../../../../tests/playcanvas-ammojs/collision_detection.js')).runCollisionDetectionTests();
 (await import('../../../../tests/playcanvas-ammojs/cart_pole.js')).runCartPoleTests();
+(await import('../../../../tests/playcanvas-ammojs/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
 ```
 
 [Back to the overview](../../README.md)

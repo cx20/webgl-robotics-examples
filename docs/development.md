@@ -16,14 +16,20 @@ examples/
       robot_arm/
         index.html
         index.js
+assets/
+  models/
+    gltf/
+    urdf/
+  screenshot/
 ```
 
 The layout follows [webgl-physics-examples](https://github.com/cx20/webgl-physics-examples):
 `examples/<rendering-library>/<physics-engine>/<sample>/`.
 Future engines should preserve the same robot dimensions, joint conventions and
 controls. Model creation, joint control and rendering are separate functions in
-the sample; no common framework is required yet. Asset directories will be added
-only when needed.
+the sample; no common framework is required yet. Model files that several
+stacks load are kept once, in `assets/models/<format>/`, and the samples load
+them by a relative path.
 
 The stacks of this repository:
 

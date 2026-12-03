@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rhodonite + Rapier glTF Physics Robot Arm</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    #hud { position: absolute; left: 20px; bottom: 16px; max-width: min(440px, calc(100% - 40px)); padding: 12px 14px; pointer-events: none; border: 1px solid #cbd9ea; border-radius: 6px; background: rgba(255, 255, 255, 0.9); }
+    #hud strong { display: block; font-size: 16px; }
+    #hud p { margin: 4px 0 8px; font-size: 13px; line-height: 1.4; color: #44546a; }
+    #hud div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 13px; }
+    #hud b { font-size: 20px; font-variant-numeric: tabular-nums; text-align: right; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; white-space: pre-wrap; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    output { font-variant-numeric: tabular-nums; }
+    .group { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 5px 0; }
+    .metric output { text-align: right; overflow-wrap: anywhere; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    select, button { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; font: inherit; }
+    select, button { cursor: pointer; }
+    select { margin-bottom: 12px; }
+    input[type="range"] { width: 100%; margin: 0 0 12px; accent-color: #2563a6; }
+    button:hover, select:hover { background: #e8eff8; }
+    button:disabled, select:disabled, input:disabled { cursor: default; opacity: 0.55; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    label output { float: right; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0; padding-left: 18px; }
+    .guide output { display: block; margin-top: 2px; font-weight: 600; }
+    #results { margin: 6px 0 0; padding-left: 16px; }
+    #results li { margin: 3px 0; }
+    pre { margin: 0; padding: 8px; max-height: 260px; overflow: auto; border: 1px solid #d7dfe9; border-radius: 5px; background: #f8fafc; font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+      #hud { left: 12px; bottom: 10px; max-width: calc(100% - 24px); padding: 8px 10px; }
+      #hud b { font-size: 16px; }
+    }
+  </style>
+  <script src="gltf_physics.js?v=20261204a"></script>
+  <script src="gltf_joint_space.js?v=20261204a"></script>
+  <script src="arm_kinematics.js?v=20261204a"></script>
+  <script src="arm_programs.js?v=20261204a"></script>
+  <script src="task_state_machine.js?v=20261204a"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "rhodonite": "https://cdn.jsdelivr.net/npm/rhodonite@0.27.0/dist/esm/index.js",
+        "rapier3d": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="index.js?v=20261204a"></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="A robot arm, a block, a tray and bouncing balls, all built from one glTF file with physics extensions. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>glTF Physics Robot Arm</strong>
+      <span>Rhodonite + Rapier</span>
+      <span>KHR_physics_rigid_bodies &middot; KHR_implicit_shapes</span>
+    </div>
+    <div id="hud" aria-hidden="true">
+      <strong id="hud-stage"></strong>
+      <p id="hud-say"></p>
+      <div><span id="hud-label-1"></span><b id="hud-value-1"></b></div>
+      <div><span id="hud-label-2"></span><b id="hud-value-2"></b></div>
+    </div>
+  </main>
+  <aside aria-label="glTF physics robot arm controls">
+    <h1>glTF physics robot arm</h1>
+    <p id="status" role="status">Loading renderer, Rapier and the glTF file...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <p style="margin: 6px 0 0;">Everything that moves here comes from one glTF file: its nodes and meshes, and its physics in two extensions. The page reads the file and builds Rapier bodies, shapes and joints from it.</p>
+      <ol>
+        <li>Each node with a <em>motion</em> is a rigid body, with the mass and inertia of the file. Its <em>colliders</em> are boxes, cylinders, capsules, spheres, a convex hull and a triangle mesh.</li>
+        <li>Each <em>joint</em> is made of limits on the axes of two frames, and of drives: springs and dampers that pull the joint to a target.</li>
+        <li>Physics materials give friction and bounce; collision filters and a trigger decide what touches what.</li>
+        <li>Each stage measures one part of that against what the numbers in the file say should happen.</li>
+      </ol>
+      <span>Auto Demo stage</span>
+      <output id="demo-stage"></output>
+    </section>
+    <fieldset id="controls" disabled>
+      <section class="group" aria-label="Program">
+        <h2>Program</h2>
+        <div class="metric"><span>Step</span><output id="program-step"></output></div>
+        <div class="metric"><span>Result</span><output id="result"></output></div>
+        <div class="metric"><span>Demo programs done / failed</span><output id="counts"></output></div>
+        <span>Measured in this stage</span>
+        <ul id="results" aria-live="polite"></ul>
+      </section>
+      <section class="group" aria-label="Joints">
+        <h2>Joints: angle / target / drive</h2>
+        <div class="metric"><span>J1 base yaw</span><output id="joint-0"></output></div>
+        <div class="metric"><span>J2 shoulder</span><output id="joint-1"></output></div>
+        <div class="metric"><span>J3 elbow</span><output id="joint-2"></output></div>
+        <div class="metric"><span>J4 wrist</span><output id="joint-3"></output></div>
+        <div class="metric"><span>Fingers: closed by / force</span><output id="fingers"></output></div>
+        <div class="metric"><span>Gravity compensation</span><output id="comp"></output></div>
+        <div class="metric"><span>Trigger in the tray</span><output id="trigger"></output></div>
+      </section>
+      <section class="group" aria-label="The glTF file">
+        <h2>The glTF file</h2>
+        <div class="metric"><span>File</span><output id="file-name"></output></div>
+        <div class="metric"><span>Nodes / meshes</span><output id="file-nodes"></output></div>
+        <div class="metric"><span>Bodies / colliders / triggers / joints</span><output id="file-physics"></output></div>
+        <div class="metric"><span>Materials / filters / shapes</span><output id="file-tables"></output></div>
+        <div class="metric"><span>Warnings</span><output id="file-warnings"></output></div>
+        <label for="inspect">Physics of a node</label>
+        <select id="inspect"></select>
+        <pre id="inspect-json"></pre>
+      </section>
+      <section class="group" aria-label="Scenario and manual settings">
+        <h2>Scenario and manual settings</h2>
+        <label for="scenario">Scenario</label>
+        <select id="scenario"></select>
+        <div class="buttons" style="margin: 0 0 14px; grid-template-columns: 1fr;">
+          <button id="run" type="button">Run Program</button>
+        </div>
+        <label for="target-0">J1 target <output id="target-0-value"></output></label>
+        <input id="target-0" type="range" min="-160" max="160" step="1">
+        <label for="target-1">J2 target <output id="target-1-value"></output></label>
+        <input id="target-1" type="range" min="-110" max="65" step="1">
+        <label for="target-2">J3 target <output id="target-2-value"></output></label>
+        <input id="target-2" type="range" min="-125" max="135" step="1">
+        <label for="target-3">J4 target <output id="target-3-value"></output></label>
+        <input id="target-3" type="range" min="-130" max="130" step="1">
+        <label class="toggle"><input id="grip" type="checkbox"> Close the Fingers</label>
+        <label class="toggle"><input id="gravity-comp" type="checkbox"> Gravity Compensation</label>
+      </section>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <div class="metric"><span>Simulation time</span><output id="time"></output></div>
+      <div class="buttons">
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <div class="buttons" style="grid-template-columns: 1fr;">
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, N, rad (shown in degrees). The file is
+      <a href="../../../../assets/models/gltf/robot_arm.gltf">assets/models/gltf/robot_arm.gltf</a>; its physics is in the
+      KHR_physics_rigid_bodies and KHR_implicit_shapes extensions, which the page reads
+      itself: the bodies and the meshes both come from what it reads.</p>
+    <p class="help">The drives and Rapier step 960 times a second. The green dot is where the
+      program wants the grasp point. The box in the tray is the trigger; it turns green
+      while a part is inside. The magenta lines are the collision shapes of Rapier.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>

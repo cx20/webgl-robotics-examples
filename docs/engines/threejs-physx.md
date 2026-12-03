@@ -42,9 +42,10 @@ points:
 - **Payload.** The payload of Payload and Torque is a link of the arm's
   articulation. With the payload off it keeps a mass of 0.001 kg and does not
   feel gravity, because an articulation link cannot be removed while it runs.
-- **Contacts.** The filter shader of `physx-js-webidl` lets two shapes collide
-  only when the group of each is in the collision mask of the other, which is
-  also the rule of Havok, and a shape without filter data collides with
+- **Contacts.** The filter shader of `physx-js-webidl` drops a pair of shapes
+  only when neither group is in the collision mask of the other, so two
+  shapes collide when either lets them (Havok asks both; the glTF Physics
+  Robot Arm below found this), and a shape without filter data collides with
   nothing. Every shape therefore gets a group and a mask; by default it is in
   every group and collides with every group, like a Babylon.js shape. Contact
   events come from a simulation event callback. A touch is reported within the
@@ -203,6 +204,42 @@ points:
   and both joints are let go from rest. In balance the pole is within 0.0044
   degrees RMS of the linear model (Havok 0.0028), and after the fall in the
   delay stage the cart stops 41 mm before the left end stop (Havok 31 mm).
+- **glTF Physics Robot Arm.** The five engine-independent modules are those
+  of the Babylon.js sample byte for byte, and the page reads the shared file
+  `assets/models/gltf/robot_arm.gltf`. glTF, the Babylon.js sample and three.js
+  are all right-handed, so nothing is mirrored. The bodies are rigid bodies
+  of PhysX joined by D6 joints, not an articulation, because the joints of the
+  file put limits on any axis between two frames; the drives are the
+  page's impulses at 960 Hz, as in the Babylon.js sample. A one-axis limit is
+  a limit of the D6 joint (the turning axis is its twist), a soft limit its
+  limit spring, three linear axes its distance limit. Boxes, spheres and
+  capsules are the shapes of PhysX; cylinders and the tapered capsule are
+  hulls cooked with every side kept, and the tray is a triangle mesh. The
+  world has the gravity of the Earth: the outstretched arm sags 0.816 and
+  0.443 degrees at J2 and J3, which is gravity torque / stiffness to the
+  third digit (Havok 0.789 and 0.467 with its weak gravity). The bodies get 8
+  position and 2 velocity iterations: the arm swings past a step of J1 by
+  4.3%, 4.0% and 3.9% with 4, 8 and 32 position iterations, where one body
+  would by 3.8%. PhysX takes no energy out of the chain, as Havok does (1.4%),
+  so the check asks for the model within one percentage point; the step of
+  1.2 rad swings past by 4.4% (model 3.5%). The joint frames stay within
+  0.064 mm and 0.27 degrees of their axes in that step, and within 0.005 mm
+  otherwise. The filter shader lets a pair collide when either mask lets it,
+  so the bit masks of the reader would let the white ball hit the plate:
+  each filter gets one bit in word0, and in word1 the bits of the filters it
+  collides with by the rule of the specification, which gives that rule for
+  every pair. The trigger takes the same words, sees the block and no finger,
+  and reports in the step of the overlap. PhysX combines two materials by the
+  later of their two modes (average, min, multiply, max), where the
+  specification takes the earlier of its own (average, minimum, maximum,
+  multiply); every material of the file asks for average friction and
+  minimum restitution, so all 143 pairs that can touch get the values of the
+  specification, and the page names any pair that would not. A ball reverses
+  in the step of its impact (Havok stops it there for one step), and bounces
+  to 81.7%, 36.7% and 9.6% of its drop. A joint to the world without an actor
+  works as well as one to the static pedestal: J1 stops at 0.20001 rad either
+  way. Both fingers at their maxForce let the block slide here too, by
+  8.4 mm, so the grasp targets stay 3.5 mm inside the block.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -251,6 +288,7 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dexterous_hand/), [`examples/threejs/physx/dexterous_hand/`](../../examples/threejs/physx/dexterous_hand/)
 - [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/collision_detection/), [`examples/threejs/physx/collision_detection/`](../../examples/threejs/physx/collision_detection/)
 - [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cart_pole/), [`examples/threejs/physx/cart_pole/`](../../examples/threejs/physx/cart_pole/)
+- [glTF Physics Robot Arm](../samples/gltf_physics_robot_arm.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/gltf_physics_robot_arm/), [`examples/threejs/physx/gltf_physics_robot_arm/`](../../examples/threejs/physx/gltf_physics_robot_arm/)
 
 ## Validation
 
@@ -388,6 +426,29 @@ which drew 10 to 13 frames a second, a frame longer than 0.1 s loses
 simulated time, and the pages fell behind the clock, as Impedance Control
 does.
 
+The glTF Physics Robot Arm, with its full suite (headless Chrome, WebGL 2, no console errors):
+
+| Check | Result |
+|:--|:--|
+| File, errors and warnings | The file of the sample read without a complaint (11 bodies, 18 colliders, a trigger, 6 joints); the mistakes of the Babylon.js test are errors and warnings at their places in the file |
+| Materials and filters | The combine rules of the specification; in PhysX all 143 pairs of colliders that can touch get its values, and all 28 pairs of filters collide by its rule |
+| Small file in PhysX | The box starts with the turned velocities and rests at 0.0500 m on a plane without a size; the kinematic body goes 0.400 m in 2 s; the tapered cylinder stands at 0.1000 m |
+| Load | Mass and inertia within 8.4e-6% of the file; the block 87.69 g, as 1000 kg/m^3 times its mesh (Havok 87.58 g); a ball 2/5 m r^2 = 1.800e-5 kg m^2 |
+| Drives | 4.0% past the step of 0.2 rad at 0.121 s and 4.4% past the step of 1.2 rad at 0.139 s, against 3.8% and 3.5% at the same times for one body (Havok 1.4% and 1.6%); 0.01 and 0.14 degrees RMS from that model; at maxForce for 0.034 s (model 0.034 s) |
+| Gravity | J2 and J3 sag 0.816 and 0.443 degrees, as gravity torque / stiffness; the grasp point 10.6 mm low, 0.0 mm with compensation |
+| Limits | The elbow stops at 2.0000 rad with its drive at 25 N m; the wrist at 2.043 rad, where the two springs balance (2.043 rad) |
+| Pick and place | The fingers stop 11.5 mm in and press 2.81 N; the block moves 0.002 mm in the hand and rests 0.0 mm from the middle of the tray; the trigger reports the block only |
+| Materials and filters stage | Bounces of 81.7%, 36.7% and 9.6% of the drop (e^2 = 81%, 36%, 9%); the white ball lies on the floor |
+| Manual control, pause and step, 30 / 60 / 144 FPS | J1 to 30.0000 degrees and the fingers to 30.0 mm at 4 N; a step is one tick; the same state after 3840 ticks |
+| Auto Demo loop | Six stages done in 71.3 s of simulated time |
+| Physics shapes and reset | All 16 bodies drawn within 0.0001% of the bounds that PhysX has for their shapes; twelve resets leave the same PhysX shapes, actors, joints, materials and three.js objects |
+
+The tests take 16 s. The page has no horizontal overflow in a 390 px wide
+viewport. In real time, in headless Chrome on the GPU, the Auto Demo did its
+6 stages in 69.6 s for 68.4 s of simulated time at 58 frames a second,
+without a failure or a console error. With SwiftShader, at 9 frames a second,
+it fell behind the clock (80.5 s for 68.3 s), as the other pages at 960 Hz do.
+
 WebGPU, Firefox, Safari and mobile devices have not been validated with these
 samples.
 
@@ -425,6 +486,7 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/threejs-physx/dexterous_hand.js')).runDexterousHandTests();
 (await import('../../../../tests/threejs-physx/collision_detection.js')).runCollisionDetectionTests();
 (await import('../../../../tests/threejs-physx/cart_pole.js')).runCartPoleTests();
+(await import('../../../../tests/threejs-physx/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
 ```
 
 [Back to the overview](../../README.md)
