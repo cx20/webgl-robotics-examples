@@ -5,7 +5,7 @@ Robotics examples using WebGL, WebGPU, and various physics engines.
 Compare the same robot simulations across rendering libraries and physics engines.
 The samples exist for four stacks: **Babylon.js + Havok**,
 **three.js + PhysX**, **PlayCanvas + Ammo.js** and **Rhodonite + Rapier**.
-All of them run on all four, except the newest, Collision Detection, which runs on Babylon.js + Havok so far.
+All of them run on all four, except the two newest, Collision Detection and Cart Pole, which run on Babylon.js + Havok so far.
 Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
@@ -40,6 +40,7 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | [Peg-in-Hole](docs/samples/peg_in_hole.md) | [<img src="assets/screenshot/peg_in_hole.jpg" width="240" alt="Peg-in-Hole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/peg_in_hole/) |
 | [Dexterous Hand](docs/samples/dexterous_hand.md) | [<img src="assets/screenshot/dexterous_hand.jpg" width="240" alt="Dexterous Hand">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dexterous_hand/) |
 | [Collision Detection](docs/samples/collision_detection.md) | [<img src="assets/screenshot/collision_detection.jpg" width="240" alt="Collision Detection">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) |  |  |  |
+| [Cart Pole](docs/samples/cart_pole.md) | [<img src="assets/screenshot/cart_pole.jpg" width="240" alt="Cart Pole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) |  |  |  |
 
 The name of a sample leads to its page, with what it does, how it is built, what was measured and how to test it.
 
@@ -73,6 +74,7 @@ The name of a sample leads to its page, with what it does, how it is built, what
 - **[Peg-in-Hole](docs/samples/peg_in_hole.md)**: The arm puts a peg into a hole that leaves 0.5 mm of room, although it is never exactly over it: a chamfer, a virtual spring, a search by touch and a soft wrist get the peg in.
 - **[Dexterous Hand](docs/samples/dexterous_hand.md)**: A hand with five fingers and 22 joints holds a can, a cube and a ball by friction alone, and rolls a roller between its fingertips once around, grasp by grasp. It knows its joint angles, and nothing else.
 - **[Collision Detection](docs/samples/collision_detection.md)**: The arm feels a collision without a force sensor: a momentum observer compares the torques that the arm gets with those that its motion needs, and the difference says that something touches it, on which link, and how hard. On a collision the arm goes on, stops, gives way or backs off.
+- **[Cart Pole](docs/samples/cart_pole.md)**: A cart keeps a pole upright on a hinge by pushing itself to and fro: an LQR works out the force from the equations of motion, and an energy controller swings the pole up from hanging down. A push that is too big, or a controller that sees the pole too late, and the pole falls.
 
 ## What the samples share
 
@@ -141,7 +143,7 @@ WASM from the CDN. See [docs/development.md](docs/development.md).
 - [x] Peg-in-Hole - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Dexterous Hand - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Collision Detection - Babylon.js + Havok
-- [ ] Cart Pole (`cart_pole`)
+- [x] Cart Pole - Babylon.js + Havok
 - [ ] Robot Control API
 - [ ] Physical AI
 
