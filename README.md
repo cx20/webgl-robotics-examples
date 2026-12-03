@@ -5,7 +5,7 @@ Robotics examples using WebGL, WebGPU, and various physics engines.
 Compare the same robot simulations across rendering libraries and physics engines.
 The samples exist for four stacks: **Babylon.js + Havok**,
 **three.js + PhysX**, **PlayCanvas + Ammo.js** and **Rhodonite + Rapier**.
-All of them run on all four, except the two newest, Collision Detection and Cart Pole, which run on Babylon.js + Havok so far.
+All of them run on all four.
 Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
@@ -39,8 +39,8 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | [Impedance Control](docs/samples/impedance_control.md) | [<img src="assets/screenshot/impedance_control.jpg" width="240" alt="Impedance Control">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/impedance_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/impedance_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/impedance_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/impedance_control/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/impedance_control/) |
 | [Peg-in-Hole](docs/samples/peg_in_hole.md) | [<img src="assets/screenshot/peg_in_hole.jpg" width="240" alt="Peg-in-Hole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/peg_in_hole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/peg_in_hole/) |
 | [Dexterous Hand](docs/samples/dexterous_hand.md) | [<img src="assets/screenshot/dexterous_hand.jpg" width="240" alt="Dexterous Hand">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dexterous_hand/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dexterous_hand/) |
-| [Collision Detection](docs/samples/collision_detection.md) | [<img src="assets/screenshot/collision_detection.jpg" width="240" alt="Collision Detection">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) |  |  |  |
-| [Cart Pole](docs/samples/cart_pole.md) | [<img src="assets/screenshot/cart_pole.jpg" width="240" alt="Cart Pole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) |  |  |  |
+| [Collision Detection](docs/samples/collision_detection.md) | [<img src="assets/screenshot/collision_detection.jpg" width="240" alt="Collision Detection">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/collision_detection/) |
+| [Cart Pole](docs/samples/cart_pole.md) | [<img src="assets/screenshot/cart_pole.jpg" width="240" alt="Cart Pole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cart_pole/) |
 
 The name of a sample leads to its page, with what it does, how it is built, what was measured and how to test it.
 
@@ -142,8 +142,8 @@ WASM from the CDN. See [docs/development.md](docs/development.md).
 - [x] Impedance Control - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Peg-in-Hole - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Dexterous Hand - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
-- [x] Collision Detection - Babylon.js + Havok
-- [x] Cart Pole - Babylon.js + Havok
+- [x] Collision Detection - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Cart Pole - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [ ] Robot Control API
 - [ ] Physical AI
 

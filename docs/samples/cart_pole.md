@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [`examples/babylonjs/havok/cart_pole/`](../../examples/babylonjs/havok/cart_pole/) | [`tests/cart_pole.js`](../../tests/cart_pole.js) |
-
-The other three stacks do not have this sample yet.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cart_pole/) | [`examples/threejs/physx/cart_pole/`](../../examples/threejs/physx/cart_pole/) | [`tests/threejs-physx/cart_pole.js`](../../tests/threejs-physx/cart_pole.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cart_pole/) | [`examples/playcanvas/ammojs/cart_pole/`](../../examples/playcanvas/ammojs/cart_pole/) | [`tests/playcanvas-ammojs/cart_pole.js`](../../tests/playcanvas-ammojs/cart_pole.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cart_pole/) | [`examples/rhodonite/rapier/cart_pole/`](../../examples/rhodonite/rapier/cart_pole/) | [`tests/rhodonite-rapier/cart_pole.js`](../../tests/rhodonite-rapier/cart_pole.js) |
 
 A pole stands on a hinge on the front of a cart. Nothing holds it up: the
 motor can only push the cart along its track, so the cart keeps moving under
@@ -144,9 +145,31 @@ examples/
         task_state_machine.js
 ```
 
+## On the other stacks
+
+The three other stacks run the same modules, programs and tests; what their
+engines do differently is in their notes, with the numbers.
+
+- **They keep the energy of the swing.** The free swing loses 0.003 degrees
+  (PhysX) and 0.0003 degrees (Ammo.js) of its 15 degrees in 6 s, and gains
+  0.0016 degrees with Rapier, against 0.30 degrees with Havok; the period
+  is that of the equations, 1.19507 s. None of them needs the weak gravity.
+  They keep 960 Hz all the same, so that the LQR, the delays and the pushes
+  are those of this page.
+- **The stages give the same numbers within a few percent:** balance within
+  0.0030 to 0.0044 degrees RMS of the linear model, the swing-up caught after
+  3.18 s, 26.7 mm the wrong way in the move, and the fall at a delay of 80 ms
+  (0.57 s after the push with Rapier, 0.89 s with the others).
+- With Ammo.js and Rapier the bodies must not sleep: a balanced pole was
+  frozen 0.23 and 0.88 degrees off the top.
+- PhysX builds the cart and the pole as an articulation, which lets their
+  centre of mass drift 0.05 mm in 6 s, and holds the pole before a program
+  with the drive of its hinge instead of an animated body.
+
 ## Validation
 
-Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
+Validation of the Babylon.js + Havok sample on Windows / headless Chrome (WebGL 2, SwiftShader); the other
+stacks are validated in their notes:
 
 | Check | Result |
 |:--|:--|
@@ -175,11 +198,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/cart_pole/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/cart_pole/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/cart_pole/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/cart_pole/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/cart_pole.js')).runCartPoleTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/cart_pole.js')).runCartPoleTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/cart_pole.js')).runCartPoleTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/cart_pole.js')).runCartPoleTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

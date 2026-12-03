@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [`examples/babylonjs/havok/collision_detection/`](../../examples/babylonjs/havok/collision_detection/) | [`tests/collision_detection.js`](../../tests/collision_detection.js) |
-
-The other three stacks do not have this sample yet.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/collision_detection/) | [`examples/threejs/physx/collision_detection/`](../../examples/threejs/physx/collision_detection/) | [`tests/threejs-physx/collision_detection.js`](../../tests/threejs-physx/collision_detection.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/collision_detection/) | [`examples/playcanvas/ammojs/collision_detection/`](../../examples/playcanvas/ammojs/collision_detection/) | [`tests/playcanvas-ammojs/collision_detection.js`](../../tests/playcanvas-ammojs/collision_detection.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/collision_detection/) | [`examples/rhodonite/rapier/collision_detection/`](../../examples/rhodonite/rapier/collision_detection/) | [`tests/rhodonite-rapier/collision_detection.js`](../../tests/rhodonite-rapier/collision_detection.js) |
 
 The arm of the Impedance Control sample, driven by joint torques, feels a
 collision without a force sensor. It knows its joint angles and the torques
@@ -166,9 +167,35 @@ examples/
         task_state_machine.js
 ```
 
+## On the other stacks
+
+The three other stacks run the same modules, programs and tests; what their
+engines do differently is in their notes, with the numbers.
+
+- **The observer is less off.** In free motion the largest residual is 5.8%
+  (PhysX), 16% (Ammo.js) and 6.5% (Rapier) of a threshold, against 12% with
+  Havok. So the PhysX and Rapier tests lower the thresholds to 0.04 and 0.05
+  times for the false alarm, where 0.08 gives none. The pushes are found
+  within 0.11 N.
+- **The post is found sooner, and the hand hits it faster.** The contacts are
+  stiffer than in Havok: PhysX and Rapier find the post in the step of the
+  touch, Ammo.js one step later (Havok: two). The hand still moves at 0.62 to
+  0.78 m/s, and Stop and Retract keep the post to 14.5 to 15.0 N (Havok 17.7
+  and 17.3 N). The PhysX and Rapier pages read the springs of the pads before
+  they look for a detection, so that a touch in the same step is counted.
+- **The hand pad is named "forearm (J3)" on all three.** Both fingers come
+  down on the pad together, along the axis of joint 5, and that joint feels
+  2 to 14% of its threshold. The tests expect the forearm there.
+- **Without a reaction the post ends with a different force:** 36 N with
+  PhysX, where the hand slides round the post; 49 N with Ammo.js, where it
+  rides up an edge of the post; 76 N with Rapier (Havok 73 N). The tests of
+  PhysX and Ammo.js ask for less there.
+- None of them needs the weak gravity of the Havok world.
+
 ## Validation
 
-Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
+Validation of the Babylon.js + Havok sample on Windows / headless Chrome (WebGL 2, SwiftShader); the other
+stacks are validated in their notes:
 
 | Check | Result |
 |:--|:--|
@@ -196,11 +223,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/collision_detection/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/collision_detection/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/collision_detection/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/collision_detection/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/collision_detection.js')).runCollisionDetectionTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/collision_detection.js')).runCollisionDetectionTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/collision_detection.js')).runCollisionDetectionTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/collision_detection.js')).runCollisionDetectionTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

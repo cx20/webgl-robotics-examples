@@ -211,6 +211,42 @@ or task controller.
   iterations and 1.41 ms at 200, and real time needs 1.04 ms, so the hand uses
   100; with 200 the first quarter of the whole turn works, and the roller is
   lost at the change of grasp all the same.
+- **Collision Detection.** The arm runs at the real gravity, with 50
+  iterations, and its residual stays at 16% of a threshold in free motion
+  (J4; Havok 12%, J1). The momentum observer finds the forearm push as 40.11
+  N down for 40 (Havok 39.91) and the tool push as 30.00 N, and it finds the
+  post 1 step (1.04 ms) after the touch, at 0.67 N (Havok 2 steps, 1.9 N). The
+  arm hits the post at 0.62 m/s (Havok 0.45), so Stop and Retract let the
+  post take 14.9 N at most (Havok 17.7 and 17.3) and Float 18.9 N. **Two
+  results differ.** Without a reaction the post takes 82 N at most, as in
+  Havok, but 49 N at the end (Havok 73 N; the test asks for 40 N where the
+  Babylon.js one asks for 60 N). The finger touches the post on its top
+  edge, at one contact point, and as joint 4 gives way (49 degrees, Havok 48)
+  the hand is pushed up that edge: the tool point rises from 1.30 m to
+  1.41 m. In the stage of three links **the hand pad is named "forearm
+  (J3)", not "wrist (J5)"**: both fingers come down on the pad in the same
+  step, and they lie along the axis of joint 5, straight under it, so the
+  touch has no lever on joint 5 (10% of its threshold) and joint 3 is the last
+  joint that feels it. The test checks that. After the post hit the residual
+  of joint 6 comes to 0.48 of its threshold with Stop, so "wrist (J5)" is
+  named, but in the Auto Demo, which starts the program after a different
+  rest, it passed 0.5 and "hand (J6)" was named (Havok "wrist (J4)"). The
+  observer without the Coriolis term gives its false alarm at 8.008 N m on
+  joint 2, just over the threshold of 8.
+- **Cart Pole.** Bullet keeps the energy of the free swing at every step
+  rate: at 240, 480 and 960 Hz the period is within 1.9e-5, 5.3e-6 and 1.4e-6
+  of the equations, and 0.006, 0.0016 and 0.0003 degrees of a 15 degree swing
+  are lost in 6 s (Havok at 960 Hz: 0.30 degrees, and 15.9% without its weak
+  gravity). The weak gravity changes nothing in Ammo, so the world has the
+  gravity of the model. The sample keeps 960 Hz, so that the LQR, computed
+  for that step, the 1 ms steps of the delay and the numbers of the stages
+  are those of the Babylon.js sample; a step takes about 0.02 ms. The cart
+  and the pole must not sleep: with sleeping allowed, Bullet stopped the
+  balanced pole in the balance stage 0.23 degrees off the top, with the motor
+  still pushing 0.46 N. An impulse on the cart is shared between the cart and
+  the pole over the first two steps, so the test of the masses compares the
+  rates 20 steps later (within 0.02%). The getters of the mass and the
+  inertia are not bound in this build, so the masses are measured that way.
 
 ```text
 examples/
@@ -244,6 +280,8 @@ examples/
       impedance_control/
       peg_in_hole/
       dexterous_hand/
+      collision_detection/
+      cart_pole/
 ```
 
 Each sample directory contains its `index.html`, `index.js` and only the
@@ -280,6 +318,8 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Impedance Control](../samples/impedance_control.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/impedance_control/), [`examples/playcanvas/ammojs/impedance_control/`](../../examples/playcanvas/ammojs/impedance_control/)
 - [Peg-in-Hole](../samples/peg_in_hole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/peg_in_hole/), [`examples/playcanvas/ammojs/peg_in_hole/`](../../examples/playcanvas/ammojs/peg_in_hole/)
 - [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dexterous_hand/), [`examples/playcanvas/ammojs/dexterous_hand/`](../../examples/playcanvas/ammojs/dexterous_hand/)
+- [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/collision_detection/), [`examples/playcanvas/ammojs/collision_detection/`](../../examples/playcanvas/ammojs/collision_detection/)
+- [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cart_pole/), [`examples/playcanvas/ammojs/cart_pole/`](../../examples/playcanvas/ammojs/cart_pole/)
 
 ## Validation
 
@@ -314,7 +354,7 @@ WebGPU; no console errors were reported. Results include:
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
 | Same picture as Babylon.js | The places of meshes of the same name, at the start and while the sample runs, were compared with the Babylon.js sample. In all 18 samples they are the Babylon.js places with Z negated, not their mirror image, and the cameras of the 14 samples changed for this start at the mirror of the Babylon.js camera. Before, 12 samples were the mirror image, the Mobile Robot had its chassis and caster behind the axle, and the near and far guides of the Conveyor Belt had changed places. The boxes of the Hanoi rings used to be turned about Y the wrong way, up to 90 deg across their radius; they lie along it now. Forward Kinematics, Inverse Kinematics and Payload and Torque turn Euler angles in the order of Babylon.js now, so their panels show the pitch, yaw and roll of the Babylon.js sample |
 
-The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+The eleven newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
 
 | Sample | Tests | Result |
 |:--|:--|:--|
@@ -327,6 +367,15 @@ The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no c
 | Impedance Control | 20 | A free pendulum swings with 1.2865 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.31 N by a stiff one |
 | Peg-in-Hole | 19 | From 6 mm off the peg goes in with 9.95 N at most; the search finds the hole 0.26 mm off; 20 more tries all went in, with 11.1 N at most |
 | Dexterous Hand | 12 | The first five stages run; the whole turn ends with "The hand has lost what it held" at the first change of grasp, and the test reports it |
+| Collision Detection | 14 | No false alarm in free motion (16% of a threshold at most); the pushes are found as 40.11 N and 30.00 N; the post is found 1.04 ms after the touch, and Stop, Retract and Float keep it to 18.9 N at most; the hand pad is named "forearm (J3)" (see above) |
+| Cart Pole | 15 | The free swing has the period of the equations within 1.4e-6 and keeps its amplitude; balance within 0.0044 degrees RMS; the swing-up is caught after 3.18 s; the pole falls at a delay of 80 ms, 0.89 s after the push |
+
+In real time, in headless Chrome on the GPU at 60 frames a second, the Auto
+Demo of Collision Detection did its 6 stages in 78.6 s for 78.2 s of
+simulated time, and that of Cart Pole in 83.2 s for 82.9 s, without a
+failure or a console error. With SwiftShader, which draws 6 to 9 frames a
+second, the loop drops the time beyond 0.1 s of each frame and falls behind
+by that much.
 
 Ammo's Bullet constraints remain softer than the PhysX articulation at some
 high-load contacts. Stance-foot and carried-object slip are reported rather
@@ -372,6 +421,8 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/playcanvas-ammojs/impedance_control.js')).runImpedanceControlTests();
 (await import('../../../../tests/playcanvas-ammojs/peg_in_hole.js')).runPegInHoleTests();
 (await import('../../../../tests/playcanvas-ammojs/dexterous_hand.js')).runDexterousHandTests();
+(await import('../../../../tests/playcanvas-ammojs/collision_detection.js')).runCollisionDetectionTests();
+(await import('../../../../tests/playcanvas-ammojs/cart_pole.js')).runCartPoleTests();
 ```
 
 [Back to the overview](../../README.md)
