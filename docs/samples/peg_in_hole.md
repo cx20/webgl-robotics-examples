@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/peg_in_hole/) | [`examples/babylonjs/havok/peg_in_hole/`](../../examples/babylonjs/havok/peg_in_hole/) | [`tests/peg_in_hole.js`](../../tests/peg_in_hole.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/peg_in_hole/) | [`examples/threejs/physx/peg_in_hole/`](../../examples/threejs/physx/peg_in_hole/) | [`tests/threejs-physx/peg_in_hole.js`](../../tests/threejs-physx/peg_in_hole.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/peg_in_hole/) | [`examples/playcanvas/ammojs/peg_in_hole/`](../../examples/playcanvas/ammojs/peg_in_hole/) | [`tests/playcanvas-ammojs/peg_in_hole.js`](../../tests/playcanvas-ammojs/peg_in_hole.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/peg_in_hole/) | [`examples/rhodonite/rapier/peg_in_hole/`](../../examples/rhodonite/rapier/peg_in_hole/) | [`tests/rhodonite-rapier/peg_in_hole.js`](../../tests/rhodonite-rapier/peg_in_hole.js) |
 
 The arm of the [Impedance Control](impedance_control.md) sample puts a peg of
 80 mm into a hole that leaves 0.5 mm of room on every side. The arm is never
@@ -193,11 +194,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/peg_in_hole/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/peg_in_hole/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/peg_in_hole/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/peg_in_hole/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/peg_in_hole.js')).runPegInHoleTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/peg_in_hole.js')).runPegInHoleTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/peg_in_hole.js')).runPegInHoleTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/peg_in_hole.js')).runPegInHoleTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

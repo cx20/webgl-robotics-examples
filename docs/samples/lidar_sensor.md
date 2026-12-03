@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/lidar_sensor/) | [`examples/babylonjs/havok/lidar_sensor/`](../../examples/babylonjs/havok/lidar_sensor/) | [`tests/lidar_sensor.js`](../../tests/lidar_sensor.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/lidar_sensor/) | [`examples/threejs/physx/lidar_sensor/`](../../examples/threejs/physx/lidar_sensor/) | [`tests/threejs-physx/lidar_sensor.js`](../../tests/threejs-physx/lidar_sensor.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/lidar_sensor/) | [`examples/playcanvas/ammojs/lidar_sensor/`](../../examples/playcanvas/ammojs/lidar_sensor/) | [`tests/playcanvas-ammojs/lidar_sensor.js`](../../tests/playcanvas-ammojs/lidar_sensor.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/lidar_sensor/) | [`examples/rhodonite/rapier/lidar_sensor/`](../../examples/rhodonite/rapier/lidar_sensor/) | [`tests/rhodonite-rapier/lidar_sensor.js`](../../tests/rhodonite-rapier/lidar_sensor.js) |
 
 A mobile robot carries a LiDAR whose head turns ten times a second. From its
 beams the robot draws a map of a hall while it drives around it, and from that
@@ -172,11 +173,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/lidar_sensor/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/lidar_sensor/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/lidar_sensor/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/lidar_sensor/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/lidar_sensor.js')).runLidarSensorTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/lidar_sensor.js')).runLidarSensorTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/lidar_sensor.js')).runLidarSensorTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/lidar_sensor.js')).runLidarSensorTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

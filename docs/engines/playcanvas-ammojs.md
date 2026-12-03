@@ -105,6 +105,112 @@ or task controller.
   wireframe of a shape of its own size. The shapes used to be translucent blue
   surfaces of the size of the meshes, which could not be told from the meshes.
   The Humanoid Robot has no such switch.
+- **The nine newer samples** (SCARA Robot to Dexterous Hand) keep the
+  engine-independent modules of the Babylon.js samples byte for byte; only
+  `index.html` and `index.js` are their own. The LiDAR Sensor changes one
+  value of `differential_drive.js` (see below), and the SCARA Robot, the Dual
+  Arm Robot and the Dexterous Hand have a copy of `left-handed-math.js`. The
+  `kinematics.js` and `inverse_kinematics.js` of the Dual Arm Robot are the
+  Babylon.js files with `LeftHanded.` in place of `BABYLON.`.
+- **Entity poses lag one step.** PlayCanvas copies the motion state of a body
+  into its entity, and Bullet interpolates that state one fixed step behind
+  the solved body; this build of Ammo does not bind
+  `setLatencyMotionStateInterpolation`. A servo that measures the entity
+  measures one step late: an axis of the Cartesian Robot that sped up at
+  4 m/s^2 fell 0.7 mm behind its command, and the ball stage of the Stewart
+  Platform lagged 1.62 degrees (Havok 1.19). The Cartesian Robot and the
+  Stewart Platform copy the transforms of the bodies into the entities after
+  every step (Stewart: 1.11 degrees); the SCARA Robot, the LiDAR Sensor and
+  the Dexterous Hand read the bodies. The Dual Arm Robot still reads the
+  entities: with the copy, a handover slipped 6.8 mm, more than its limit of
+  4 mm.
+- **Solver iterations.** A chain of Bullet constraints sags under load by
+  about the inverse of the iterations. The Cartesian Robot uses 50 (with 20
+  the tool stood 0.44 mm beside the axes), the SCARA Robot and the Stewart
+  Platform 100, and the Dual Arm Robot and RRT Motion Planning 200 (the arm of
+  RRT sagged 1.5 degrees at the shoulder with 20, 0.09 with 200; the arms of
+  the Dual Arm Robot sagged 61 mm at 25 iterations and 5.5 mm at 200).
+- **Warm starting.** Bullet starts a step from the impulses of the step before,
+  at 0.85 of them. The ball of the Stewart Platform slipped for one step every
+  few steps above about 0.4 m/s, by up to 0.17 m/s, and with no warm start it
+  rolls (speed and spin agree within 0.1 mm/s). The SCARA part turned by up to
+  0.69 degrees on the cup with 0.85 and by 0.10 with full warm starting, and
+  the gripped bar of the Dual Arm Robot crept less with it too.
+- **SCARA Robot.** The suction pulls the part through the middle of its face
+  while the part lies on the cup, and through the point under the cup when
+  it hangs below it. Pulled under the cup, a part 0.3 mm off centre walked off
+  the cup with the tool at rest: Bullet turned the torque of the pull into a
+  sideways force at the friction of the cup, and a push of 1.5 N slid the part
+  9.7 mm in 0.5 s where friction should hold 3.75 N. The slider of the quill
+  does not give way as the Havok motor does, so the arm sags 0.13 mm (Havok
+  2.8 mm).
+- **Stewart Platform.** The load is modelled as more inertia of the plate and a
+  torque, so the inertia of its raised centre of mass under acceleration is
+  missing. A free ball keeps rolling on a slope of 1 degree and on the level
+  plate, where Havok brakes slow bodies.
+- **LiDAR Sensor.** The beams are `rayTest` calls. A Bullet ray cast against a
+  convex shape stops when it comes within 1 cm of it, and sometimes sooner:
+  8.45 mm short at normal incidence 8.3 m away, up to 22 mm on a capsule, and a
+  ray that grazed a corner within 1 cm counted as a hit up to 5 m off. The
+  walls, the rack and the corner of the hall are therefore triangle meshes,
+  which a ray meets within 0.003 mm, and the pillar is an upright prism of 720
+  sides (0.11 mm). The crate has to stay a convex box, because it moves: its
+  beams end 0.0005 mm short in the median and up to 57 mm short, 38 of 5709
+  beams more than 1 cm. The odometry uses a track width of 1.04 m, from a
+  spin in place (Havok 1.0812 m); the lap ends 338 mm and 3.8 degrees off
+  (Havok 143 mm and 1.7 degrees). Bullet multiplies two frictions, so the
+  frictions are set so that their products are the smaller ones of Havok.
+- **RRT Motion Planning.** The clearance is asked of Ammo with
+  `contactPairTest` on convex probes. This build reports a pair only within
+  its margins plus 2 cm, and its GJK stops early beyond about two margins plus
+  2 cm, giving distances 0.05 to 0.15 m too large past 0.5 m. The probes
+  therefore have a margin of 0.5 m, which is added back: the distances are
+  exact to 1e-7 m from 0.3 to 1 m. Bullet makes contacts between two static
+  bodies, which PlayCanvas keeps active; those are skipped. Bullet keeps
+  contact points only within 2 cm, so the planned runs give no contact event
+  (Havok reported one 47.5 mm before a touch).
+- **Dual Arm Robot.** The arms sag 3.2 and 5.5 mm at rest with 200 iterations,
+  and the palms part 30 mm when the grippers are pulled 60 mm apart (the test
+  allows 6 mm more than the Babylon.js one).
+- **Impedance Control and Peg-in-Hole.** A torque given to a Bullet body
+  reaches its joint in full (0.996 to 1.001 of it), and Bullet does not slow
+  slow bodies down, so the weak gravity of the Babylon.js samples is not
+  needed. How stiff the arm is under its motors depends on the iterations: the
+  position control of Peg-in-Hole pressed on the chamfer with 33, 59, 84 and
+  110 N at 50, 100, 150 and 200 iterations, and the sample uses 150 (Havok
+  about 100 N). The arm of Impedance Control takes a virtual spring up to
+  1 000 000 N/m. In Peg-in-Hole the tolerances of the GJK and of the margins of
+  Bullet are fixed lengths (0.01, 0.001 and 0.04 units): with one unit to a
+  metre, contacts were up to 2.3 mm off, and at the end of the chamfer Ammo
+  made contacts of distance 0 between bodies 3 mm apart, on which the peg
+  stood 8.7 mm down with 47 N. The world of that sample is therefore 50 units
+  to a metre (forces x 50, torques and inertia x 2500), and its contacts are
+  then good to 1e-4 mm. Old contacts are dropped only beyond 2% of the size of
+  a shape, 2.65 mm for the peg, and they pushed it; the sample sets a fixed
+  threshold of 0.4 mm by writing the flag of the dispatcher into the memory of
+  Ammo, which does not bind it. Split impulse is off: with it, a leaning peg
+  stayed 0.4 mm inside the wall and never jammed. The wedges of the hole left
+  a groove of 0.1 mm at their seams, so the hole is 32 slabs with parallel
+  sides. A peg pressed on the wall rocks between two steps, by 0.03 to 0.09
+  mm; its test asks for the room in the hole over the median of a wait, and
+  allows a drag of 8 instead of 10 times 1.6 N under position control.
+- **Dexterous Hand.** The hand runs at the real gravity: Bullet does not slow
+  slow bodies down (swings of 10, 0.5 and 0.05 degrees of a 5 g pendulum were
+  unchanged after 20 s). The margin of a Bullet capsule is 0.04 m whatever its
+  radius, and `setMargin` makes the capsule bigger, so the pads are built with
+  a radius that leaves the margin out. A capsule pad touches a face at one
+  point, where Havok keeps one at each end, and a tilted pad turns its finger
+  about its length: the spread joints drifted up to 19 degrees (Havok 0.3). A
+  ball at each end of the pad brings that to 13 degrees, not lower. Five of
+  the six stages run; **the whole turn does not**: the roller is lost when the
+  fingers let go of it for the first time, in every run. The roll turns the
+  roller by 23 degrees where the fingers say 31 (Havok 48 and 44), and it
+  leans by 18 degrees. In the least-force stage the cube creeps, turns 5
+  degrees and leans on the middle finger, and it is lost only at 0.066 N, below
+  the 0.184 N that friction needs. One step of 1/960 s takes 0.63 ms at 100
+  iterations and 1.41 ms at 200, and real time needs 1.04 ms, so the hand uses
+  100; with 200 the first quarter of the whole turn works, and the roller is
+  lost at the change of grasp all the same.
 
 ```text
 examples/
@@ -121,6 +227,7 @@ examples/
       pick_and_place/
       vacuum_gripper/
       tower_of_hanoi/
+      cube_solver_hand/
       delta_robot/
       mobile_robot/
       quadruped_robot/
@@ -128,6 +235,15 @@ examples/
       urdf_loader/
       conveyor_belt/
       fruit_sorting_robot/
+      scara_robot/
+      cartesian_robot/
+      stewart_platform/
+      lidar_sensor/
+      dual_arm_robot/
+      rrt_motion_planning/
+      impedance_control/
+      peg_in_hole/
+      dexterous_hand/
 ```
 
 Each sample directory contains its `index.html`, `index.js` and only the
@@ -155,6 +271,15 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [URDF Loader](../samples/urdf_loader.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/urdf_loader/), [`examples/playcanvas/ammojs/urdf_loader/`](../../examples/playcanvas/ammojs/urdf_loader/)
 - [Conveyor Belt](../samples/conveyor_belt.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/conveyor_belt/), [`examples/playcanvas/ammojs/conveyor_belt/`](../../examples/playcanvas/ammojs/conveyor_belt/)
 - [Fruit Sorting Robot](../samples/fruit_sorting_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/fruit_sorting_robot/), [`examples/playcanvas/ammojs/fruit_sorting_robot/`](../../examples/playcanvas/ammojs/fruit_sorting_robot/)
+- [SCARA Robot](../samples/scara_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/scara_robot/), [`examples/playcanvas/ammojs/scara_robot/`](../../examples/playcanvas/ammojs/scara_robot/)
+- [Cartesian Robot](../samples/cartesian_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cartesian_robot/), [`examples/playcanvas/ammojs/cartesian_robot/`](../../examples/playcanvas/ammojs/cartesian_robot/)
+- [Stewart Platform](../samples/stewart_platform.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/stewart_platform/), [`examples/playcanvas/ammojs/stewart_platform/`](../../examples/playcanvas/ammojs/stewart_platform/)
+- [LiDAR Sensor](../samples/lidar_sensor.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/lidar_sensor/), [`examples/playcanvas/ammojs/lidar_sensor/`](../../examples/playcanvas/ammojs/lidar_sensor/)
+- [Dual Arm Robot](../samples/dual_arm_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dual_arm_robot/), [`examples/playcanvas/ammojs/dual_arm_robot/`](../../examples/playcanvas/ammojs/dual_arm_robot/)
+- [RRT Motion Planning](../samples/rrt_motion_planning.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/rrt_motion_planning/), [`examples/playcanvas/ammojs/rrt_motion_planning/`](../../examples/playcanvas/ammojs/rrt_motion_planning/)
+- [Impedance Control](../samples/impedance_control.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/impedance_control/), [`examples/playcanvas/ammojs/impedance_control/`](../../examples/playcanvas/ammojs/impedance_control/)
+- [Peg-in-Hole](../samples/peg_in_hole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/peg_in_hole/), [`examples/playcanvas/ammojs/peg_in_hole/`](../../examples/playcanvas/ammojs/peg_in_hole/)
+- [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dexterous_hand/), [`examples/playcanvas/ammojs/dexterous_hand/`](../../examples/playcanvas/ammojs/dexterous_hand/)
 
 ## Validation
 
@@ -188,6 +313,20 @@ WebGPU; no console errors were reported. Results include:
 | URDF Loader | The stroke of the SCARA carries about 10 N: an effort of 20 N holds it at its target and 5 N let it sink to its end. The writing of "hello" is the same as before, 5 strokes of 3427 points |
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
 | Same picture as Babylon.js | The places of meshes of the same name, at the start and while the sample runs, were compared with the Babylon.js sample. In all 18 samples they are the Babylon.js places with Z negated, not their mirror image, and the cameras of the 14 samples changed for this start at the mirror of the Babylon.js camera. Before, 12 samples were the mirror image, the Mobile Robot had its chassis and caster behind the axle, and the near and far guides of the Conveyor Belt had changed places. The boxes of the Hanoi rings used to be turned about Y the wrong way, up to 90 deg across their radius; they lie along it now. Forward Kinematics, Inverse Kinematics and Payload and Torque turn Euler angles in the order of Babylon.js now, so their panels show the pitch, yaw and roll of the Babylon.js sample |
+
+The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+
+| Sample | Tests | Result |
+|:--|:--|:--|
+| SCARA Robot | 15 | PTP and LIN palletising placed the parts within 0.19 mm with 0.002 mm of slip on the cup; ten simulated minutes, 107 placements, no failure |
+| Cartesian Robot | 16 | The gasket was drawn within 0.07 mm of its contour; with feed-forward the circle test lags 0.03 mm; ten simulated minutes, 15 loops, no alarm |
+| Stewart Platform | 16 | The ride stays within 0.10 mm; the ball is led round its circle within 9.3 mm; a free ball on 8 degrees rolls with 0.972 m/s^2 for 0.975 of a rolling sphere; ten simulated minutes, no failure |
+| LiDAR Sensor | 18 | Beams within 0.003 mm of the walls and 0.11 mm of the pillar; the normal lap took 47.6 s, with the odometry 338 mm off and the map 76 mm off on average |
+| Dual Arm Robot | 19 | The handover slipped 2.2 mm and the shared carry 2.8 mm; one arm alone, a weak grip and the late arm fail as they should |
+| RRT Motion Planning | 17 | 1500 poses for each scene: the model is never less careful than Ammo; the three planned runs end 3 to 5 mm from the goal without a touch |
+| Impedance Control | 20 | A free pendulum swings with 1.2865 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.31 N by a stiff one |
+| Peg-in-Hole | 19 | From 6 mm off the peg goes in with 9.95 N at most; the search finds the hole 0.26 mm off; 20 more tries all went in, with 11.1 N at most |
+| Dexterous Hand | 12 | The first five stages run; the whole turn ends with "The hand has lost what it held" at the first change of grasp, and the test reports it |
 
 Ammo's Bullet constraints remain softer than the PhysX articulation at some
 high-load contacts. Stance-foot and carried-object slip are reported rather
@@ -224,6 +363,15 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/playcanvas-ammojs/urdf_loader.js')).runUrdfLoaderTests();
 (await import('../../../../tests/playcanvas-ammojs/conveyor_belt.js')).runConveyorBeltTests();
 (await import('../../../../tests/playcanvas-ammojs/fruit_sorting_robot.js')).runFruitSortingRobotTests();
+(await import('../../../../tests/playcanvas-ammojs/scara_robot.js')).runScaraRobotTests();
+(await import('../../../../tests/playcanvas-ammojs/cartesian_robot.js')).runCartesianRobotTests();
+(await import('../../../../tests/playcanvas-ammojs/stewart_platform.js')).runStewartPlatformTests();
+(await import('../../../../tests/playcanvas-ammojs/lidar_sensor.js')).runLidarSensorTests();
+(await import('../../../../tests/playcanvas-ammojs/dual_arm_robot.js')).runDualArmRobotTests();
+(await import('../../../../tests/playcanvas-ammojs/rrt_motion_planning.js')).runRrtMotionPlanningTests();
+(await import('../../../../tests/playcanvas-ammojs/impedance_control.js')).runImpedanceControlTests();
+(await import('../../../../tests/playcanvas-ammojs/peg_in_hole.js')).runPegInHoleTests();
+(await import('../../../../tests/playcanvas-ammojs/dexterous_hand.js')).runDexterousHandTests();
 ```
 
 [Back to the overview](../../README.md)

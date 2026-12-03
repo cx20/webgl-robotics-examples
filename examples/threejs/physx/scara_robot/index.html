@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>three.js + PhysX SCARA Robot (4 DOF)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 330px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    output { font-variant-numeric: tabular-nums; }
+    .group { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 5px 0; }
+    .metric output { text-align: right; overflow-wrap: anywhere; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    select, button, input[type="number"] { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; font: inherit; }
+    select, button { cursor: pointer; }
+    select { margin-bottom: 12px; }
+    input[type="number"] { padding: 7px; background: white; }
+    input[type="range"] { width: 100%; margin: 0 0 12px; }
+    button:hover, select:hover { background: #e8eff8; }
+    button:disabled, select:disabled, input:disabled { cursor: default; opacity: 0.55; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .target { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+    #reach { display: block; margin: 0 0 12px; line-height: 1.4; }
+    .key { display: inline-block; width: 18px; height: 4px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0; padding-left: 18px; }
+    .guide output { display: block; margin-top: 2px; font-weight: 600; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script src="../left-handed-math.js?v=20261130a"></script>
+  <script src="scara_kinematics.js?v=20261203a"></script>
+  <script src="scara_trajectory.js?v=20261203a"></script>
+  <script src="task_state_machine.js?v=20261203a"></script>
+  <script src="scara_programs.js?v=20261203a"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+        "physx": "https://cdn.jsdelivr.net/npm/physx-js-webidl@2.9.1/physx-js-webidl.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="index.js?v=20261203a"></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="A SCARA arm takes parts from a feeder with a suction cup and puts them on a pallet. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>SCARA Robot / 4 DOF</strong>
+      <span>three.js + PhysX 5</span>
+      <span>Two arm forms &middot; PTP and straight moves &middot; Suction cup</span>
+    </div>
+  </main>
+  <aside aria-label="SCARA robot controls">
+    <h1>SCARA robot</h1>
+    <p id="status" role="status">Loading renderer and PhysX...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li>The arm reaches a point in two forms, with the elbow to one side or the other.</li>
+        <li>A PTP move takes every joint straight to its target, and the tool follows a curve. A LIN move keeps the tool on a straight line.</li>
+        <li>The tool rotation keeps the direction of the part while shoulder and elbow turn.</li>
+        <li>A suction cup holds the part with a limited force. Nothing else joins them.</li>
+      </ol>
+      <span>Auto Demo stage</span>
+      <output id="demo-stage"></output>
+    </section>
+    <fieldset id="controls" disabled>
+      <section class="group" aria-label="Program">
+        <h2>Program</h2>
+        <div class="metric"><span>Step</span><output id="program-step"></output></div>
+        <div class="metric"><span>Result</span><output id="result"></output></div>
+        <div class="metric"><span>Time with PTP / LIN moves</span><output id="stage-times"></output></div>
+        <div class="metric"><span>Last part off its place</span><output id="placement"></output></div>
+        <div class="metric"><span>Largest so far</span><output id="placement-worst"></output></div>
+        <div class="metric"><span>Two arm forms, tool points apart</span><output id="form-difference"></output></div>
+        <div class="metric"><span>Standard cycle</span><output id="cycle-time"></output></div>
+        <div class="metric"><span>Demo loops / failures</span><output id="counts"></output></div>
+      </section>
+      <section class="group" aria-label="Robot">
+        <h2>Robot</h2>
+        <div class="metric"><span>Arm form</span><output id="arm-form"></output></div>
+        <div class="metric"><span>Shoulder / elbow</span><output id="joints-arm"></output></div>
+        <div class="metric"><span>Stroke / tool rotation</span><output id="joints-tool"></output></div>
+        <div class="metric"><span>Tool point X / Z / height</span><output id="tool-position"></output></div>
+        <div class="metric"><span>Tool off its command</span><output id="tool-error"></output></div>
+        <div class="metric"><span>Vacuum</span><output id="vacuum-state"></output></div>
+        <div class="metric"><span>Holding force / weight of the part</span><output id="vacuum-force"></output></div>
+        <div class="metric"><span>Largest slip of a part on the cup</span><output id="slip"></output></div>
+      </section>
+      <section class="group" aria-label="Programs and manual moves">
+        <h2>Programs and manual moves</h2>
+        <label for="program">Program</label>
+        <select id="program"></select>
+        <div class="buttons" style="margin: 0 0 14px;">
+          <button id="run" type="button">Run Program</button>
+          <button id="reset-parts" type="button">Reset Parts</button>
+        </div>
+        <div class="target">
+          <label>Target X (m) <input id="target-x" type="number" min="-0.8" max="0.8" step="0.01"></label>
+          <label>Target Z (m) <input id="target-z" type="number" min="-0.8" max="0.8" step="0.01"></label>
+          <label>Height (m) <input id="target-height" type="number" min="0.345" max="0.565" step="0.005"></label>
+          <label>Yaw (deg) <input id="target-yaw" type="number" min="-180" max="180" step="5"></label>
+        </div>
+        <label for="form">Arm form</label>
+        <select id="form"></select>
+        <label for="mode">Kind of move</label>
+        <select id="mode"></select>
+        <output id="reach"></output>
+        <div class="buttons" style="margin: 0 0 14px;">
+          <button id="move" type="button">Move Tool</button>
+          <button id="home" type="button">Home</button>
+        </div>
+        <label for="pressure">Vacuum pressure <output id="pressure-value"></output></label>
+        <input id="pressure" type="range" step="0.5">
+        <label class="toggle"><input id="vacuum" type="checkbox"> Vacuum ON / OFF</label>
+      </section>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <label class="toggle"><input id="trail" type="checkbox" checked> Show Tool Trail</label>
+      <label class="toggle"><input id="reach-lines" type="checkbox" checked> Show Reach</label>
+      <div class="metric"><span>Simulation time</span><output id="time"></output></div>
+      <div class="buttons">
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <div class="buttons" style="grid-template-columns: 1fr;">
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </fieldset>
+    <p class="help"><span class="key" style="background:#d32955"></span>Commanded tool point &nbsp;
+      <span class="key" style="background:#2563eb"></span>Tool point of the bodies<br>
+      <span class="key" style="background:#387ace"></span>Reach as a righty &nbsp;
+      <span class="key" style="background:#e89538"></span>Reach as a lefty</p>
+    <p class="help">SI units: m, kg, s, N. The arm has the lengths and joint ranges of the SCARA
+      arm of the URDF Loader sample. Its joints are PhysX articulation joints, driven by velocity
+      drives inside the effort of each joint. X points from the arm to the table and Z to the pallet; the yaw is counted
+      counter-clockwise from X, seen from above.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>

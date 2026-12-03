@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/rrt_motion_planning/) | [`examples/babylonjs/havok/rrt_motion_planning/`](../../examples/babylonjs/havok/rrt_motion_planning/) | [`tests/rrt_motion_planning.js`](../../tests/rrt_motion_planning.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/rrt_motion_planning/) | [`examples/threejs/physx/rrt_motion_planning/`](../../examples/threejs/physx/rrt_motion_planning/) | [`tests/threejs-physx/rrt_motion_planning.js`](../../tests/threejs-physx/rrt_motion_planning.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/rrt_motion_planning/) | [`examples/playcanvas/ammojs/rrt_motion_planning/`](../../examples/playcanvas/ammojs/rrt_motion_planning/) | [`tests/playcanvas-ammojs/rrt_motion_planning.js`](../../tests/playcanvas-ammojs/rrt_motion_planning.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/rrt_motion_planning/) | [`examples/rhodonite/rapier/rrt_motion_planning/`](../../examples/rhodonite/rapier/rrt_motion_planning/) | [`tests/rhodonite-rapier/rrt_motion_planning.js`](../../tests/rhodonite-rapier/rrt_motion_planning.js) |
 
 The arm of the Pick and Place sample has to bring its hand past a wall,
 through a window and into a shelf. A straight move of its joints would hit
@@ -160,11 +161,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/rrt_motion_planning/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/rrt_motion_planning/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/rrt_motion_planning/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/rrt_motion_planning/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/rrt_motion_planning.js')).runRrtMotionPlanningTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/rrt_motion_planning.js')).runRrtMotionPlanningTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/rrt_motion_planning.js')).runRrtMotionPlanningTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/rrt_motion_planning.js')).runRrtMotionPlanningTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)
