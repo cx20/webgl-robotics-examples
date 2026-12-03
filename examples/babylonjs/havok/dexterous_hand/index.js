@@ -24,42 +24,72 @@ const GROUP = { world: 1, palm: 2, thing: 4, inner: 8, outer: 256 };
 const ALL_FINGERS = 0x1ff8;
 const SHAPE_ALPHA = 0.3;
 const RATE = { steps: 2 };
+// The pad of a fingertip is the round end of the last link, drawn out by this
+// much to either side, across the finger: a short capsule. Havok makes two
+// contact points for a capsule, one for each end, and puts the friction
+// between them. With the whole last link as one capsule that is millimetres
+// away from where the finger touches, and it turns what the fingers hold.
+// With a ball, which has one contact point, what the fingers hold creeps at
+// any force. Across the finger, the pad lies along a roller that the fingers
+// roll: its two contact points keep the roller from leaning.
+const PAD = 4 * U;
+// The fingers bring what they roll back to its place by no more than this.
+const CENTRE = { most: 6 * U };
 // A wrap has ended when no joint has moved faster than this (rad/s) for this
 // long (s), and a finger presses when its spring has been at its cap for
 // this long.
-const STALL = { rate: 0.05, seconds: 0.25, least: 0.3 };
+const STALL = { rate: 0.12, seconds: 0.25, least: 0.3 };
 const PRESS = { speed: 30 * U, seconds: 0.1 };
 // The hand shakes when a joint turns faster than this (rad/s).
 const SHAKING = 80;
-// What the hand holds has slipped when it has gone down this far in the hand.
+// What the hand holds has begun to slip when it has gone down this far in
+// the hand, and it is lost when it has gone down this far.
 const SLIP = 0.3 * U;
-const VIEW = { alpha: -1.95, beta: 1.15, radius: 560 * U, target: [70 * U, 290 * U, -40 * U] };
+const LOST = 5 * U;
+// A program has failed when what the hand holds has gone this far in the hand.
+const GONE = 20 * U;
+const VIEW = { alpha: -1.15, beta: 1.05, radius: 340 * U, target: [100 * U, 290 * U, -50 * U] };
+// The stand is smooth: what stands on it has to slide a little when the
+// fingers close on it.
+const STAND_FRICTION = 0.2;
 const DEMO_START_SECONDS = 0.5;
 const DEMO_PAUSE_SECONDS = 2.5;
 const SCENARIOS = [
     {
-        key: 'power', name: 'A can in the whole hand', object: 'can',
+        key: 'power', name: 'A can in the whole hand', object: 'can', grip: null,
         label: 'Stage 1: a can in the whole hand. The fingers close until they lie on the can; nothing tells them its shape. The stand goes away, and the wrist turns the can over.',
         say: 'The fingers close until they stop. Then the stand goes away and the wrist turns.',
         program: function () { return P.programs.power(); }
     },
     {
-        key: 'pinch', name: 'A cube between two fingertips', object: 'cube',
+        key: 'pinch', name: 'A cube between two fingertips', object: 'cube', grip: 'pinch',
         label: 'Stage 2: a cube between the thumb and the index. The index presses with 3 N; friction alone carries the cube.',
         say: 'Thumb and index hold the cube by friction alone.',
         program: function () { return P.programs.pinch(manual.force); }
     },
     {
-        key: 'tripod', name: 'A ball between three fingertips', object: 'ball',
+        key: 'tripod', name: 'A ball between three fingertips', object: 'ball', grip: 'tripod',
         label: 'Stage 3: a ball between the thumb, the index and the middle finger. The wrist turns, and the ball stays.',
         say: 'Three fingertips hold the ball while the wrist turns.',
         program: function () { return P.programs.tripod(manual.force); }
     },
     {
-        key: 'limit', name: 'How little force holds the cube', object: 'cube',
-        label: 'Stage 4: the index presses less and less. Twice the friction of one fingertip has to carry the cube: with a friction of 0.8 that is 0.18 N from each side.',
-        say: 'The index presses less and less, until the cube is lost.',
+        key: 'limit', name: 'How little force holds the cube', object: 'block', grip: 'hold',
+        label: 'Stage 4: the thumb holds the cube against two fingers, which press less and less. The friction on both sides has to carry the cube: with a friction of 0.8 that takes 0.18 N from each side.',
+        say: 'Two fingers press less and less against the thumb, until the cube is lost.',
         program: function () { return P.programs.limit(manual.force); }
+    },
+    {
+        key: 'roll', name: 'A roller rolled between the fingertips', object: 'roller', grip: 'roller',
+        label: 'Stage 5: a roller between the thumb and three fingers. The fingertips go around the roller, and the roller rolls on them: one way, the other way, and back.',
+        say: 'The fingertips go around the roller, and the roller rolls on them.',
+        program: function () { return P.programs.roll(manual.force); }
+    },
+    {
+        key: 'turn', name: 'A whole turn, grasp by grasp', object: 'roller', grip: 'roller',
+        label: 'Stage 6: a whole turn of the roller. The fingers roll it as far as they reach, the stand takes it, and the fingers take it again from where they began.',
+        say: 'The fingers roll the roller as far as they reach, let go on the stand, and take it again.',
+        program: function () { return P.programs.turn(manual.force); }
     }
 ];
 
@@ -182,6 +212,25 @@ function scenarioSettings() {
     return SCENARIOS.find(function (entry) { return entry.key === scenario; });
 }
 
+// The friction of the hand and of what it holds. Havok takes the smaller of
+// the two where two things touch, so both have it.
+function fingerFriction() {
+    return manual.friction || P.friction;
+}
+
+// The force of one finger in the grasp of this stage (N), or null when the
+// grasp has none to set.
+function gripForce() {
+    const grip = scenarioSettings().grip;
+    return grip ? manual.force || P.grip[grip] : null;
+}
+
+// The least force from each side that holds the thing between two sides by
+// friction (N): the friction of both sides carries its weight.
+function leastForce() {
+    return thing.mass * G / (2 * thing.friction);
+}
+
 // A body of the hand: a mesh with a Havok body and one shape.
 function addBody(mesh, shape, mass, membership, collide, friction, currentScene) {
     const body = new BABYLON.PhysicsBody(mesh, mass > 0 ? BABYLON.PhysicsMotionType.DYNAMIC : BABYLON.PhysicsMotionType.STATIC, false, currentScene);
@@ -242,8 +291,9 @@ function createHand(currentScene, shadow, wristAngles, fingerAngles) {
     const keep = function (mesh, body, name) {
         mesh.rotationQuaternion = mesh.rotationQuaternion || BABYLON.Quaternion.Identity();
         shadow.addShadowCaster(mesh);
-        bodies.push({ name: name, mesh: mesh, body: body });
-        return mesh;
+        const entry = { name: name, mesh: mesh, body: body, parts: [] };
+        bodies.push(entry);
+        return entry;
     };
     const X = BABYLON.Axis.X;
     const Y = BABYLON.Axis.Y;
@@ -262,11 +312,17 @@ function createHand(currentScene, shadow, wristAngles, fingerAngles) {
     const wristLink = boxMesh('wrist-link', HandModel.wristLink, '#3d4a5c', currentScene);
     wristLink.position.copyFrom(toVector(WRIST_AT));
     wristLink.rotationQuaternion = toQuaternion(rLink);
-    keep(wristLink, addBody(wristLink, boxShape(wristLink, currentScene), HandModel.wristLink.mass, GROUP.palm, wristMask, 0.5, currentScene), 'wrist-link');
+    const wristBody = addBody(wristLink, boxShape(wristLink, currentScene), HandModel.wristLink.mass, GROUP.palm, wristMask, 0.5, currentScene);
+    const wristTurning = HandModel.wristLink.inertia / HandModel.wristLink.mass;
+    wristBody.setMassProperties({
+        mass: HandModel.wristLink.mass, centerOfMass: toVector(HandModel.wristLink.center),
+        inertia: new BABYLON.Vector3(wristTurning, wristTurning, wristTurning), inertiaOrientation: BABYLON.Quaternion.Identity()
+    });
+    keep(wristLink, wristBody, 'wrist-link');
     const palm = boxMesh('palm', HandModel.palm, '#dfe5ec', currentScene);
     place(palm, rPalm, [0, 0, 0]);
     keep(palm, addBody(palm, boxShape(palm, currentScene), HandModel.palm.mass, GROUP.palm,
-        wristMask | (ALL_FINGERS & ~0xf8), P.friction, currentScene), 'palm');
+        wristMask | (ALL_FINGERS & ~0xf8), fingerFriction(), currentScene), 'palm');
 
     const zero = BABYLON.Vector3.Zero();
     const wrist = [
@@ -297,8 +353,16 @@ function createHand(currentScene, shadow, wristAngles, fingerAngles) {
         knuckle.material = knuckleMaterial;
         const rKnuckle = HandModel.multiply(rPalm, [f.bend[0], f.forward[0], finger.Z[0], f.bend[1], f.forward[1], finger.Z[1], f.bend[2], f.forward[2], finger.Z[2]]);
         place(knuckle, rKnuckle, finger.base);
-        keep(knuckle, addBody(knuckle, new BABYLON.PhysicsShapeSphere(zero, finger.radius, currentScene), finger.masses[0],
-            GROUP.inner << i, innerMask, P.friction, currentScene), finger.name + '-knuckle');
+        const knuckleBody = addBody(knuckle, new BABYLON.PhysicsShapeSphere(zero, finger.radius, currentScene), finger.masses[0],
+            GROUP.inner << i, innerMask, fingerFriction(), currentScene);
+        // Havok takes the moments of inertia for a mass of 1. See
+        // hand_model.js for why the knuckle is not left with those of its ball.
+        const turning = finger.knuckleInertia / finger.masses[0];
+        knuckleBody.setMassProperties({
+            mass: finger.masses[0], centerOfMass: BABYLON.Vector3.Zero(),
+            inertia: new BABYLON.Vector3(turning, turning, turning), inertiaOrientation: BABYLON.Quaternion.Identity()
+        });
+        keep(knuckle, knuckleBody, finger.name + '-knuckle');
         const links = [0, 1, 2].map(function (k) {
             const length = finger.lengths[k];
             // A link is a rod with round ends, and so is its collision
@@ -321,13 +385,50 @@ function createHand(currentScene, shadow, wristAngles, fingerAngles) {
                 ball(0, knuckleMaterial);
             }
             if (k === 2) {
-                ball(length, padMaterial);
+                const tip = BABYLON.MeshBuilder.CreateCapsule(mesh.name + '-pad', {
+                    radius: finger.radius, height: 2 * (PAD + finger.radius), orientation: BABYLON.Vector3.Right(),
+                    tessellation: 24, subdivisions: 1, capSubdivisions: 8
+                }, currentScene);
+                tip.parent = mesh;
+                tip.position.y = length;
+                tip.material = padMaterial;
+                tip.isPickable = false;
+                shadow.addShadowCaster(tip);
             }
             const along = f.along[k];
             const pad = f.pad[k];
             place(mesh, HandModel.multiply(rPalm, [f.bend[0], along[0], pad[0], f.bend[1], along[1], pad[1], f.bend[2], along[2], pad[2]]), f.joints[k]);
-            keep(mesh, addBody(mesh, new BABYLON.PhysicsShapeCapsule(zero, new BABYLON.Vector3(0, length, 0), finger.radius, currentScene), finger.masses[k + 1],
-                (k === 0 ? GROUP.inner : GROUP.outer) << i, k === 0 ? innerMask : outerMask, P.friction, currentScene), finger.name + '-link-' + (k + 1));
+            const end = new BABYLON.Vector3(0, length, 0);
+            const membership = (k === 0 ? GROUP.inner : GROUP.outer) << i;
+            const collide = k === 0 ? innerMask : outerMask;
+            let shape;
+            let parts = [];
+            if (k === 2) {
+                // The last link is two shapes: the rod up to its round end,
+                // and the pad of the fingertip, which is that round end
+                // drawn out by PAD to either side. See PAD.
+                const rod = length - finger.radius;
+                parts = [
+                    new BABYLON.PhysicsShapeCapsule(zero, new BABYLON.Vector3(0, rod, 0), finger.radius, currentScene),
+                    new BABYLON.PhysicsShapeCapsule(new BABYLON.Vector3(-PAD, length, 0), new BABYLON.Vector3(PAD, length, 0), finger.radius, currentScene)
+                ];
+                shape = new BABYLON.PhysicsShapeContainer(currentScene);
+                parts.forEach(function (part) {
+                    part.material = { friction: fingerFriction(), restitution: 0 };
+                    part.filterMembershipMask = membership;
+                    part.filterCollideMask = collide;
+                    shape.addChild(part);
+                });
+            } else {
+                shape = new BABYLON.PhysicsShapeCapsule(zero, end, finger.radius, currentScene);
+            }
+            const body = addBody(mesh, shape, finger.masses[k + 1], membership, collide, fingerFriction(), currentScene);
+            const inertia = K.capsule(1, length, finger.radius);
+            body.setMassProperties({
+                mass: finger.masses[k + 1], centerOfMass: new BABYLON.Vector3(0, length / 2, 0),
+                inertia: new BABYLON.Vector3(inertia.across, inertia.axial, inertia.across), inertiaOrientation: BABYLON.Quaternion.Identity()
+            });
+            keep(mesh, body, finger.name + '-link-' + (k + 1)).parts = parts;
             return mesh;
         });
         const joints = [
@@ -368,7 +469,7 @@ function createHand(currentScene, shadow, wristAngles, fingerAngles) {
 function createThing(currentScene, shadow) {
     const object = P.objects[scenarioSettings().object];
     const mass = manual.mass || object.mass;
-    const friction = manual.friction || P.friction;
+    const friction = fingerFriction();
     const center = sceneAt(HandModel.mount, object.at);
     let mesh;
     let aggregate;
@@ -428,7 +529,7 @@ function createThing(currentScene, shadow) {
     pillar.material = material('stand-material', '#7b8798', currentScene);
     pillar.position.set(center.x, top - height / 2, center.z);
     pillar.rotationQuaternion = BABYLON.Quaternion.Identity();
-    const pillarAggregate = new BABYLON.PhysicsAggregate(pillar, BABYLON.PhysicsShapeType.CONVEX_HULL, { mass: 0, friction: 0.5, restitution: 0 }, currentScene);
+    const pillarAggregate = new BABYLON.PhysicsAggregate(pillar, BABYLON.PhysicsShapeType.CONVEX_HULL, { mass: 0, friction: STAND_FRICTION, restitution: 0 }, currentScene);
     pillarAggregate.body.setMotionType(BABYLON.PhysicsMotionType.ANIMATED);
     pillarAggregate.shape.filterMembershipMask = GROUP.world;
     pillarAggregate.shape.filterCollideMask = GROUP.palm | GROUP.thing | ALL_FINGERS;
@@ -437,7 +538,10 @@ function createThing(currentScene, shadow) {
 }
 
 function freshStats() {
-    return { marks: {}, reference: null, slip: 0, slipForce: null, fastest: 0, spin: 0, lastSpin: null };
+    return {
+        marks: {}, reference: null, slip: 0, slipForce: null, lostForce: null, fastest: 0,
+        spin: 0, lastSpin: null, expected: 0, lastSay: null, centred: 0
+    };
 }
 
 function createScene() {
@@ -588,11 +692,80 @@ function beginStep(step) {
             const press = fingerByName(name).command.press;
             press.ramp = { from: press.force, to: step.tips[name], seconds: step.seconds, elapsed: 0 };
         });
+    } else if (step.op === 'brace') {
+        const finger = fingerByName(step.finger);
+        const from = finger.command.target.slice();
+        let to = from;
+        step.against.forEach(function (name) {
+            const press = fingerByName(name).command.press;
+            to = K.add(to, press.axis, -press.force / finger.command.stiffness);
+        });
+        finger.motion = { kind: 'target', from: from, to: to, seconds: step.seconds, elapsed: 0 };
+    } else if (step.op === 'spring') {
+        step.fingers.forEach(function (name) {
+            const finger = fingerByName(name);
+            const command = finger.command;
+            command.target = K.add(K.tip(finger.model, finger.q), command.press.axis, command.press.force / command.stiffness);
+            command.press = null;
+        });
     } else if (step.op === 'slide') {
         Object.keys(step.tips).forEach(function (name) {
             const finger = fingerByName(name);
             const from = finger.command.target.slice();
             finger.motion = { kind: 'target', from: from, to: from.map(function (v, k) { return v + step.tips[name][k]; }), seconds: step.seconds, elapsed: 0 };
+        });
+    } else if (step.op === 'orbit') {
+        Object.keys(step.tips).forEach(function (name) {
+            const finger = fingerByName(name);
+            const press = finger.command.press;
+            finger.motion = {
+                kind: 'orbit', about: step.about, by: step.tips[name], from: finger.command.target.slice(),
+                axis: press ? press.axis.slice() : null, seconds: step.seconds, elapsed: 0
+            };
+        });
+    } else if (step.op === 'centre') {
+        // Where the axis of the round thing is, as the fingers feel it: the
+        // point that is as far from each tip as the two radii say, or as
+        // near to that as can be (least squares, Gauss-Newton).
+        const fingers = step.fingers.map(fingerByName);
+        let c = step.about.slice();
+        for (let pass = 0; pass < 5; pass++) {
+            let a = 0;
+            let b = 0;
+            let d = 0;
+            let gy = 0;
+            let gz = 0;
+            fingers.forEach(function (finger) {
+                const tip = K.tip(finger.model, finger.q);
+                const y = tip[1] - c[0];
+                const z = tip[2] - c[1];
+                const length = Math.hypot(y, z);
+                const off = length - step.radius - finger.model.radius;
+                a += y * y / (length * length);
+                b += y * z / (length * length);
+                d += z * z / (length * length);
+                gy += off * y / length;
+                gz += off * z / length;
+            });
+            const det = a * d - b * b;
+            c = [c[0] + (d * gy - b * gz) / det, c[1] + (a * gz - b * gy) / det];
+        }
+        // The whole grasp goes back by as much, and the thing with it.
+        const back = [0, step.about[0] - c[0], step.about[1] - c[1]];
+        const far = Math.hypot(back[1], back[2]);
+        stats.centred = far;
+        fingers.forEach(function (finger) {
+            const from = finger.command.target.slice();
+            finger.motion = { kind: 'target', from: from, to: K.add(from, back, far > CENTRE.most ? CENTRE.most / far : 1), seconds: step.seconds, elapsed: 0 };
+        });
+    } else if (step.op === 'open') {
+        step.fingers.forEach(function (name) {
+            const finger = fingerByName(name);
+            const from = K.tip(finger.model, finger.q);
+            const away = [0, from[1] - step.about[0], from[2] - step.about[1]];
+            const length = Math.hypot(away[1], away[2]);
+            finger.command = { mode: 'tip', target: from.slice(), stiffness: name === 'thumb' ? P.stiffness.thumb : P.stiffness.tip, press: null, posture: finger.q.slice() };
+            finger.motion = { kind: 'target', from: from, to: K.add(from, away, 8 * U / length), seconds: step.seconds, elapsed: 0 };
         });
     } else if (step.op === 'let') {
         step.fingers.forEach(function (name) {
@@ -646,7 +819,11 @@ function finishStep(step) {
                 command.target = K.add(K.tip(finger.model, finger.q), command.press.axis, command.press.force / command.stiffness);
                 command.press = null;
             } else {
-                command.target = command.press.to.slice();
+                // Across the line of the press the spring starts anew, where
+                // the tip is: a round tip rolls on what it presses on, and
+                // the spring would pull it back sideways.
+                const off = K.sub(K.tip(finger.model, finger.q), command.press.to);
+                command.target = K.add(command.press.to, K.add(off, command.press.axis, -K.dot(off, command.press.axis)), 1);
                 command.press.left = 0;
             }
         });
@@ -657,7 +834,11 @@ function finishStep(step) {
 }
 
 function stepTrouble() {
-    return stats.fastest > SHAKING ? 'The hand shakes' : '';
+    if (stats.fastest > SHAKING) {
+        return 'The hand shakes';
+    }
+    // In the stage that looks for the least force the thing is to be lost.
+    return scenario !== 'limit' && movedInHand().distance > GONE ? 'The hand has lost what it held' : '';
 }
 
 // Where the thing is in the hand, as Havok has it: its centre in the frame
@@ -698,6 +879,18 @@ function tipForces() {
     return result;
 }
 
+// The force with which the fingers press against the thumb, as they are
+// told to: the sum of the caps of their springs. Null when no finger has one.
+function pressForce() {
+    let total = null;
+    hand.fingers.forEach(function (finger) {
+        if (finger.command.mode === 'tip' && finger.command.press) {
+            total = (total || 0) + finger.command.press.force;
+        }
+    });
+    return total;
+}
+
 // What is measured at a mark of the program.
 function markStep(step) {
     const moved = movedInHand();
@@ -709,6 +902,10 @@ function markStep(step) {
         turned: moved.turned,
         slip: stats.slip,
         slipForce: stats.slipForce,
+        lostForce: stats.lostForce,
+        spin: stats.spin,
+        expected: stats.expected,
+        centred: stats.centred,
         forces: tipForces(),
         wrist: hand.wristAngles.slice(),
         angles: hand.fingers.map(function (finger) { return finger.q.slice(); }),
@@ -720,6 +917,7 @@ function markStep(step) {
         stats.reference = thingInHand();
         stats.slip = 0;
         stats.slipForce = null;
+        stats.lostForce = null;
     }
 }
 
@@ -743,7 +941,20 @@ function advance(dt) {
             const motion = finger.motion;
             motion.elapsed = Math.min(motion.seconds, motion.elapsed + dt);
             const blend = smootherstep(motion.elapsed / motion.seconds);
-            const value = motion.from.map(function (from, k) { return from + (motion.to[k] - from) * blend; });
+            let value;
+            if (motion.kind === 'orbit') {
+                // Around the line along x of the palm through `about`.
+                const c = Math.cos(motion.by * blend);
+                const s = Math.sin(motion.by * blend);
+                const y = motion.from[1] - motion.about[0];
+                const z = motion.from[2] - motion.about[1];
+                value = [motion.from[0], motion.about[0] + c * y - s * z, motion.about[1] + s * y + c * z];
+                if (motion.axis) {
+                    command.press.axis = [motion.axis[0], c * motion.axis[1] - s * motion.axis[2], s * motion.axis[1] + c * motion.axis[2]];
+                }
+            } else {
+                value = motion.from.map(function (from, k) { return from + (motion.to[k] - from) * blend; });
+            }
             if (motion.kind === 'angles') {
                 command.angles = value;
             } else {
@@ -840,9 +1051,45 @@ function control(dt) {
     // What the thing does in the hand, as Havok has it.
     const moved = movedInHand();
     stats.slip = Math.max(stats.slip, moved.distance);
+    // How far the thing has turned about its own axis since the program
+    // began (rad), step by step, so that it counts whole turns.
+    const rotation = thing.mesh.rotationQuaternion;
+    if (stats.lastSpin) {
+        const step = stats.lastSpin.conjugate().multiply(rotation);
+        let angle = 2 * Math.atan2(step.y, step.w);
+        if (angle > Math.PI) {
+            angle -= 2 * Math.PI;
+        } else if (angle < -Math.PI) {
+            angle += 2 * Math.PI;
+        }
+        stats.spin += angle;
+    }
+    stats.lastSpin = rotation.clone();
+    // How far the fingers say that the roller has turned (rad), from their
+    // own joints: see `rolled` in grasp_programs.js.
+    if (task.step && task.step.op === 'orbit') {
+        const about = task.step.about;
+        const say = ['index', 'middle', 'ring'].map(function (name) {
+            const finger = fingerByName(name);
+            const tip = K.tip(finger.model, finger.q);
+            return [Math.atan2(tip[2] - about[1], tip[1] - about[0]), finger.q[1] + finger.q[2] + finger.q[3], finger.model.radius / thing.object.radius];
+        });
+        if (stats.lastSay) {
+            let total = 0;
+            say.forEach(function (now, k) {
+                total += (1 + now[2]) * (now[0] - stats.lastSay[k][0]) - now[2] * (now[1] - stats.lastSay[k][1]);
+            });
+            stats.expected += total / say.length;
+        }
+        stats.lastSay = say;
+    } else {
+        stats.lastSay = null;
+    }
     if (stats.slipForce === null && moved.drop > SLIP) {
-        const press = fingerByName('index').command.press;
-        stats.slipForce = press ? press.force : 0;
+        stats.slipForce = pressForce();
+    }
+    if (stats.lostForce === null && moved.drop > LOST) {
+        stats.lostForce = pressForce();
     }
     if (autoDemo && task.done) {
         demoWait += dt;
@@ -862,6 +1109,7 @@ function nextStage() {
     }
     const index = SCENARIOS.findIndex(function (entry) { return entry.key === scenario; });
     scenario = SCENARIOS[(index + 1) % SCENARIOS.length].key;
+    manual = { force: 0, mass: 0, friction: 0 };
     resetSimulation(true);
 }
 
@@ -891,6 +1139,29 @@ function updateDisplay() {
     });
 }
 
+// The two lines of numbers over the picture: what this stage is about.
+function hudRows(moved, forces) {
+    const held = stats.reference ? (moved.distance * 1000).toFixed(1) + ' mm' : '--';
+    const wrist = (Math.round(hand.wristAngles[0] / DEG) || 0) + ' deg';
+    if (scenario === 'power') {
+        return [['The wrist has turned', wrist], ['The can has moved in the hand', held]];
+    }
+    if (scenario === 'pinch') {
+        return [['The index presses with', forces.index !== undefined ? forces.index.toFixed(1) + ' N' : '--'], ['The cube has moved in the hand', held]];
+    }
+    if (scenario === 'tripod') {
+        return [['The wrist has turned', wrist], ['The ball has turned in the hand', stats.reference ? moved.turned.toFixed(0) + ' deg' : '--']];
+    }
+    if (scenario === 'limit') {
+        const press = pressForce();
+        return [
+            stats.lostForce !== null ? ['The cube was lost at', stats.lostForce.toFixed(2) + ' N'] : ['Two fingers press with', press === null ? '--' : press.toFixed(2) + ' N'],
+            ['Friction needs', leastForce().toFixed(2) + ' N']
+        ];
+    }
+    return [['The roller has turned', (Math.round(stats.spin / DEG) || 0) + ' deg'], ['The fingers say', (Math.round(stats.expected / DEG) || 0) + ' deg']];
+}
+
 function updateReadouts() {
     updateDisplay();
     const text = function (id, value) {
@@ -910,8 +1181,13 @@ function updateReadouts() {
     text('wrist', (hand.wristAngles[0] / DEG).toFixed(1) + ' / ' + (hand.wristAngles[1] / DEG).toFixed(1) + ' deg');
     text('hud-stage', autoDemo ? 'Stage ' + (stage + 1) + ' of ' + SCENARIOS.length + ': ' + scenarioSettings().name : scenarioSettings().name);
     text('hud-say', task.state === 'FAILED' ? 'Failed: ' + task.failure + '.' : scenarioSettings().say);
-    text('hud-force', forces.index !== undefined ? forces.index.toFixed(1) + ' N' : '--');
-    text('hud-moved', stats.reference ? (moved.distance * 1000).toFixed(1) + ' mm' : '--');
+    const rows = hudRows(moved, forces);
+    text('hud-first-label', rows[0][0]);
+    text('hud-force', rows[0][1]);
+    text('hud-second-label', rows[1][0]);
+    text('hud-moved', rows[1][1]);
+    text('spin', (stats.spin / DEG).toFixed(1) + ' / ' + (stats.expected / DEG).toFixed(1) + ' deg');
+    text('least', scenario === 'limit' ? leastForce().toFixed(2) + ' N / ' + (stats.lostForce !== null ? stats.lostForce.toFixed(2) + ' N' : '--') : '--');
     text('time', (physicsTicks * TIME_STEP).toFixed(1) + ' s');
     document.getElementById('run').disabled = autoDemo || task.busy;
 }
@@ -972,6 +1248,7 @@ function resetSimulation(keepRuns) {
         const shape = entry.body.shape;
         entry.body.dispose();
         shape.dispose();
+        entry.parts.forEach(function (part) { part.dispose(); });
     });
     ground.dispose();
     stand.aggregate.dispose();
@@ -985,8 +1262,25 @@ function resetSimulation(keepRuns) {
     syncControls();
 }
 
+// The sliders show what the grasp is run with: what the stage has, until
+// they are moved.
+function showSliders(values) {
+    const force = gripForce();
+    const mass = manual.mass || P.objects[scenarioSettings().object].mass;
+    document.getElementById('force').disabled = force === null;
+    document.getElementById('force-value').textContent = force === null ? 'the fingers close until they stop' : force.toFixed(1) + ' N';
+    document.getElementById('mass-value').textContent = (mass * 1000).toFixed(0) + ' g';
+    document.getElementById('friction-value').textContent = fingerFriction().toFixed(2);
+    if (values) {
+        document.getElementById('force').value = force === null ? 0 : force;
+        document.getElementById('mass').value = mass * 1000;
+        document.getElementById('friction').value = fingerFriction();
+    }
+}
+
 function syncControls() {
     document.getElementById('scenario').value = scenario;
+    showSliders(true);
     document.getElementById('shapes').checked = shapesVisible;
     document.getElementById('pause').textContent = 'Pause';
     setDemo(autoDemo);
@@ -1004,7 +1298,21 @@ function setupControls() {
     }
     select.addEventListener('change', function (event) {
         scenario = event.target.value;
+        manual = { force: 0, mass: 0, friction: 0 };
         resetSimulation();
+    });
+    // A slider that is moved turns the Auto Demo off, and the grasp is run
+    // with what the sliders say.
+    [['force', 1], ['mass', 0.001], ['friction', 1]].forEach(function (entry) {
+        const input = document.getElementById(entry[0]);
+        input.addEventListener('input', function () {
+            manual[entry[0]] = Number(input.value) * entry[1];
+            showSliders(false);
+        });
+        input.addEventListener('change', function () {
+            autoDemo = false;
+            resetSimulation(true);
+        });
     });
     document.getElementById('run').addEventListener('click', function () {
         if (task.state !== 'IDLE') {
@@ -1024,6 +1332,8 @@ function setupControls() {
     document.getElementById('step').addEventListener('click', stepOnce);
     document.getElementById('reset').addEventListener('click', function () {
         autoDemo = true;
+        scenario = SCENARIOS[0].key;
+        manual = { force: 0, mass: 0, friction: 0 };
         resetSimulation();
     });
     syncControls();

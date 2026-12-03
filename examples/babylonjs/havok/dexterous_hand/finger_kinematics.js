@@ -93,8 +93,8 @@ const FingerKinematics = (function () {
         const axes = [f.turn, f.bend, f.bend, f.bend];
         const pivots = [finger.base, f.joints[0], f.joints[1], f.joints[2]];
         const M = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
-        // The knuckle is a ball that turns with joint 0.
-        M[0][0] += 0.4 * finger.masses[0] * finger.radius * finger.radius;
+        // The knuckle turns with joint 0.
+        M[0][0] += finger.knuckleInertia;
         for (let k = 0; k < 3; k++) {
             const mass = finger.masses[k + 1];
             const centre = add(f.joints[k], f.along[k], finger.lengths[k] / 2);

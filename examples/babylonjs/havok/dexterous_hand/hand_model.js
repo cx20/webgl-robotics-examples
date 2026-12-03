@@ -26,6 +26,13 @@ const HandModel = (function () {
     const torque = [0.6, 1.0, 0.6, 0.3].map(function (value) { return value * m * scale; });
     // Knuckle, proximal, middle and distal link (kg).
     const masses = [0.015, 0.030, 0.020, 0.015].map(function (value) { return value * m; });
+    // The moment of inertia of a knuckle (kg m^2), about every axis: that
+    // of the cross of the joint with what drives it, 30 times that of a ball
+    // of its size. A joint of Havok is as stiff as the lighter of its two
+    // bodies lets it be: with the knuckle as a ball of 15 g, a finger hung
+    // 1 mm to the side under its own weight, about the axis that the two
+    // hinges of the knuckle lock. With this inertia it is 0.2 mm.
+    const knuckleInertia = 1.2e-5 * m * scale * scale;
     const fingerLimits = limits([[-20, 20], [-15, 95], [0, 110], [0, 80]]);
     const finger = function (name, x, lengths, radius, group) {
         return {
@@ -33,7 +40,7 @@ const HandModel = (function () {
             base: [x * u, 96 * u, -4 * u],
             X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1],
             lengths: lengths.map(function (value) { return value * u; }),
-            radius: radius * u, masses: masses, limits: fingerLimits, torque: torque,
+            radius: radius * u, masses: masses, knuckleInertia: knuckleInertia, limits: fingerLimits, torque: torque,
             open: [0, 0.08, 0.10, 0.06]
         };
     };
@@ -46,7 +53,7 @@ const HandModel = (function () {
             base: [40 * u, 30 * u, 2 * u],
             X: [0, 0, 1], Y: [1, 0, 0], Z: [0, 1, 0],
             lengths: [40 * u, 32 * u, 22 * u],
-            radius: 9 * u, masses: masses, limits: limits([[0, 125], [-30, 80], [-10, 90], [-10, 90]]), torque: torque,
+            radius: 9 * u, masses: masses, knuckleInertia: knuckleInertia, limits: limits([[0, 125], [-30, 80], [-10, 90], [-10, 90]]), torque: torque,
             open: [50 * DEG, 0.10, 0.10, 0.10]
         },
         finger('index', 31.5, [42, 26, 18], 8, 1),
@@ -60,7 +67,10 @@ const HandModel = (function () {
     // as boxes: size and centre in the frame of the palm (the forearm in the
     // frame of the hand with the wrist at zero).
     const palm = { size: [84 * u, 82 * u, 22 * u], center: [0, 51 * u, -5 * u], mass: 0.40 * m };
-    const wristLink = { size: [34 * u, 16 * u, 20 * u], center: [0, 0, -5 * u], mass: 0.15 * m };
+    // The link of the wrist has a moment of inertia of its own too (kg m^2),
+    // 10 times that of its box: with that of the box the wrist gave way by
+    // half a degree under the weight of the hand.
+    const wristLink = { size: [34 * u, 16 * u, 20 * u], center: [0, 0, -5 * u], mass: 0.15 * m, inertia: 2e-4 * m * scale * scale };
     const forearm = { size: [56 * u, 150 * u, 40 * u], center: [0, -87 * u, -5 * u] };
     // The wrist: it turns about the forearm (y), and then it bends (x).
     const wrist = {
