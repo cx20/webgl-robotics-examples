@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/scara_robot/) | [`examples/babylonjs/havok/scara_robot/`](../../examples/babylonjs/havok/scara_robot/) | [`tests/scara_robot.js`](../../tests/scara_robot.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/scara_robot/) | [`examples/threejs/physx/scara_robot/`](../../examples/threejs/physx/scara_robot/) | [`tests/threejs-physx/scara_robot.js`](../../tests/threejs-physx/scara_robot.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/scara_robot/) | [`examples/playcanvas/ammojs/scara_robot/`](../../examples/playcanvas/ammojs/scara_robot/) | [`tests/playcanvas-ammojs/scara_robot.js`](../../tests/playcanvas-ammojs/scara_robot.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/scara_robot/) | [`examples/rhodonite/rapier/scara_robot/`](../../examples/rhodonite/rapier/scara_robot/) | [`tests/rhodonite-rapier/scara_robot.js`](../../tests/rhodonite-rapier/scara_robot.js) |
 
 A SCARA arm takes parts from a feeder with a suction cup and puts them on a
 pallet. Its shoulder and its elbow turn about vertical axes, a quill moves the
@@ -135,11 +136,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/scara_robot/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/scara_robot/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/scara_robot/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/scara_robot/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/scara_robot.js')).runScaraRobotTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/scara_robot.js')).runScaraRobotTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/scara_robot.js')).runScaraRobotTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/scara_robot.js')).runScaraRobotTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

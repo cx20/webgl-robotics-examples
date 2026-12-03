@@ -102,6 +102,70 @@ points:
   layer are joined by a D6 joint; its drive with the target 0 is the dry
   friction, with the limit given as an impulse per step. A wall of the cup is
   two boxes, upright and leaning, with the inner faces of the Babylon.js hull.
+- **The nine newer samples** (SCARA Robot to Dexterous Hand) keep the
+  engine-independent modules of the Babylon.js samples byte for byte; only
+  `index.html` and `index.js` are their own. Two samples change a module: the
+  Dual Arm Robot has `kinematics.js` and `inverse_kinematics.js` with
+  `LeftHanded.` in place of `BABYLON.` (see above), and the LiDAR Sensor has
+  its own calibration in `differential_drive.js`. Every robot is an
+  articulation.
+- **SCARA Robot.** The arm sags by less than 0.001 mm under its own weight
+  (Havok: 2.8 mm), so the test accepts any sag down to zero. The parts get 32
+  position iterations: with fewer they crept on each other's places. A part
+  placed on the pallet lies within 0.003 mm of its target. The heavy part at
+  12 kPa no longer tilts off the cup as with Havok, because the stiff arm puts
+  the cup exactly over its middle: centred, it is carried up with a gap of
+  4.7 mm under the cup; 2.6 mm off centre, it comes off as in the Babylon.js
+  sample.
+- **Stewart Platform.** The legs are prismatic joints of an articulation; six
+  D6 joints of PhysX, outside the articulation, tie them to the free plate. A
+  free ball on the plate tilted by 8 degrees rolls with 99.7% of the
+  acceleration of a rolling sphere, and keeps 99.3% of its energy.
+- **LiDAR Sensor.** The beams are PhysX ray casts. The round pillar is a
+  capsule, on whose true radius a ray ends; a beam that ends more than a set
+  distance away is cast again from near the surface, because PhysX solves the
+  ray in single precision and a long grazing ray lost up to 0.3 mm. Beams
+  agree with the shapes within 0.01 mm. On the normal lap the odometry ends
+  86 mm off (Havok: 143 mm) and the map covers 86% of the hall. The odometry
+  uses a rolling radius of 0.17966 m and a track width of 1.1552 m, as the
+  Mobile Robot does (Havok 0.1796 and 1.0812 m).
+- **Dual Arm Robot.** A velocity drive of PhysX with its usual damping does
+  not give way under load, and a Havok motor does. Each drive gets a finite
+  damping instead, calibrated on the Havok sample: the tool of arm B sits 8 mm
+  off its command at rest (Havok 8.9 mm), and the arms give 36 mm in all when
+  the grippers are pulled 60 mm apart.
+- **RRT Motion Planning.** The clearance is asked of PhysX with GJK distance
+  queries (EPA for bodies that overlap). A contact event of PhysX comes within
+  the contact offsets of two shapes, before they touch, so the bumper asks for
+  the distance before it calls a contact a touch.
+- **Impedance Control and Peg-in-Hole.** The velocity drives are switched off
+  and the joints take the torques of the controller. PhysX does not slow down
+  slow bodies in joints, so the weak gravity of the Babylon.js samples is not
+  needed: a free pendulum keeps its swing of 20.47 mrad for 4 s. The
+  articulation takes a virtual spring up to about 2 000 000 N/m. In Peg-in-Hole
+  a stuck contact appeared at the end of the chamfer: the persistent contact
+  manifold of PhysX held two corners of the peg on the plane of a chamfer face
+  0.47 mm past its end, the spring built up to 29 N, and the peg then dropped
+  at 0.2 m/s. Contacts there are rebuilt only after the bodies have moved by a
+  part of the margin of the hull. Each of the 32 wedges of the hole is
+  therefore three hulls, two of them skins of 2 mm under the chamfer and behind
+  the wall, whose faces end where they really end. The peg now goes in from
+  6 mm off with 11.9 N at most and drops at 0.086 m/s (Havok 10.8 N and
+  0.085 m/s). The hulls are cooked with every side kept.
+- **Dexterous Hand.** The hand uses the TGS solver with friction in every
+  iteration: with PGS the fingers that pressed on the can kept shaking at up
+  to 1.5 rad/s and the wrap never came to rest. TGS adds a little energy to a
+  free pendulum (20.0 to 31.9 mrad in 4 s), which the damping of the finger
+  controller, 80 to 300 1/s, far outweighs. Neighbouring pads overlap by up to
+  1.2 mm at the start, and the depenetration of PhysX kicked a joint to
+  58 rad/s; every link has a depenetration speed of 0.05 m/s. Of the Havok
+  workarounds, the weak gravity and the larger moment of inertia of the wrist
+  link are gone; the knuckles keep theirs, because the controller works out
+  its torques with them. PhysX holds better: the can moves 0.01 mm in the hand
+  (Havok 1.8 mm) and the ball of the tripod grasp turns by 0.6 degrees (Havok
+  21). The whole turn ends at 341 degrees for the 360 planned (Havok 363),
+  because the fingers go 80 to 87 degrees around the roller in each grasp, so
+  the test asks for 360 within 25 degrees.
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -139,6 +203,15 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [URDF Loader](../samples/urdf_loader.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/urdf_loader/), [`examples/threejs/physx/urdf_loader/`](../../examples/threejs/physx/urdf_loader/)
 - [Conveyor Belt](../samples/conveyor_belt.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/conveyor_belt/), [`examples/threejs/physx/conveyor_belt/`](../../examples/threejs/physx/conveyor_belt/)
 - [Fruit Sorting Robot](../samples/fruit_sorting_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/fruit_sorting_robot/), [`examples/threejs/physx/fruit_sorting_robot/`](../../examples/threejs/physx/fruit_sorting_robot/)
+- [SCARA Robot](../samples/scara_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/scara_robot/), [`examples/threejs/physx/scara_robot/`](../../examples/threejs/physx/scara_robot/)
+- [Cartesian Robot](../samples/cartesian_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cartesian_robot/), [`examples/threejs/physx/cartesian_robot/`](../../examples/threejs/physx/cartesian_robot/)
+- [Stewart Platform](../samples/stewart_platform.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/stewart_platform/), [`examples/threejs/physx/stewart_platform/`](../../examples/threejs/physx/stewart_platform/)
+- [LiDAR Sensor](../samples/lidar_sensor.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/lidar_sensor/), [`examples/threejs/physx/lidar_sensor/`](../../examples/threejs/physx/lidar_sensor/)
+- [Dual Arm Robot](../samples/dual_arm_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dual_arm_robot/), [`examples/threejs/physx/dual_arm_robot/`](../../examples/threejs/physx/dual_arm_robot/)
+- [RRT Motion Planning](../samples/rrt_motion_planning.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/rrt_motion_planning/), [`examples/threejs/physx/rrt_motion_planning/`](../../examples/threejs/physx/rrt_motion_planning/)
+- [Impedance Control](../samples/impedance_control.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/impedance_control/), [`examples/threejs/physx/impedance_control/`](../../examples/threejs/physx/impedance_control/)
+- [Peg-in-Hole](../samples/peg_in_hole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/peg_in_hole/), [`examples/threejs/physx/peg_in_hole/`](../../examples/threejs/physx/peg_in_hole/)
+- [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dexterous_hand/), [`examples/threejs/physx/dexterous_hand/`](../../examples/threejs/physx/dexterous_hand/)
 
 ## Validation
 
@@ -247,6 +320,20 @@ Forward Kinematics, Inverse Kinematics and Joint Motor Control stayed the same
 to the last digit; in Payload and Torque the overloaded arm now collapses
 further, as with Havok.
 
+The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+
+| Sample | Tests | Result |
+|:--|:--|:--|
+| SCARA Robot | 15 | PTP and LIN palletising placed every part within 0.003 mm; the standard cycle took 1.783 s for 1.773 s planned; ten simulated minutes, 107 placements, no failure |
+| Cartesian Robot | 15 | The gasket was drawn within 0.008 mm of its contour; with feed-forward the circle test lags 0.03 mm (0.018 m without); ten simulated minutes, 15 loops, no alarm |
+| Stewart Platform | 16 | The ride stays within 0.03 mm and 0.04 degrees of its pose; the ball is led round its circle within 9.4 mm; a free ball rolls with 99.7% of the ideal acceleration; ten simulated minutes, no failure |
+| LiDAR Sensor | 18 | 170 849 beams within 0.01 mm of the shapes; the normal lap took 47.5 s, with the odometry 86 mm off and the map 53 mm off on average; with low friction the robot hits the wall after 61.7 s |
+| Dual Arm Robot | 19 | The handover took 40.7 s with 0.5 mm of slip; the bar was carried 3.4 mm and 0.16 degrees off its plan; a weak grip, one arm alone and letting go too early fail as they should |
+| RRT Motion Planning | 16 | The three planned runs ended without a touch; without the planner the arm touches the wall; with no way open no path is found |
+| Impedance Control | 20 | A free pendulum keeps its swing (20.47 mrad, period 1.286 s for 1.286 s); the plate is pressed with 14.57 N by a soft spring of 14.57 N and 82.36 N by a stiff one; 5 000 000 N/m makes the arm shake, as it should |
+| Peg-in-Hole | 20 | From 6 mm off the peg goes in with 11.9 N at most and drops at 0.086 m/s; the search finds the hole 0.064 mm off its axis; the soft wrist takes a leaning peg in, the stiff one jams; 20 more tries all went in |
+| Dexterous Hand | 12 | Can 0.01 mm, cube 0.02 mm and ball 0.21 mm from where they were held; the cube is lost at 0.162 N, where friction needs 0.184 N; the roller turns 44.7 degrees for 44.0 planned, and 341 degrees in the whole turn |
+
 WebGPU, Firefox, Safari and mobile devices have not been validated with these
 samples.
 
@@ -273,6 +360,15 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/threejs-physx/urdf_loader.js')).runUrdfLoaderTests();
 (await import('../../../../tests/threejs-physx/conveyor_belt.js')).runConveyorBeltTests();
 (await import('../../../../tests/threejs-physx/fruit_sorting_robot.js')).runFruitSortingRobotTests();
+(await import('../../../../tests/threejs-physx/scara_robot.js')).runScaraRobotTests();
+(await import('../../../../tests/threejs-physx/cartesian_robot.js')).runCartesianRobotTests();
+(await import('../../../../tests/threejs-physx/stewart_platform.js')).runStewartPlatformTests();
+(await import('../../../../tests/threejs-physx/lidar_sensor.js')).runLidarSensorTests();
+(await import('../../../../tests/threejs-physx/dual_arm_robot.js')).runDualArmRobotTests();
+(await import('../../../../tests/threejs-physx/rrt_motion_planning.js')).runRrtMotionPlanningTests();
+(await import('../../../../tests/threejs-physx/impedance_control.js')).runImpedanceControlTests();
+(await import('../../../../tests/threejs-physx/peg_in_hole.js')).runPegInHoleTests();
+(await import('../../../../tests/threejs-physx/dexterous_hand.js')).runDexterousHandTests();
 ```
 
 [Back to the overview](../../README.md)

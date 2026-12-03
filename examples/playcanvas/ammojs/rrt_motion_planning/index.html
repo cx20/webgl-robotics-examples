@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PlayCanvas + Ammo.js RRT Motion Planning</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 330px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    output { font-variant-numeric: tabular-nums; }
+    .group { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 5px 0; }
+    .metric output { text-align: right; overflow-wrap: anywhere; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    input[type="number"] { width: 100%; padding: 7px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: white; font: inherit; margin-bottom: 12px; }
+    select, button { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; font: inherit; }
+    select, button { cursor: pointer; }
+    select { margin-bottom: 12px; }
+    input[type="range"] { width: 100%; margin: 0 0 12px; accent-color: #2563a6; }
+    button:hover, select:hover { background: #e8eff8; }
+    button:disabled, select:disabled, input:disabled { cursor: default; opacity: 0.55; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    label output { float: right; }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0; padding-left: 18px; }
+    .guide output { display: block; margin-top: 2px; font-weight: 600; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script src="arm_model.js?v=20261204a"></script>
+  <script src="collision_model.js?v=20261204a"></script>
+  <script src="rrt_planner.js?v=20261204a"></script>
+  <script src="path_processing.js?v=20261204a"></script>
+  <script src="planning_world.js?v=20261204a"></script>
+  <script src="task_state_machine.js?v=20261204a"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.3/build/playcanvas.mjs"
+      }
+    }
+  </script>
+  <script type="module" src="index.js?v=20261204a"></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="A robot arm plans a path around a wall, through a window and into a shelf with two growing trees, and follows it. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>RRT Motion Planning</strong>
+      <span>PlayCanvas + Ammo.js</span>
+      <span>RRT-Connect in joint space &middot; Shortcuts &middot; A path that the arm follows</span>
+    </div>
+  </main>
+  <aside aria-label="Motion planning controls">
+    <h1>RRT motion planning</h1>
+    <p id="status" role="status">Loading renderer and Ammo.js...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li>Two trees of random arm poses grow from the start (blue) and from the goal (orange). Where they meet, there is a path.</li>
+        <li>The path is shortened and rounded (green), and the arm follows it with its motors.</li>
+        <li>The planner tests boxes. Whether the arm really stays clear is measured in Ammo.js: its distance to the obstacles, and what it touches.</li>
+      </ol>
+      <span>Auto Demo stage</span>
+      <output id="demo-stage"></output>
+    </section>
+    <fieldset id="controls" disabled>
+      <section class="group" aria-label="Run">
+        <h2>Run</h2>
+        <div class="metric"><span>State</span><output id="state"></output></div>
+        <div class="metric"><span>Result</span><output id="result"></output></div>
+        <div class="metric"><span>Demo runs done / failed</span><output id="counts"></output></div>
+      </section>
+      <section class="group" aria-label="Planner">
+        <h2>Planner</h2>
+        <div class="metric"><span>Turns</span><output id="plan-turns"></output></div>
+        <div class="metric"><span>Nodes: start tree + goal tree</span><output id="plan-nodes"></output></div>
+        <div class="metric"><span>Poses tested for collisions</span><output id="plan-checks"></output></div>
+        <div class="metric"><span>Time spent planning</span><output id="plan-time"></output></div>
+        <div class="metric"><span>Path as found</span><output id="path-raw"></output></div>
+        <div class="metric"><span>Path after shortening</span><output id="path-short"></output></div>
+      </section>
+      <section class="group" aria-label="Arm">
+        <h2>Arm</h2>
+        <div class="metric"><span>On its path</span><output id="path-seconds"></output></div>
+        <div class="metric"><span>Nearest obstacle, by Ammo.js</span><output id="clearance"></output></div>
+        <div class="metric"><span>Nearest on the path</span><output id="clearance-least"></output></div>
+        <div class="metric"><span>Largest joint / tool error</span><output id="joint-error"></output></div>
+        <div class="metric"><span>Bumper contacts</span><output id="bumper"></output></div>
+      </section>
+      <section class="group" aria-label="Scenario">
+        <h2>Scenario</h2>
+        <label for="scenario">Scenario</label>
+        <select id="scenario"></select>
+        <label for="seed">Seed of the random numbers</label>
+        <input id="seed" type="number" min="1" max="999999" step="1">
+        <label for="margin">Margin of the planner around obstacles <output id="margin-value"></output></label>
+        <input id="margin" type="range" min="0" max="100" step="5">
+        <div class="buttons" style="grid-template-columns: 1fr; margin: 0 0 4px;">
+          <button id="run" type="button">Plan and Move</button>
+        </div>
+      </section>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="tree" type="checkbox" checked> Show Trees</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <div class="metric"><span>Simulation time</span><output id="time"></output></div>
+      <div class="buttons">
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <div class="buttons" style="grid-template-columns: 1fr;">
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, deg. A node of a tree is drawn where the tool point of
+      the arm would be in that pose. The planner is random: another seed gives another path, the
+      path is not the shortest one, and a planner that finds nothing has not shown that there
+      is no path.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>

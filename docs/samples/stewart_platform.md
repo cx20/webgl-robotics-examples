@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/stewart_platform/) | [`examples/babylonjs/havok/stewart_platform/`](../../examples/babylonjs/havok/stewart_platform/) | [`tests/stewart_platform.js`](../../tests/stewart_platform.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/stewart_platform/) | [`examples/threejs/physx/stewart_platform/`](../../examples/threejs/physx/stewart_platform/) | [`tests/threejs-physx/stewart_platform.js`](../../tests/threejs-physx/stewart_platform.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/stewart_platform/) | [`examples/playcanvas/ammojs/stewart_platform/`](../../examples/playcanvas/ammojs/stewart_platform/) | [`tests/playcanvas-ammojs/stewart_platform.js`](../../tests/playcanvas-ammojs/stewart_platform.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/stewart_platform/) | [`examples/rhodonite/rapier/stewart_platform/`](../../examples/rhodonite/rapier/stewart_platform/) | [`tests/rhodonite-rapier/stewart_platform.js`](../../tests/rhodonite-rapier/stewart_platform.js) |
 
 A plate stands on six legs that change their length. Together the legs move it
 in all six freedoms: forward, sideways and up, and roll, pitch and yaw. The
@@ -154,11 +155,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/stewart_platform/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/stewart_platform/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/stewart_platform/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/stewart_platform/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/stewart_platform.js')).runStewartPlatformTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/stewart_platform.js')).runStewartPlatformTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/stewart_platform.js')).runStewartPlatformTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/stewart_platform.js')).runStewartPlatformTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

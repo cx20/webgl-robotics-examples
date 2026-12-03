@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dual_arm_robot/) | [`examples/babylonjs/havok/dual_arm_robot/`](../../examples/babylonjs/havok/dual_arm_robot/) | [`tests/dual_arm_robot.js`](../../tests/dual_arm_robot.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dual_arm_robot/) | [`examples/threejs/physx/dual_arm_robot/`](../../examples/threejs/physx/dual_arm_robot/) | [`tests/threejs-physx/dual_arm_robot.js`](../../tests/threejs-physx/dual_arm_robot.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dual_arm_robot/) | [`examples/playcanvas/ammojs/dual_arm_robot/`](../../examples/playcanvas/ammojs/dual_arm_robot/) | [`tests/playcanvas-ammojs/dual_arm_robot.js`](../../tests/playcanvas-ammojs/dual_arm_robot.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dual_arm_robot/) | [`examples/rhodonite/rapier/dual_arm_robot/`](../../examples/rhodonite/rapier/dual_arm_robot/) | [`tests/rhodonite-rapier/dual_arm_robot.js`](../../tests/rhodonite-rapier/dual_arm_robot.js) |
 
 Two arms of the Pick and Place sample stand face to face and do two things
 that one arm cannot do: they hand a baton from one to the other in the air,
@@ -144,11 +145,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/dual_arm_robot/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/dual_arm_robot/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/dual_arm_robot/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/dual_arm_robot/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/dual_arm_robot.js')).runDualArmRobotTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/dual_arm_robot.js')).runDualArmRobotTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/dual_arm_robot.js')).runDualArmRobotTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/dual_arm_robot.js')).runDualArmRobotTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

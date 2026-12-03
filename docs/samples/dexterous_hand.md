@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/dexterous_hand/) | [`examples/babylonjs/havok/dexterous_hand/`](../../examples/babylonjs/havok/dexterous_hand/) | [`tests/dexterous_hand.js`](../../tests/dexterous_hand.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/dexterous_hand/) | [`examples/threejs/physx/dexterous_hand/`](../../examples/threejs/physx/dexterous_hand/) | [`tests/threejs-physx/dexterous_hand.js`](../../tests/threejs-physx/dexterous_hand.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dexterous_hand/) | [`examples/playcanvas/ammojs/dexterous_hand/`](../../examples/playcanvas/ammojs/dexterous_hand/) | [`tests/playcanvas-ammojs/dexterous_hand.js`](../../tests/playcanvas-ammojs/dexterous_hand.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dexterous_hand/) | [`examples/rhodonite/rapier/dexterous_hand/`](../../examples/rhodonite/rapier/dexterous_hand/) | [`tests/rhodonite-rapier/dexterous_hand.js`](../../tests/rhodonite-rapier/dexterous_hand.js) |
 
 A hand with four fingers and a thumb holds a can, a cube and a ball, and rolls
 a roller between its fingertips. Nothing is fixed to the hand: friction holds
@@ -186,11 +187,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/dexterous_hand/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/dexterous_hand/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/dexterous_hand/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/dexterous_hand/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/dexterous_hand.js')).runDexterousHandTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/dexterous_hand.js')).runDexterousHandTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/dexterous_hand.js')).runDexterousHandTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/dexterous_hand.js')).runDexterousHandTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

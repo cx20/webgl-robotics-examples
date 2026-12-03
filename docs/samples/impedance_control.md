@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/impedance_control/) | [`examples/babylonjs/havok/impedance_control/`](../../examples/babylonjs/havok/impedance_control/) | [`tests/impedance_control.js`](../../tests/impedance_control.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/impedance_control/) | [`examples/threejs/physx/impedance_control/`](../../examples/threejs/physx/impedance_control/) | [`tests/threejs-physx/impedance_control.js`](../../tests/threejs-physx/impedance_control.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/impedance_control/) | [`examples/playcanvas/ammojs/impedance_control/`](../../examples/playcanvas/ammojs/impedance_control/) | [`tests/playcanvas-ammojs/impedance_control.js`](../../tests/playcanvas-ammojs/impedance_control.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/impedance_control/) | [`examples/rhodonite/rapier/impedance_control/`](../../examples/rhodonite/rapier/impedance_control/) | [`tests/rhodonite-rapier/impedance_control.js`](../../tests/rhodonite-rapier/impedance_control.js) |
 
 The arm of the Pick and Place sample is driven by joint torques here, not by
 joint angles. The torques hold the arm against gravity and make its tool
@@ -188,11 +189,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/impedance_control/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/impedance_control/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/impedance_control/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/impedance_control/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/impedance_control.js')).runImpedanceControlTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/impedance_control.js')).runImpedanceControlTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/impedance_control.js')).runImpedanceControlTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/impedance_control.js')).runImpedanceControlTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rhodonite + Rapier LiDAR Sensor</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; font: 14px system-ui, sans-serif; color: #233247; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 330px; background: #f7f9fc; }
+    main { position: relative; min-width: 0; min-height: 0; }
+    #c { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+    #caption { position: absolute; left: 20px; top: 16px; pointer-events: none; }
+    #caption strong { display: block; font-size: 21px; }
+    #caption span { display: block; margin-top: 6px; color: #56677c; }
+    aside { padding: 20px; overflow-y: auto; border-left: 1px solid #d7dfe9; background: white; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 14px; margin: 0 0 10px; }
+    p { line-height: 1.5; }
+    #status { font-size: 12px; color: #52647b; overflow-wrap: anywhere; }
+    #error { color: #9f1239; background: #fff1f2; padding: 10px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; font-size: 12px; margin-bottom: 8px; }
+    output { font-variant-numeric: tabular-nums; }
+    .group { border-top: 1px solid #e3e8ef; padding: 14px 0; font-size: 12px; }
+    .metric { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 5px 0; }
+    .metric output { text-align: right; overflow-wrap: anywhere; }
+    .toggle { font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    select, button { width: 100%; padding: 9px; border: 1px solid #bac8d9; border-radius: 5px; color: inherit; background: #f3f6fa; font: inherit; }
+    select, button { cursor: pointer; }
+    select { margin-bottom: 12px; }
+    input[type="range"] { width: 100%; margin: 0 0 12px; accent-color: #2563a6; }
+    button:hover, select:hover { background: #e8eff8; }
+    button:disabled, select:disabled, input:disabled { cursor: default; opacity: 0.55; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    label output { float: right; }
+    #map { display: block; width: 100%; height: auto; border: 1px solid #bac8d9; border-radius: 5px; image-rendering: pixelated; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; color: #52647b; }
+    .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--dot); }
+    .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
+    .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
+    .guide ol { margin: 8px 0; padding-left: 18px; }
+    .guide output { display: block; margin-top: 2px; font-weight: 600; }
+    @media (max-width: 680px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+      aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; }
+      #caption { left: 12px; top: 10px; }
+      #caption strong { font-size: 17px; }
+    }
+  </style>
+  <script src="differential_drive.js?v=20261203a"></script>
+  <script src="lidar_world.js?v=20261203a"></script>
+  <script src="lidar_model.js?v=20261203a"></script>
+  <script src="occupancy_grid.js?v=20261203a"></script>
+  <script src="obstacle_avoidance.js?v=20261203a"></script>
+  <script src="task_state_machine.js?v=20261203a"></script>
+  <script type="importmap">{"imports":{"rhodonite":"https://cdn.jsdelivr.net/npm/rhodonite@0.27.0/dist/esm/index.js","rapier3d":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
+  <script type="module" src="index.js?v=20261203a"></script>
+</head>
+<body>
+  <main>
+    <canvas id="c" tabindex="0" aria-label="A mobile robot with a turning LiDAR drives around a hall, maps it and drives around what stands in its way. Drag to orbit, scroll to zoom."></canvas>
+    <div id="caption">
+      <strong>LiDAR Sensor / Mapping</strong>
+      <span>Rhodonite + Rapier</span>
+      <span>Ray casts &middot; Occupancy grid &middot; Obstacle avoidance</span>
+    </div>
+  </main>
+  <aside aria-label="LiDAR sensor controls">
+    <h1>LiDAR sensor</h1>
+    <p id="status" role="status">Loading WebGPU/WebGL 2 and Rapier...</p>
+    <p id="error" role="alert" hidden></p>
+    <section class="guide" aria-label="What this demo shows">
+      <strong>What this demo shows</strong>
+      <ol>
+        <li>A head that turns ten times a second fires 360 beams in a turn. Each beam is a ray of Rapier against the collision shapes.</li>
+        <li>The beams build a map of the hall, cell by cell, from where the wheel odometry says the robot is.</li>
+        <li>The robot finds its way around obstacles from that map alone. Without the LiDAR it drives into them.</li>
+      </ol>
+      <span>Auto Demo stage</span>
+      <output id="demo-stage"></output>
+    </section>
+    <fieldset id="controls" disabled>
+      <section class="group" aria-label="Map">
+        <h2>Map</h2>
+        <canvas id="map" width="482" height="442" role="img" aria-label="The occupancy grid: free cells pale, occupied cells dark, unknown cells grey."></canvas>
+        <div class="legend">
+          <span style="--dot: #10b981">Odometry pose</span>
+          <span style="--dot: #ef4444">True pose</span>
+          <span style="--dot: #8b5cf6">Route</span>
+        </div>
+        <div class="metric"><span>Occupied cells / free area</span><output id="map-cells"></output></div>
+        <div class="metric"><span>Cells off the true surface: mean / 95%</span><output id="map-error"></output></div>
+        <div class="metric"><span>Visible surface that is mapped</span><output id="map-coverage"></output></div>
+      </section>
+      <section class="group" aria-label="Lap">
+        <h2>Lap</h2>
+        <div class="metric"><span>State</span><output id="task-state"></output></div>
+        <div class="metric"><span>Lap time</span><output id="lap-time"></output></div>
+        <div class="metric"><span>Waypoints</span><output id="goal-progress"></output></div>
+        <div class="metric"><span>Steering</span><output id="steering"></output></div>
+        <div class="metric"><span>Room to the nearest mapped obstacle</span><output id="clearance"></output></div>
+        <div class="metric"><span>Bumper contacts</span><output id="bumper"></output></div>
+        <div class="metric"><span>Success / failure</span><output id="task-counts"></output></div>
+        <div class="metric"><span>Last failure</span><output id="task-failure"></output></div>
+      </section>
+      <section class="group" aria-label="LiDAR">
+        <h2>LiDAR</h2>
+        <div class="metric"><span>Head</span><output id="lidar-scans"></output></div>
+        <div class="metric"><span>Beams that came back</span><output id="lidar-returns"></output></div>
+        <div class="metric"><span>Nearest return</span><output id="lidar-nearest"></output></div>
+        <label for="noise" style="margin-top: 10px;">Range noise (standard deviation) <output id="noise-value"></output></label>
+        <input id="noise" type="range" min="0" max="50" step="1">
+        <label for="max-range">Maximum range <output id="max-range-value"></output></label>
+        <input id="max-range" type="range" min="3" max="12" step="0.5">
+        <label class="toggle"><input id="lidar" type="checkbox" checked> LiDAR ON / OFF</label>
+        <label class="toggle"><input id="correction" type="checkbox" checked> Motion correction</label>
+        <label class="toggle"><input id="truth" type="checkbox"> Map from the true pose</label>
+        <label class="toggle"><input id="avoidance" type="checkbox" checked> Obstacle avoidance</label>
+        <div class="buttons" style="grid-template-columns: 1fr;">
+          <button id="clear-map" type="button">Clear Map</button>
+        </div>
+      </section>
+      <section class="group" aria-label="Odometry">
+        <h2>Odometry</h2>
+        <div class="metric"><span>True X / Z / yaw</span><output id="physical-pose"></output></div>
+        <div class="metric"><span>Odometry X / Z / yaw</span><output id="odometry-pose"></output></div>
+        <div class="metric"><span>Odometry error</span><output id="pose-error"></output></div>
+      </section>
+      <section class="group" aria-label="Scenario and manual drive">
+        <h2>Scenario and manual drive</h2>
+        <label for="scenario">Scenario</label>
+        <select id="scenario"></select>
+        <label for="linear-speed">Linear speed <output id="linear-speed-value"></output></label>
+        <input id="linear-speed" type="range" min="-0.6" max="0.6" step="0.05">
+        <label for="angular-speed">Angular speed <output id="angular-speed-value"></output></label>
+        <input id="angular-speed" type="range" min="-1" max="1" step="0.05">
+      </section>
+      <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <label class="toggle"><input id="beams" type="checkbox" checked> Show Beams</label>
+      <label class="toggle"><input id="points" type="checkbox" checked> Show Scan Points</label>
+      <label class="toggle"><input id="floor-map" type="checkbox" checked> Show Map on the Floor</label>
+      <label class="toggle"><input id="odometry-display" type="checkbox" checked> Show Odometry / True Pose</label>
+      <label class="toggle"><input id="trail" type="checkbox" checked> Show Trail</label>
+      <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
+      <div class="metric"><span>Simulation time</span><output id="time"></output></div>
+      <div class="buttons">
+        <button id="pause" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <div class="buttons" style="grid-template-columns: 1fr;">
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </fieldset>
+    <p class="help">SI units: m, kg, s, rad/s. The distance of a beam is a ray cast of Rapier. The
+      range limits, the noise and the beams that do not come back are a model of the sensor;
+      no light is simulated. The robot does not correct its odometry with the scans, so the
+      map carries the drift of the wheels.</p>
+    <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
+    <noscript><p>JavaScript is required for this simulation.</p></noscript>
+  </aside>
+</body>
+</html>

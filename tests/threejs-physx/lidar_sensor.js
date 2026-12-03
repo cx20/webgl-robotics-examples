@@ -1,0 +1,594 @@
+// Run from the three.js + PhysX LiDAR Sensor sample's browser console; no test framework or build is required.
+// Ported from the Babylon.js test; `s` is the window.sample API of the page.
+export function runLidarSensorTests() {
+    const s = window.sample;
+    const results = [];
+    const W = LidarWorld;
+    const TIME_STEP = s.TIME_STEP;
+    const DEG = s.DEG;
+    const AXLE_OFFSET = s.AXLE_OFFSET;
+    const FINAL_TOLERANCE = s.FINAL_TOLERANCE;
+    const GRID = s.GRID;
+    const SCENARIOS = s.SCENARIOS;
+    function check(condition, message, details) {
+        if (!condition) {
+            throw new Error(message + (details === undefined ? '' : ' ' + JSON.stringify(details)));
+        }
+    }
+    function near(a, b, tolerance) {
+        return Math.abs(a - b) <= tolerance;
+    }
+    function advance(seconds, inspect) {
+        let elapsed = seconds;
+        for (let i = 0; i < Math.round(seconds / TIME_STEP); i++) {
+            s.world.step();
+            if (inspect && inspect(i) === true) {
+                elapsed = (i + 1) * TIME_STEP;
+                break;
+            }
+        }
+        s.updateReadouts();
+        return elapsed;
+    }
+    // A fresh scene of a scenario, with the Auto Demo on and nothing drawn of the shapes.
+    function resetFor(key) {
+        s.scenario = key;
+        s.resetSimulation();
+        s.setPhysicsShapes(false);
+    }
+    // Runs the lap of the Auto Demo to its end.
+    function lap(inspect) {
+        advance(160, function () {
+            if (inspect) {
+                inspect();
+            }
+            return s.task.done;
+        });
+    }
+    function odometryError() {
+        const pose = s.getPhysicalPose();
+        return Math.hypot(pose.x - s.odometry.x, pose.z - s.odometry.z);
+    }
+    // The centre of the robot disc: the place of the sensor.
+    function centre() {
+        const pose = s.getPhysicalPose();
+        return { x: pose.x - Math.sin(pose.yaw) * AXLE_OFFSET, z: pose.z - Math.cos(pose.yaw) * AXLE_OFFSET };
+    }
+    function counts() {
+        return s.counts();
+    }
+
+    s.stopLoop();
+    try {
+        // The hall as numbers: rays and distances that can be worked out by hand.
+        {
+            const rack = W.raycast({ x: 0, z: 2 }, 0, 10);
+            const pillar = W.raycast({ x: -3, z: -3.3 }, -Math.PI / 2, 10);
+            const side = Math.SQRT1_2;
+            const corner = W.raycast({ x: 4.5 - side, z: -4.0 + side }, -Math.PI / 4, 10);
+            const wall = W.raycast({ x: 0, z: 2 }, 30 * DEG, 10);
+            const outline = W.outline(0.025, 10, 75 * DEG);
+            const offSurface = Math.max.apply(null, outline.map(function (point) {
+                return W.distanceToSurface(point.x, point.z);
+            }));
+            // Nothing behind the wall across the corner can be seen from the route.
+            const hidden = outline.filter(function (point) {
+                return (point.x - 4.5) * side - (point.z + 4.0) * side > 0.11;
+            }).length;
+            check(rack.name === 'rack' && near(rack.distance, 1.6, 1e-9) && near(rack.cosine, 1, 1e-9) &&
+                pillar.name === 'pillar' && near(pillar.distance, 2.65, 1e-9) && near(pillar.cosine, 1, 1e-9) &&
+                corner.name === 'corner' && near(corner.distance, 0.9, 1e-9) && near(corner.cosine, 1, 1e-9) &&
+                wall.name === 'wall-far' && near(wall.distance, 6.5 / Math.cos(30 * DEG), 1e-9) &&
+                near(wall.cosine, Math.cos(30 * DEG), 1e-9) &&
+                W.raycast({ x: 0, z: 2 }, Math.PI, 1) === null &&
+                near(W.distanceToSurface(0, 2), 1.6, 1e-9) && near(W.distanceToSurface(4.9, -2), 0.1, 1e-9) &&
+                near(W.distanceToSurface(0, 0), 0.4, 1e-9) && near(W.distanceToSurface(0, -2.5), 0.45, 1e-9) &&
+                outline.length > 1500 && offSurface < 1e-9 && hidden === 0,
+            'The geometry of the hall is wrong.', [rack, pillar, corner, wall, outline.length, offSurface, hidden]);
+            results.push({ test: 'Geometry of the hall', outlinePoints: outline.length });
+        }
+
+        // The sensor model: when the beams fire, and what it reports.
+        {
+            const sensor = LidarModel.create({ noise: 0 });
+            let total = 0;
+            let ends = 0;
+            let ordered = true;
+            let fractions = true;
+            let expected = 0;
+            let perStep = [Infinity, -Infinity];
+            for (let i = 0; i < 120; i++) {
+                const beams = sensor.advance(TIME_STEP);
+                perStep = [Math.min(perStep[0], beams.length), Math.max(perStep[1], beams.length)];
+                for (const beam of beams) {
+                    ordered = ordered && beam.index === expected % 360 && near(beam.angle, 2 * Math.PI * beam.index / 360, 1e-12);
+                    fractions = fractions && beam.fraction > 0 && beam.fraction <= 1;
+                    expected++;
+                    total++;
+                    ends += beam.last ? 1 : 0;
+                }
+            }
+            // A step that does not divide the time between two beams.
+            const odd = LidarModel.create({ noise: 0 });
+            let oddTotal = 0;
+            let oddFractions = true;
+            for (let i = 0; i < 288; i++) {
+                for (const beam of odd.advance(1 / 144)) {
+                    oddTotal++;
+                    oddFractions = oddFractions && beam.fraction > 0 && beam.fraction <= 1;
+                }
+            }
+            check(total === 3600 && ends === 10 && ordered && fractions && perStep[0] === 30 && perStep[1] === 30 &&
+                Math.abs(oddTotal - 7200) <= 1 && oddFractions,
+            'The beams do not fire at their times.', [total, ends, ordered, fractions, perStep, oddTotal]);
+
+            const reports = [sensor.measure(null, 1), sensor.measure(10.5, 1), sensor.measure(0.1, 1),
+                sensor.measure(3, Math.cos(81 * DEG)), sensor.measure(3, Math.cos(79 * DEG))];
+            check(reports[0].range === null && reports[0].reason === 'range' && reports[1].reason === 'range' &&
+                reports[2].reason === 'near' && reports[3].reason === 'grazing' && reports[4].range === 3,
+            'The sensor reports the wrong thing.', reports);
+
+            const noisy = LidarModel.create({ noise: 0.01, seed: 7 });
+            const again = LidarModel.create({ noise: 0.01, seed: 7 });
+            const other = LidarModel.create({ noise: 0.01, seed: 8 });
+            let sum = 0;
+            let squares = 0;
+            let same = true;
+            let different = false;
+            const samples = 40000;
+            for (let i = 0; i < samples; i++) {
+                const value = noisy.measure(5, 1).range;
+                same = same && value === again.measure(5, 1).range;
+                different = different || value !== other.measure(5, 1).range;
+                sum += value - 5;
+                squares += (value - 5) * (value - 5);
+            }
+            const mean = sum / samples;
+            const deviation = Math.sqrt(squares / samples - mean * mean);
+            const half = LidarModel.between({ x: 0, z: 0, yaw: 3.1 }, { x: 2, z: 4, yaw: -3.1 }, 0.5);
+            const end = LidarModel.endpoint({ x: 1, z: 2, yaw: 0 }, Math.PI / 2, 3);
+            check(Math.abs(mean) < 0.0002 && near(deviation, 0.01, 0.0002) && same && different &&
+                near(half.x, 1, 1e-12) && near(half.z, 2, 1e-12) && near(Math.abs(DifferentialDrive.wrapAngle(half.yaw)), Math.PI, 1e-9) &&
+                near(end.x, -2, 1e-12) && near(end.z, 2, 1e-12),
+            'The noise or the pose of a beam is wrong.', [mean, deviation, same, different, half, end]);
+            results.push({ test: 'Sensor model', beamsPerSecond: total, noiseMeanMeters: mean, noiseDeviationMeters: deviation });
+        }
+
+        // The occupancy grid.
+        {
+            const small = OccupancyGrid.create({ minX: 0, minZ: 0, columns: 40, rows: 20, cell: 0.05 });
+            small.insertRay(0.125, 0.525, 1.515, 0.525, true);
+            const afterOne = [small.stateAt(2, 10), small.stateAt(10, 10), small.stateAt(30, 10), small.stateAt(10, 12)];
+            small.insertRay(0.125, 0.525, 1.515, 0.525, true);
+            const afterTwo = [small.stateAt(2, 10), small.stateAt(10, 10), small.stateAt(28, 10), small.stateAt(29, 10),
+                small.stateAt(30, 10), small.stateAt(31, 10)];
+            for (let i = 0; i < 30; i++) {
+                small.insertRay(0.125, 0.525, 1.515, 0.525, true);
+            }
+            const full = small.oddsAt(30, 10);
+            // The wall has gone: the beams now pass through the cell.
+            let passes = 0;
+            const states = [];
+            while (small.stateAt(30, 10) !== 'free' && passes < 40) {
+                small.insertRay(0.125, 0.525, 1.925, 0.525, true);
+                passes++;
+                states.push(small.stateAt(30, 10));
+            }
+            small.insertRay(-5, -5, 50, 50, true);
+            const diagonal = OccupancyGrid.create({ minX: 0, minZ: 0, columns: 40, rows: 40, cell: 0.05 });
+            diagonal.insertRay(0.025, 0.025, 1.525, 1.025, false);
+            const crossed = diagonal.counts();
+            check(JSON.stringify(afterOne) === JSON.stringify(['unknown', 'unknown', 'occupied', 'unknown']) &&
+                JSON.stringify(afterTwo) === JSON.stringify(['free', 'free', 'free', 'unknown', 'occupied', 'unknown']) &&
+                near(full, 3.5, 1e-6) && passes === 11 && states.indexOf('unknown') === 7 &&
+                small.stateOf(-1, -1) === 'unknown' && small.stateOf(1.525, 0.525) === 'free' &&
+                // A beam that crosses 30 columns and 20 rows touches 51 cells.
+                crossed.unknown === 1600,
+            'The grid does not add up the beams as it should.', [afterOne, afterTwo, full, passes, states, crossed]);
+            diagonal.insertRay(0.025, 0.025, 1.525, 1.025, false);
+            check(diagonal.counts().free === 51, 'A beam does not cross the cells on its line.', diagonal.counts());
+            results.push({ test: 'Occupancy grid', passesToForget: passes });
+        }
+
+        // The avoidance, on grids made by hand.
+        {
+            const make = function (fill) {
+                const hand = OccupancyGrid.create({ minX: -5.025, minZ: -5.025, columns: 201, rows: 201, cell: 0.05 });
+                fill(function (x, z) {
+                    for (let i = 0; i < 3; i++) {
+                        hand.insertRay(x, z, x, z, true);
+                    }
+                });
+                return hand;
+            };
+            const config = ObstacleAvoidance.defaults;
+            const reach = config.radius + config.margin;
+            const empty = ObstacleAvoidance.plan(make(function () {}), { x: 0, z: 0 }, 0, 0.3, 5, null);
+            // A wall 2 m ahead (toward -Z), from x = -2 to x = 0.5: the way is open on the +X side.
+            const wall = make(function (mark) {
+                for (let x = -2; x <= 0.5001; x += 0.05) {
+                    mark(x, -2);
+                }
+            });
+            const around = ObstacleAvoidance.plan(wall, { x: 0, z: 0 }, 0, 0, 5, null);
+            const short = ObstacleAvoidance.plan(wall, { x: 0, z: 0 }, 0, 0, 0.5, null);
+            const ring = ObstacleAvoidance.plan(make(function (mark) {
+                for (let a = 0; a < 360; a += 1) {
+                    mark(1.2 * Math.cos(a * DEG), 1.2 * Math.sin(a * DEG));
+                }
+            }), { x: 0, z: 0 }, 0, 0, 5, null);
+            // A post straight ahead: left and right cost the same, and the last choice decides.
+            const post = make(function (mark) { mark(0, -1.5); });
+            const left = ObstacleAvoidance.plan(post, { x: 0, z: 0 }, 0, 0, 5, 0.8);
+            const right = ObstacleAvoidance.plan(post, { x: 0, z: 0 }, 0, 0, 5, -0.8);
+            // direction(yaw) is (-sin, -cos): a negative yaw looks toward +X.
+            check(near(empty.direction, 0.3, 1e-12) && !empty.avoiding && empty.ahead === Infinity && empty.open === 72 &&
+                around.avoiding && around.direction < -0.3 && around.direction > -1.2 &&
+                near(around.ahead, 2 - reach, 0.03) && near(around.nearest, 2, 0.03) &&
+                near(short.direction, 0, 1e-12) && !short.avoiding && near(short.ahead, 2 - reach, 0.03) &&
+                ring.blocked && ring.direction === null && ring.open === 0 &&
+                left.direction > 0.3 && right.direction < -0.3 && near(left.direction, -right.direction, 1e-9),
+            'The avoidance does not choose its direction as it should.',
+            [empty.direction, around.direction, around.ahead, short.direction, ring.blocked, left.direction, right.direction]);
+            results.push({ test: 'Avoidance on hand-made maps', aroundDegrees: around.direction / DEG,
+                leftDegrees: left.direction / DEG, rightDegrees: right.direction / DEG });
+        }
+
+        // The robot is the one of the Mobile Robot sample, and the sensor stands on it.
+        {
+            resetFor('normal');
+            s.setDemo(false);
+            advance(1);
+            const frame = s.sensorFrame();
+            const pose = s.getPhysicalPose();
+            const estimate = s.estimatedSensorPose();
+            const odometry = s.odometry;
+            check(near(pose.x, W.start.x, 0.002) && near(pose.z, W.start.z, 0.002) && Math.abs(pose.yaw) < 0.002 &&
+                near(frame.origin.y, 0.65, 0.003) && near(frame.origin.x, pose.x, 0.002) &&
+                near(frame.origin.z, pose.z - AXLE_OFFSET, 0.002) &&
+                near(estimate.x, odometry.x - Math.sin(odometry.yaw) * AXLE_OFFSET, 1e-12) &&
+                near(estimate.z, odometry.z - Math.cos(odometry.yaw) * AXLE_OFFSET, 1e-12) &&
+                odometryError() < 0.002 && s.hall.bodies.length === W.shapes.length &&
+                s.world.bodies.length === 4 + 1 + W.shapes.length,
+            'The robot or the sensor is not where it should be.', [pose, frame.origin.asArray(), estimate, odometry,
+                s.world.bodies.length]);
+            results.push({ test: 'Robot and sensor', sensorHeightMeters: frame.origin.y });
+        }
+
+        // Every beam of a lap against the distance worked out from the shapes. Without noise the
+        // distance of a beam is the ray cast of PhysX and nothing else.
+        let normalLapSeconds;
+        {
+            resetFor('normal');
+            s.setRangeNoise(0);
+            const by = {};
+            let rays = 0;
+            let mismatch = 0;
+            let wrongGrazing = 0;
+            let grazing = 0;
+            let outOfRange = 0;
+            let ordered = true;
+            let lastTime = -1;
+            let lastIndex = -1;
+            s.rayObserver = function (ray) {
+                rays++;
+                ordered = ordered && ray.time > lastTime && ray.index === (lastIndex + 1) % 360;
+                lastTime = ray.time;
+                lastIndex = ray.index;
+                const hit = W.raycast(ray.pose, ray.pose.yaw + ray.angle, s.lidar.config.maxRange, s.currentShapes());
+                if (!hit || ray.truth === null) {
+                    mismatch += Boolean(hit) !== (ray.truth !== null) ? 1 : 0;
+                    outOfRange += ray.reason === 'range' ? 1 : 0;
+                    return;
+                }
+                const key = hit.name === 'crate' ? 'crate' : hit.name === 'pillar' ? 'pillar' : 'boxes';
+                by[key] = Math.max(by[key] || 0, Math.abs(ray.truth - hit.distance));
+                const flat = hit.cosine < Math.cos(s.lidar.config.grazing);
+                grazing += flat ? 1 : 0;
+                wrongGrazing += flat !== (ray.reason === 'grazing') ? 1 : 0;
+                // Without noise the sensor reports the distance of PhysX.
+                mismatch += !flat && ray.range !== ray.truth ? 1 : 0;
+            };
+            lap();
+            s.rayObserver = null;
+            normalLapSeconds = s.task.elapsed;
+            check(s.task.state === 'SUCCESS' && rays > 150000 && ordered && mismatch === 0 && wrongGrazing === 0 &&
+                grazing > 50 && outOfRange > 10 && by.boxes < 0.00005 && by.pillar < 0.00005 && by.crate < 0.0005 &&
+                s.scanCount === Math.floor(rays / 360),
+            'A beam is not the ray cast of PhysX.', [s.task.state, rays, ordered, mismatch, wrongGrazing, grazing, outOfRange, by,
+                s.scanCount]);
+            results.push({ test: 'Beams against the shapes', beams: rays, scans: s.scanCount,
+                largestDifferenceMillimeters: { boxes: by.boxes * 1000, pillar: by.pillar * 1000, crate: by.crate * 1000 },
+                tooFlat: grazing, outOfRange: outOfRange });
+        }
+
+        // The noise that is set is the noise that the beams have.
+        {
+            const measured = {};
+            for (const sigma of [0.01, 0.03]) {
+                resetFor('normal');
+                s.setRangeNoise(sigma);
+                let sum = 0;
+                let squares = 0;
+                let count = 0;
+                s.rayObserver = function (ray) {
+                    if (ray.range !== null) {
+                        sum += ray.range - ray.truth;
+                        squares += (ray.range - ray.truth) * (ray.range - ray.truth);
+                        count++;
+                    }
+                };
+                advance(15);
+                s.rayObserver = null;
+                const mean = sum / count;
+                measured[sigma] = { mean: mean, deviation: Math.sqrt(squares / count - mean * mean), count: count };
+                check(Math.abs(mean) < sigma * 0.02 && near(measured[sigma].deviation, sigma, sigma * 0.02),
+                    'The beams do not have the noise that is set.', measured);
+            }
+            results.push({ test: 'Range noise', measured: measured });
+        }
+
+        // The normal lap: once around the hall and around the pillar, from the map alone.
+        let normal;
+        {
+            resetFor('normal');
+            let clearance = Infinity;
+            let pillarSide = Infinity;
+            let worst = 0;
+            lap(function () {
+                const at = centre();
+                clearance = Math.min(clearance, W.distanceToSurface(at.x, at.z, s.currentShapes()));
+                worst = Math.max(worst, odometryError());
+                // How far the robot passes from the axis of the pillar.
+                pillarSide = Math.min(pillarSide, Math.hypot(at.x, at.z + 3.3));
+            });
+            const pose = s.getPhysicalPose();
+            normal = { seconds: s.task.elapsed, clearance: clearance, pillarDistance: pillarSide, worstOdometry: worst,
+                finalOdometry: odometryError(), finalYawDegrees: DifferentialDrive.wrapAngle(pose.yaw - s.odometry.yaw) / DEG,
+                goalError: Math.hypot(pose.x - W.start.x, pose.z - W.start.z), quality: s.mapQuality(), scans: s.scanCount };
+            check(s.task.state === 'SUCCESS' && normal.seconds < 60 && s.bumper.count === 0 &&
+                // The disc of the robot has a radius of 0.75 m around the sensor.
+                clearance > ObstacleAvoidance.defaults.radius && pillarSide > 0.35 + ObstacleAvoidance.defaults.radius &&
+                near(normal.seconds, normalLapSeconds, 3) && normal.finalOdometry < 0.4 &&
+                normal.goalError < normal.finalOdometry + FINAL_TOLERANCE + 0.02 &&
+                normal.quality.meanError < 0.09 && normal.quality.coverage > 0.6 && normal.quality.freeArea > 80,
+            'The normal lap did not go as it should.', normal);
+            results.push({ test: 'Normal lap', lapSeconds: normal.seconds, smallestClearanceMeters: clearance,
+                odometryErrorMeters: normal.finalOdometry, odometryYawErrorDegrees: normal.finalYawDegrees,
+                mapMeanErrorMeters: normal.quality.meanError, mapCoverage: normal.quality.coverage });
+
+            // The same lap again is the same lap.
+            resetFor('normal');
+            lap();
+            const again = s.getPhysicalPose();
+            check(near(s.task.elapsed, normal.seconds, 1e-9) && near(again.x, pose.x, 1e-6) && near(again.z, pose.z, 1e-6),
+                'The lap does not repeat.', [s.task.elapsed, normal.seconds, again, pose]);
+            results.push({ test: 'Repeatable lap', lapSeconds: s.task.elapsed });
+        }
+
+        // The sensor alone: the map drawn from the true pose, with and without the motion correction.
+        {
+            const drawn = {};
+            for (const correction of [true, false]) {
+                resetFor('normal');
+                s.mapWithTruth = true;
+                s.motionCorrection = correction;
+                lap();
+                drawn[correction ? 'corrected' : 'uncorrected'] = s.mapQuality();
+                check(s.task.state === 'SUCCESS', 'The lap with the true pose did not end.', s.task.lastFailure);
+            }
+            check(drawn.corrected.meanError < 0.03 && drawn.corrected.p95Error <= 0.0501 && drawn.corrected.coverage > 0.97 &&
+                drawn.uncorrected.meanError > 1.3 * drawn.corrected.meanError &&
+                drawn.uncorrected.cells > 1.15 * drawn.corrected.cells,
+            'The map from the true pose is not as good as the sensor allows.', drawn);
+            check(normal.quality.meanError > drawn.corrected.meanError,
+                'The map from the odometry is better than the map from the true pose.', [normal.quality, drawn.corrected]);
+            results.push({ test: 'Map from the true pose', corrected: drawn.corrected, uncorrected: drawn.uncorrected });
+        }
+
+        // The moved crate: a push slides the crate onto the route, the map follows and the robot
+        // goes around it.
+        {
+            resetFor('moved-crate');
+            const start = s.hall.crate.mesh.position;
+            const before = { x: start.x, z: start.z };
+            let seenBefore = false;
+            let offRoute = 0;
+            let clearance = Infinity;
+            lap(function () {
+                if (!s.kicked) {
+                    seenBefore = s.grid.occupiedNear(before.x - 0.3, before.z, 1);
+                }
+                const at = centre();
+                clearance = Math.min(clearance, W.distanceToSurface(at.x, at.z, s.currentShapes()));
+                if (s.goalIndex === 2 && Math.abs(at.z - 0.3) < 0.6) {
+                    offRoute = Math.max(offRoute, 3.3 - at.x);
+                }
+            });
+            const end = s.hall.crate.mesh.position;
+            const after = { x: end.x, z: end.z };
+            const result = { before: before, after: after, seenBefore: seenBefore,
+                oldPlace: s.grid.stateOf(before.x - 0.3, before.z),
+                oldPlaceOccupied: s.grid.occupiedNear(before.x - 0.3, before.z, 2),
+                newPlaceOccupied: s.grid.occupiedNear(after.x - 0.3, after.z, 4),
+                offRoute: offRoute, clearance: clearance, seconds: s.task.elapsed, bumper: s.bumper.count };
+            check(s.task.state === 'SUCCESS' && s.kicked && seenBefore && near(after.x, 3.8, 0.15) && near(after.z, before.z, 0.02) &&
+                !result.oldPlaceOccupied && result.newPlaceOccupied && s.bumper.count === 0 &&
+                // The crate stands on the route: the robot leaves the route by more than half its width.
+                offRoute > 0.5 && clearance > ObstacleAvoidance.defaults.radius,
+            'The map or the robot did not follow the crate.', result);
+            results.push({ test: 'Moved crate', crateSlideMeters: before.x - after.x, offRouteMeters: offRoute,
+                smallestClearanceMeters: clearance, lapSeconds: s.task.elapsed });
+        }
+
+        // Without the LiDAR there is no map, and the robot drives into the pillar.
+        {
+            resetFor('sensor-off');
+            lap();
+            check(s.task.state === 'FAIL' && s.task.lastFailure === 'Collision with the pillar' && s.scanCount === 0 &&
+                s.grid.counts().occupied === 0 && s.bumper.count >= 1 && s.goalIndex === 1,
+            'The robot did not drive into the pillar without its LiDAR.', [s.task.state, s.task.lastFailure, s.scanCount, s.bumper]);
+            results.push({ test: 'LiDAR off', failure: s.task.lastFailure, seconds: s.task.elapsed });
+        }
+
+        // On a slippery floor the odometry drifts, and the map with it.
+        {
+            resetFor('low-friction');
+            let worst = 0;
+            lap(function () {
+                worst = Math.max(worst, odometryError());
+            });
+            const quality = s.mapQuality();
+            check(s.task.done && worst > 5 * normal.worstOdometry && quality.meanError > 3 * normal.quality.meanError &&
+                quality.coverage < normal.quality.coverage,
+            'The slippery floor did not spoil the odometry and the map.', [s.task.state, worst, quality, normal]);
+            results.push({ test: 'Low friction', state: s.task.state, failure: s.task.lastFailure, seconds: s.task.elapsed,
+                worstOdometryMeters: worst, mapMeanErrorMeters: quality.meanError, mapCoverage: quality.coverage });
+        }
+
+        // Driven by hand, the robot pushes the crate, and the map shows the crate where it now is.
+        {
+            resetFor('normal');
+            s.setDemo(false);
+            // The crate first slides away from the wall, so that there is room to push it.
+            s.kickCrate();
+            advance(3);
+            const before = s.hall.crate.mesh.position;
+            const seconds = advance(60, function () {
+                const pose = s.getPhysicalPose();
+                const crate = s.hall.crate.mesh.position;
+                const error = DifferentialDrive.wrapAngle(Math.atan2(-(crate.x - pose.x), -(crate.z - pose.z)) - pose.yaw);
+                s.targetAngularSpeed = Math.max(-0.8, Math.min(0.8, 2 * error));
+                s.targetLinearSpeed = Math.abs(error) < 0.2 ? 0.4 : 0;
+                return LeftHanded.Vector3.Distance(crate, before) > 0.4;
+            });
+            s.targetLinearSpeed = 0;
+            s.targetAngularSpeed = 0;
+            advance(3);
+            const crate = s.hall.crate.mesh.position;
+            const moved = LeftHanded.Vector3.Distance(crate, before);
+            // The face of the crate that looks at the robot.
+            const pose = s.getPhysicalPose();
+            const toRobot = Math.hypot(pose.x - crate.x, pose.z - crate.z);
+            const face = { x: crate.x + (pose.x - crate.x) / toRobot * 0.3, z: crate.z + (pose.z - crate.z) / toRobot * 0.3 };
+            const shift = { x: s.odometry.x - pose.x, z: s.odometry.z - pose.z };
+            const bumper = s.bumper;
+            check(seconds < 60 && moved > 0.4 && bumper.count >= 1 && bumper.count < 20 && bumper.last === 'crate' &&
+                s.task.state === 'HOME' && near(before.x, 3.8, 0.15) &&
+                s.grid.occupiedNear(face.x + shift.x, face.z + shift.z, 3) && !s.grid.occupiedNear(before.x - 0.3, before.z, 1),
+            'The robot did not push the crate, or the map did not follow.', [seconds, moved, bumper, face, shift]);
+            results.push({ test: 'Crate pushed by hand', movedMeters: moved, driveSeconds: seconds });
+        }
+
+        // Pause, single steps and the switches of the sensor.
+        {
+            resetFor('normal');
+            advance(3);
+            s.setPaused(true);
+            const ticks = s.physicsTicks;
+            const fired = s.lidar.fired;
+            s.stepOnce();
+            s.stepOnce();
+            check(s.paused && !s.world.enabled && s.physicsTicks === ticks + 2 && s.lidar.fired === fired + 60,
+                'A step is not one tick of the physics.', [s.physicsTicks - ticks, s.lidar.fired - fired]);
+            s.setPaused(false);
+            s.setLidar(false);
+            const scans = s.scanCount;
+            advance(1);
+            check(s.scanCount === scans && s.world.enabled, 'The LiDAR kept on scanning when it was off.');
+            s.setLidar(true);
+            s.setMaxRange(4);
+            advance(1);
+            const longest = Math.max.apply(null, s.lastScan.filter(function (ray) { return ray.range !== null; })
+                .map(function (ray) { return ray.truth; }));
+            check(s.scanCount > scans && longest <= 4 && s.lastScan.stats.range > 50,
+                'The maximum range does not limit the beams.', [longest, s.lastScan.stats]);
+            s.clearMap();
+            check(s.grid.counts().unknown === GRID.columns * GRID.rows, 'Clear Map left cells behind.');
+            results.push({ test: 'Pause, step and switches', longestReturnMeters: longest });
+        }
+
+        // The physics does not depend on the frame rate of the display.
+        {
+            const runs = [];
+            for (const fps of [30, 60, 144]) {
+                resetFor('normal');
+                for (let frame = 0; frame < fps * 20; frame++) {
+                    s.advanceFrame(1000 / fps);
+                }
+                const pose = s.getPhysicalPose();
+                runs.push([s.physicsTicks, s.scanCount, s.goalIndex, pose.x, pose.z, pose.yaw, s.odometry.x, s.odometry.z,
+                    s.grid.counts().occupied]);
+            }
+            const frameError = Math.max.apply(null, runs.map(function (run) {
+                return Math.max.apply(null, run.map(function (value, index) {
+                    return Math.abs(value - runs[0][index]);
+                }));
+            }));
+            // 20 s are 2400 ticks, all of which PhysicsWorld.advance takes (the Babylon.js scene
+            // leaves out the one of the first frame), and 199 turns of the head.
+            check(frameError < 1e-9 && runs[0][0] === 2400 && runs[0][1] === 199, 'Physics depends on the render frame rate.', runs);
+            results.push({ test: '30 / 60 / 144 FPS', maxDifference: frameError });
+        }
+
+        // One loop of the Auto Demo: its five stages, one after the other.
+        {
+            resetFor('normal');
+            const fresh = JSON.stringify(counts());
+            const outcomes = [];
+            let seconds = 0;
+            for (let stage = 0; stage < SCENARIOS.length; stage++) {
+                check(s.scenario === SCENARIOS[stage].key && s.autoDemo && s.task.state === 'HOME',
+                    'The Auto Demo is not at the stage that it should be at.', [stage, s.scenario, s.task.state]);
+                seconds += advance(200, function () { return s.resetPending; });
+                outcomes.push(s.task.state + (s.task.lastFailure ? ': ' + s.task.lastFailure : ''));
+                // The page starts the next stage between two frames.
+                s.nextStage();
+                s.setPhysicsShapes(false);
+            }
+            check(JSON.stringify(outcomes) === JSON.stringify(['SUCCESS', 'SUCCESS', 'SUCCESS',
+                'FAIL: Collision with the wall', 'FAIL: Collision with the pillar']) &&
+                s.scenario === 'normal' && s.laps.successes === 3 && s.laps.failures === 2 && s.physicsTicks === 0 &&
+                JSON.stringify(counts()) === fresh && seconds < 260,
+            'The loop of the Auto Demo did not run as it should.', [outcomes, s.scenario, s.laps, seconds]);
+            results.push({ test: 'Auto Demo loop', outcomes: outcomes, loopSeconds: seconds });
+        }
+
+        // Show Physics Shapes draws every body, and Reset leaves nothing behind.
+        {
+            resetFor('normal');
+            s.setPhysicsShapes(true);
+            const bodies = s.world.bodies.length;
+            check(s.viewer.entries.size === bodies && bodies === 13, 'Not every body has a physics shape to draw.',
+                [s.viewer.entries.size, bodies]);
+            s.setPhysicsShapes(false);
+            check(s.viewer.entries.size === 0, 'The physics shapes were not hidden.');
+            const state = JSON.stringify(counts());
+            for (let i = 0; i < 10; i++) {
+                s.scenario = SCENARIOS[i % SCENARIOS.length].key;
+                s.resetSimulation();
+                s.setPhysicsShapes(i % 2 === 0);
+                advance(2);
+                s.setPhysicsShapes(false);
+                check(JSON.stringify(counts()) === state, 'Reset leaked objects.', [i, state, counts()]);
+            }
+            s.scenario = 'normal';
+            s.resetSimulation();
+            check(s.autoDemo && !s.paused && s.physicsTicks === 0 && s.shapesVisible && s.lidarEnabled && s.motionCorrection &&
+                !s.mapWithTruth && s.avoidanceEnabled && s.rangeNoise === LidarModel.defaults.noise &&
+                s.maxRange === LidarModel.defaults.maxRange && s.task.state === 'HOME' && s.scanCount === 0 &&
+                s.grid.counts().occupied === 0 && document.getElementById('demo').checked &&
+                document.getElementById('shapes').checked && document.getElementById('lidar').checked &&
+                document.getElementById('scenario').value === 'normal' && document.getElementById('noise').value === '10',
+            'Reset did not restore the initial state.');
+            results.push({ test: 'Physics shapes and reset', bodies: bodies, counts: JSON.parse(state) });
+        }
+        console.table(results);
+        return results;
+    } finally {
+        s.rayObserver = null;
+        s.scenario = 'normal';
+        s.resetSimulation();
+        s.startLoop();
+    }
+}

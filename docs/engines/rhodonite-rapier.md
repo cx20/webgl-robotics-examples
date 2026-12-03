@@ -54,6 +54,110 @@ place.
   light surfaces of these samples. They are 1 mm outside the shape, so a mesh
   of the same size does not hide them. The shapes used to be translucent
   surfaces of the size of the meshes, which were not drawn at all.
+- **The nine newer samples** (SCARA Robot to Dexterous Hand) keep the
+  engine-independent modules of the Babylon.js samples byte for byte; only
+  `index.html` and `index.js` are their own. The LiDAR Sensor changes the
+  calibration in `differential_drive.js`, and the Dual Arm Robot takes
+  `kinematics.js` and `inverse_kinematics.js` from the Pick and Place port of
+  this stack, because the Babylon.js files need `BABYLON`. Their cylinders are
+  exact Rapier cylinders and their boxes cuboids, so the hulls of the Babylon.js
+  samples are not needed. In the SCARA Robot, the LiDAR Sensor and the Dual
+  Arm Robot the colliders combine friction by the smaller value, as Havok
+  does; Rapier takes the mean by default.
+- **Forces and torques stay.** A force or torque added to a Rapier body stays
+  until `resetForces` or `resetTorques`, and the two are separate.
+  `addForceAtPoint` adds a torque too: in the SCARA Robot the small torque of a
+  suction pull that was a little off centre grew from step to step until the
+  part rocked off the cup (12 to 14 degrees). Every step resets both.
+- **The velocity motor gives way.** A force-based velocity motor of Rapier
+  gives way under load by about 1 / (damping x step). The Z axis of the
+  Cartesian Robot sagged 0.49 mm under the 1 kg slide at a damping of 1e3 and
+  0.00005 mm at 1e6, which it uses.
+- **Chains of impulse joints converge slowly.** The arm of RRT Motion Planning
+  sagged 0.54 degrees at the shoulder with 20 x 2 iterations, and a joint that
+  was asked for 5.73 deg/s turned at 4.24; only more iterations helped (50 x 4:
+  0.13 degrees). Its servo therefore adds back the speed that a joint did not
+  reach, which brings the error at rest to 0.011 degrees. The legs of the
+  Stewart Platform stay 0.66 mm short of their command with 8 x 2 iterations
+  and 0.021 mm with 16 x 16, which it uses. The arms of the Dual Arm Robot
+  sagged 72 mm with 8 x 1 and 3.2 mm with 24 x 12 and a stiffer servo; the
+  multibody joints of rapier.js 0.21, which would solve a chain exactly, have
+  no motors.
+- **Soft contacts.** With the contact frequency of 30 Hz that Rapier takes by
+  default, the fingers of the Dual Arm Robot sank 10 mm into what they held,
+  and the ball of the Stewart Platform sank 0.4 mm into the plate, bobbed and
+  never came to rest. The Dual Arm Robot and Peg-in-Hole use 120 Hz,
+  Impedance Control, the Stewart Platform and the Dexterous Hand 240 Hz.
+- **Contact events.** Rapier reports when a contact starts and stops, within
+  its prediction distance of 2 cm, not in every step as Havok does; the
+  samples keep the pairs that touch, so that a touch that goes on counts in
+  every step. The planned paths of RRT Motion Planning keep 38 to 41 mm from
+  everything and give no event (Havok reported one up to 47 mm away).
+  `contactDist` of a contact was stale or wrong in three samples and is not
+  used.
+- **SCARA Robot.** A Rapier hull of the 16-sided cup made a contact with the
+  part that held four of its five points on one side, and the part tilted 12.6
+  degrees; the cup is an exact cylinder. A suction impulse given before the
+  step pressed the part only in the first substep (slip 5.3 mm); a force reset
+  in every step gives 0.19 mm. The arm sags 0.02 mm (Havok 2.8 mm), and the
+  heavy part at 12 kPa is carried up with a gap of 5.1 mm instead of tilting
+  off, as with PhysX.
+- **Cartesian Robot.** Rhodonite 0.27 uploads a texture pixel by pixel with
+  WebGL 2, and the whole sheet took 2.6 s; the page uploads the rectangle that
+  changed with `texSubImage2D` (a full redraw takes 190 ms).
+- **Stewart Platform.** A generic or prismatic joint of Rapier has one axis,
+  the same vector in the frames of both bodies, so the tubes and rods are made
+  without a rotation and their colliders and meshes are turned onto the leg.
+  On a slope of 1 degree the ball sinks 0.07 mm further into the plate while it
+  speeds up, which is 8% of the height it loses in 0.4 s, so the energy there
+  is checked against the height lost along the slope.
+- **LiDAR Sensor.** The beams are `castRayAndGetNormal` calls, within 0.004 mm
+  of the shapes. Rapier puts a new collider into its query tree only during a
+  step, so the scene takes a step of zero length when it is made. The
+  odometry uses a rolling radius of 0.1800 m and a track width of 1.038 m from
+  a straight run and a spin in place (Havok 0.1796 and 1.0812 m); the lap ends
+  49 mm off (Havok 143 mm). With low friction the robot hits the wall after
+  37.7 s (Havok 60.9 s).
+- **Dual Arm Robot.** A bar that both arms carry slides in the grippers when
+  the turn passes certain poses of the arms: 12 to 15 mm with 24 x 12
+  iterations, 8.6 and 6.7 mm with 24 x 24 (Havok 1.3 mm). The test allows 20
+  mm in the shared carry and in the out-of-sync runs, and 6 mm in the handover
+  (Babylon.js: 4 mm). One step takes 1.8 to 2 ms.
+- **Impedance Control and Peg-in-Hole.** The torques act on the child body of
+  each impulse joint and against its parent; Rapier does not slow slow bodies
+  down, so the weak gravity of the Babylon.js samples is not needed. With one
+  solver pass the position control of the plate pressed with 84 N instead of
+  267 N; the samples use 4 iterations of 16 passes. The arm takes a virtual
+  spring up to about 150 000 N/m, so the too-stiff stage uses 500 000 N/m.
+  Rapier keeps old contact points while bodies move little, and a peg that
+  slid past an edge stayed on an upward normal with 5 mm of room; the peg
+  rebuilds its contacts before every step. Rapier keeps a hull of any number
+  of sides, but its point and ray queries miss the faces of the wedges of the
+  hole by up to 3.4 mm, so the test reads the corners of the hulls back from
+  the engine. At 120 Hz every stage of Peg-in-Hole behaves and all 20 tries go
+  in; at 160 and 240 Hz one try in twenty caught where the chamfer meets the
+  wall. Peg-in-Hole presses harder than with Havok, and its test allows it:
+  230 N under position control (limit 250 N, Babylon.js 200 N), up to 34 N in
+  the tries (limit 40 N, Babylon.js 20 N), and a stiff wrist that jams with
+  38.4 N where the arm gives up at 40 N.
+- **Dexterous Hand.** The hand runs at the real gravity, and all six stages
+  run, but it holds less well than with Havok. A joint motor that a contact
+  holds still pushes with less than its torque limit, and with more the more
+  solver passes there are: a link of 8 g on a motor of 0.15 N m pressed on a
+  ball with 0.25 N at one pass, 0.97 N at 4, 3.6 N at 16 and its full 7.0 N
+  from 32. With 16 substeps of one pass the pads pressed with about 1 N (Havok
+  6 to 9.6 N) and the can was lost; the hand uses 4 substeps of 8 passes and a
+  contact frequency of 240 Hz, 0.39 ms for a step of 1/960 s. Adding torque
+  when a joint is too slow made the fingers shake. Wrapped round the can, with
+  every motor at its limit, the fingers let it creep by about 1.7 mm/s: it
+  moves 7.3 mm while the wrist turns down and 14.4 mm by the time it is back
+  (Havok 0.05 mm), and the test allows 10 and 20 mm. A pad on the 16-sided
+  roller often touches it at one point, so the roll turns the roller by 39
+  degrees where the fingers say 45 (Havok 48), it leans by 9.6 degrees, and the
+  whole turn ends at 319 degrees (Havok 363); the test allows 300 to 380
+  degrees and 30 from what the fingers say. The larger inertia of the wrist is
+  still needed (with its own the wrist sagged 0.31 degrees and the can was
+  lost); that of the knuckles is kept because `hand_model.js` uses it.
 
 ```text
 examples/
@@ -70,6 +174,7 @@ examples/
       pick_and_place/
       vacuum_gripper/
       tower_of_hanoi/
+      cube_solver_hand/
       delta_robot/
       mobile_robot/
       quadruped_robot/
@@ -77,6 +182,15 @@ examples/
       urdf_loader/
       conveyor_belt/
       fruit_sorting_robot/
+      scara_robot/
+      cartesian_robot/
+      stewart_platform/
+      lidar_sensor/
+      dual_arm_robot/
+      rrt_motion_planning/
+      impedance_control/
+      peg_in_hole/
+      dexterous_hand/
 ```
 
 ## Samples
@@ -101,6 +215,15 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [URDF Loader](../samples/urdf_loader.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/urdf_loader/), [`examples/rhodonite/rapier/urdf_loader/`](../../examples/rhodonite/rapier/urdf_loader/)
 - [Conveyor Belt](../samples/conveyor_belt.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/conveyor_belt/), [`examples/rhodonite/rapier/conveyor_belt/`](../../examples/rhodonite/rapier/conveyor_belt/)
 - [Fruit Sorting Robot](../samples/fruit_sorting_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/fruit_sorting_robot/), [`examples/rhodonite/rapier/fruit_sorting_robot/`](../../examples/rhodonite/rapier/fruit_sorting_robot/)
+- [SCARA Robot](../samples/scara_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/scara_robot/), [`examples/rhodonite/rapier/scara_robot/`](../../examples/rhodonite/rapier/scara_robot/)
+- [Cartesian Robot](../samples/cartesian_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cartesian_robot/), [`examples/rhodonite/rapier/cartesian_robot/`](../../examples/rhodonite/rapier/cartesian_robot/)
+- [Stewart Platform](../samples/stewart_platform.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/stewart_platform/), [`examples/rhodonite/rapier/stewart_platform/`](../../examples/rhodonite/rapier/stewart_platform/)
+- [LiDAR Sensor](../samples/lidar_sensor.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/lidar_sensor/), [`examples/rhodonite/rapier/lidar_sensor/`](../../examples/rhodonite/rapier/lidar_sensor/)
+- [Dual Arm Robot](../samples/dual_arm_robot.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dual_arm_robot/), [`examples/rhodonite/rapier/dual_arm_robot/`](../../examples/rhodonite/rapier/dual_arm_robot/)
+- [RRT Motion Planning](../samples/rrt_motion_planning.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/rrt_motion_planning/), [`examples/rhodonite/rapier/rrt_motion_planning/`](../../examples/rhodonite/rapier/rrt_motion_planning/)
+- [Impedance Control](../samples/impedance_control.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/impedance_control/), [`examples/rhodonite/rapier/impedance_control/`](../../examples/rhodonite/rapier/impedance_control/)
+- [Peg-in-Hole](../samples/peg_in_hole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/peg_in_hole/), [`examples/rhodonite/rapier/peg_in_hole/`](../../examples/rhodonite/rapier/peg_in_hole/)
+- [Dexterous Hand](../samples/dexterous_hand.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dexterous_hand/), [`examples/rhodonite/rapier/dexterous_hand/`](../../examples/rhodonite/rapier/dexterous_hand/)
 
 ## Validation
 
@@ -119,6 +242,20 @@ on WebGL 2.
 | URDF / Conveyor / Sorting | Three URDF models parsed and moved with mass/COM/inertia; fixed descendants merge into movable bodies, and massless-intermediate, limitless-continuous and rotated-prismatic-frame cases were checked. SCARA wrote the whole "hello" (1.62 m of line) with 739 ink points and no gap above 1.3 mm, and a second text on top by moving the oldest of its 1200 points; conveyor delivered 6 boxes with 2.0 mm mean station error and identical 30/60/144 FPS stepping; normal sorting produced 9 correct fruit, no wrong bin, 3.7 mm platform error and physical 5.11° / 109.99° shoulder stops |
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
 | Physics shapes (WebGL 2) | In all 17 samples every collider, and every part of a compound collider, has a wireframe of its size at its place: 5 to 88 shapes for each sample, the floor included. The largest difference is 1.8 mm, of which 1 mm is the distance of the lines from the shape. The switch hides all of them |
+
+The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+
+| Sample | Tests | Result |
+|:--|:--|:--|
+| SCARA Robot | 15 | PTP and LIN palletising placed the parts within 0.4 mm with 0.19 mm of slip on the cup; ten simulated minutes, 107 placements, no failure |
+| Cartesian Robot | 16 | The gasket was drawn within 0.05 mm of its contour; with feed-forward the circle test lags 0.05 mm; ten simulated minutes, 15 loops, no alarm |
+| Stewart Platform | 17 | The ride stays within 0.11 mm and 0.03 degrees; the ball is led round its circle within 9.8 mm; a free ball rolls with 99.9% of the ideal acceleration on 8 degrees |
+| LiDAR Sensor | 18 | 171 869 beams within 0.004 mm of the shapes; the normal lap took 47.5 s, with the odometry 49 mm off and the map 25 mm off on average |
+| Dual Arm Robot | 19 | The handover slipped 4.6 mm at most and the shared carry 15 mm (Havok 1.3 mm); one arm alone, a weak grip and letting go too early fail as they should |
+| RRT Motion Planning | 17 | 1500 poses for each scene: the model is never less careful than Rapier; the three planned runs end within 0.8 mm of the goal without a touch |
+| Impedance Control | 20 | A free pendulum swings with 1.2868 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.15 N by a stiff one |
+| Peg-in-Hole | 20 | From 6 mm off the peg goes in with 13.2 N at most; the search finds the hole 0.28 mm off; 20 more tries all went in, with 34 N at most |
+| Dexterous Hand | 12 | All six stages end DONE; the pinch presses with 3.000 and 2.985 N; the can slides 14.4 mm in the hand (Havok 0.05 mm) and the whole turn reaches 319 degrees; with a friction of 0.2, 0.3 N lose the cube and 1.5 N hold it |
 
 The Rhodonite Hanoi UI exposes the validated three-disk physical task; its
 engine-independent solver is checked from one to five disks. The 4/5-disk
@@ -150,6 +287,15 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/rhodonite-rapier/urdf_loader.js')).runUrdfLoaderTests();
 (await import('../../../../tests/rhodonite-rapier/conveyor_belt.js')).runConveyorBeltTests();
 (await import('../../../../tests/rhodonite-rapier/fruit_sorting_robot.js')).runFruitSortingRobotTests();
+(await import('../../../../tests/rhodonite-rapier/scara_robot.js')).runScaraRobotTests();
+(await import('../../../../tests/rhodonite-rapier/cartesian_robot.js')).runCartesianRobotTests();
+(await import('../../../../tests/rhodonite-rapier/stewart_platform.js')).runStewartPlatformTests();
+(await import('../../../../tests/rhodonite-rapier/lidar_sensor.js')).runLidarSensorTests();
+(await import('../../../../tests/rhodonite-rapier/dual_arm_robot.js')).runDualArmRobotTests();
+(await import('../../../../tests/rhodonite-rapier/rrt_motion_planning.js')).runRrtMotionPlanningTests();
+(await import('../../../../tests/rhodonite-rapier/impedance_control.js')).runImpedanceControlTests();
+(await import('../../../../tests/rhodonite-rapier/peg_in_hole.js')).runPegInHoleTests();
+(await import('../../../../tests/rhodonite-rapier/dexterous_hand.js')).runDexterousHandTests();
 ```
 
 [Back to the overview](../../README.md)

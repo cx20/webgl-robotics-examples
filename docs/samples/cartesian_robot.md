@@ -5,8 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cartesian_robot/) | [`examples/babylonjs/havok/cartesian_robot/`](../../examples/babylonjs/havok/cartesian_robot/) | [`tests/cartesian_robot.js`](../../tests/cartesian_robot.js) |
-
-This sample exists for Babylon.js + Havok so far.
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cartesian_robot/) | [`examples/threejs/physx/cartesian_robot/`](../../examples/threejs/physx/cartesian_robot/) | [`tests/threejs-physx/cartesian_robot.js`](../../tests/threejs-physx/cartesian_robot.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cartesian_robot/) | [`examples/playcanvas/ammojs/cartesian_robot/`](../../examples/playcanvas/ammojs/cartesian_robot/) | [`tests/playcanvas-ammojs/cartesian_robot.js`](../../tests/playcanvas-ammojs/cartesian_robot.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cartesian_robot/) | [`examples/rhodonite/rapier/cartesian_robot/`](../../examples/rhodonite/rapier/cartesian_robot/) | [`tests/rhodonite-rapier/cartesian_robot.js`](../../tests/rhodonite-rapier/cartesian_robot.js) |
 
 A gantry with three linear axes runs a program in G-code and draws its path on
 a plate. The kinematics of such a machine are trivial: the positions of the
@@ -129,11 +130,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/cartesian_robot/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/cartesian_robot/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/cartesian_robot/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/cartesian_robot/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/cartesian_robot.js')).runCartesianRobotTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/cartesian_robot.js')).runCartesianRobotTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/cartesian_robot.js')).runCartesianRobotTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/cartesian_robot.js')).runCartesianRobotTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)
