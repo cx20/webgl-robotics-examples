@@ -135,7 +135,7 @@ function reportError(error) {
 
 function createMaterials() {
     Object.assign(materials, {
-        floor: material(device, '#e2e8f0'),
+        floor: material(device, '#8c96a3'),
         base: material(device, '#48576b'),
         j1: material(device, '#387ace'),
         j2: material(device, '#e89538'),

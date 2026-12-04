@@ -105,13 +105,13 @@ function gravityTorque(angle) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#e2e8f0');
+    materials.floor = material(device, '#8c96a3');
     materials.post = material(device, '#48576b');
     materials.reference = material(device, '#1f2733');
     materials.hub = material(device, '#d4dce6');
     materials.load = material(device, '#3f4a5a');
     materials.shape = material(device, '#ffffff', { wireframe: true });
-    materials.grid = material(device, '#bac7d8');
+    materials.grid = material(device, '#a3b1c2');
     JointControl.MODES.forEach(function (mode) {
         materials[mode.key] = material(device, COLORS[mode.key]);
     });

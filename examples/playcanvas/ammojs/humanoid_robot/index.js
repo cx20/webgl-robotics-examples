@@ -137,7 +137,7 @@ function createJoint(root, name, pivot, entityA, entityB, options) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#d7e0e6');
+    materials.floor = material(device, '#8c96a3');
     materials.shell = material(device, '#294258');
     materials.trim = material(device, '#e6eff4');
     materials.left = material(device, '#327ca0');
@@ -145,7 +145,7 @@ function createMaterials() {
     materials.support = material(device, '#27836f');
     materials.com = material(device, '#ac287b');
     materials.interval = material(device, '#167856');
-    materials.grid = material(device, '#a2b5c2');
+    materials.grid = material(device, '#a3b1c2');
 }
 
 function createOrbitCamera(target, radius) {

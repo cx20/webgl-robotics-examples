@@ -1231,7 +1231,7 @@ function createWorld() {
     }
     const gridGeometry = new THREE.BufferGeometry();
     gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    group.add(new THREE.LineSegments(gridGeometry, new THREE.LineBasicMaterial({ color: 0xbac7d8 })));
+    group.add(new THREE.LineSegments(gridGeometry, new THREE.LineBasicMaterial({ color: 0xa3b1c2 })));
     hand = createHand();
     floor = world.addStatic('floor', new THREE.Vector3(0, -0.05, 0), new THREE.Quaternion(),
         [{ type: 'box', size: [12, 0.10, 12], friction: 0.8, group: GROUP.world, mask: GROUP.cube }]);

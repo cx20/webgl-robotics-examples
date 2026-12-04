@@ -194,7 +194,7 @@ function commandAngles() {
 
 function createMaterials() {
     Object.assign(materials, {
-        floor: material(device, '#e2e8f0'),
+        floor: material(device, '#8c96a3'),
         base: material(device, '#48576b'),
         j1: material(device, '#387ace'),
         j2: material(device, '#e89538'),
@@ -204,7 +204,7 @@ function createMaterials() {
         j6: material(device, '#c77f16'),
         tool: material(device, '#65758c'),
         shape: material(device, '#ffffff', { wireframe: true }),
-        grid: material(device, '#bac7d8'),
+        grid: material(device, '#a3b1c2'),
         palm: material(device, '#f0b429'),
         left: material(device, '#f2c94c'),
         right: material(device, '#41b6c4'),

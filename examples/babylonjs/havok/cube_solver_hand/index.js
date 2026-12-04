@@ -1328,7 +1328,7 @@ function createScene() {
     const ground = BABYLON.MeshBuilder.CreateBox('floor', { width: 6, height: 0.10, depth: 6 }, currentScene);
     ground.position.y = -0.05;
     ground.rotationQuaternion = BABYLON.Quaternion.Identity();
-    ground.material = material('floor-material', '#e2e8f0', currentScene);
+    ground.material = material('floor-material', '#636b76', currentScene);
     ground.receiveShadows = true;
     const groundAggregate = hullBody(ground, { mass: 0, friction: 0.8, group: GROUP.world, collide: GROUP.cube },
         null, currentScene);
@@ -1338,7 +1338,7 @@ function createScene() {
         lines.push([new BABYLON.Vector3(-3, 0.002, i / 2), new BABYLON.Vector3(3, 0.002, i / 2)]);
     }
     const grid = BABYLON.MeshBuilder.CreateLineSystem('grid-half-m', { lines: lines }, currentScene);
-    grid.color = BABYLON.Color3.FromHexString('#bac7d8');
+    grid.color = BABYLON.Color3.FromHexString('#a3b1c2');
     grid.isPickable = false;
 
     physicsViewer = null;

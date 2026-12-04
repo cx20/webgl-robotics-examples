@@ -570,7 +570,7 @@ function createScene() {
     floor.position.y = -50 * U;
     floor.rotationQuaternion = BABYLON.Quaternion.Identity();
     // Only the floor takes shadows: a body that took them was shaded by itself.
-    floor.material = material('floor-material', '#8c96a3', currentScene);
+    floor.material = material('floor-material', '#636b76', currentScene);
     floor.receiveShadows = true;
     ground = new BABYLON.PhysicsAggregate(floor, BABYLON.PhysicsShapeType.CONVEX_HULL, { mass: 0, friction: 0.8, restitution: 0 }, currentScene);
     ground.shape.filterMembershipMask = GROUP.world;

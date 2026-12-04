@@ -312,7 +312,7 @@ function createArm(currentScene, shadow, angles) {
 
 // What stands around the arm: a static Havok body for every obstacle.
 function createObstacles(currentScene, shadow) {
-    const colors = { floor: '#8c96a3', wall: '#7b8aa0', shelf: '#b0854a' };
+    const colors = { floor: '#636b76', wall: '#7b8aa0', shelf: '#b0854a' };
     const list = [];
     const names = new Map();
     for (const obstacle of world().obstacles) {

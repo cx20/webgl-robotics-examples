@@ -121,7 +121,7 @@ function createHalfMetreGrid() {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xbac7d8 })));
+    group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xa3b1c2 })));
 }
 
 // The machine is one articulation of PhysX on the fixed bed: the bridge slides

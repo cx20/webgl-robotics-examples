@@ -158,8 +158,8 @@ function alignX(direction) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#e2e8f0');
-    materials.grid = material(device, '#bac7d8');
+    materials.floor = material(device, '#8c96a3');
+    materials.grid = material(device, '#a3b1c2');
     materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.inkLine = material(device, INK_COLOR);
     for (const entry of Object.entries(JOINT_COLORS)) {

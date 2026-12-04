@@ -513,7 +513,7 @@ function createScene() {
     // The floor is darker than a light floor would be under the two lights,
     // and only the floor takes shadows: a body that took them was shaded by
     // itself.
-    ground.material = material('floor-material', '#8c96a3', currentScene);
+    ground.material = material('floor-material', '#636b76', currentScene);
     ground.receiveShadows = true;
     const groundAggregate = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.8, restitution: 0 }, currentScene);

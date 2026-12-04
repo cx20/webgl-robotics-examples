@@ -461,8 +461,8 @@ function freshStats() {
 
 function createMaterials() {
     materials.shape = material(device, '#ffffff', { wireframe: true });
-    materials.floor = material(device, '#e2e8f0');
-    materials.grid = material(device, '#bac7d8');
+    materials.floor = material(device, '#8c96a3');
+    materials.grid = material(device, '#a3b1c2');
 }
 
 // The floor, the grid, the lights and the camera stay when the machine is

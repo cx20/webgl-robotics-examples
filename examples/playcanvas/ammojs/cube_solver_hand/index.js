@@ -1443,8 +1443,8 @@ function stepPhysics(dt) {
 
 function createMaterials() {
     Object.assign(materials, {
-        floor: material(device, '#e2e8f0'),
-        grid: material(device, '#bac7d8'),
+        floor: material(device, '#8c96a3'),
+        grid: material(device, '#a3b1c2'),
         base: material(device, '#48576b'),
         palm: material(device, '#65758c'),
         cup: material(device, '#8091a7'),

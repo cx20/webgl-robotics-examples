@@ -191,7 +191,7 @@ function createJoint(root, name, type, pivot, options) {
 }
 
 function createMaterials() {
-    materials.ground = material(device, '#e2e8f0');
+    materials.ground = material(device, '#8c96a3');
     materials.chassis = material(device, '#387ace');
     materials.left = material(device, '#f2c94c');
     materials.right = material(device, '#41b6c4');
