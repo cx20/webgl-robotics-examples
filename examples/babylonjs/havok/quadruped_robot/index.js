@@ -436,7 +436,7 @@ function createScene() {
         width: 16, height: 0.5, depth: 16
     }, currentScene);
     ground.position.y = -0.25;
-    ground.material = material('ground-material', '#e2e8f0', currentScene);
+    ground.material = material('ground-material', '#636b76', currentScene);
     ground.receiveShadows = true;
     const groundAggregate = hullAggregate(
         ground, BABYLON.PhysicsShapeType.BOX,

@@ -448,7 +448,7 @@ function freshStats() {
 // close to the floor, and a software renderer that drops a line with one end
 // behind the camera then drops only the pieces there.
 function createFloor() {
-    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(6, 0.10, 6), material('#e2e8f0'));
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(6, 0.10, 6), material('#8c96a3'));
     floorMesh.position.y = -0.05;
     floorMesh.receiveShadow = true;
     group.add(floorMesh);
@@ -460,7 +460,7 @@ function createFloor() {
     }
     const gridGeometry = new THREE.BufferGeometry();
     gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    group.add(new THREE.LineSegments(gridGeometry, new THREE.LineBasicMaterial({ color: 0xbac7d8 })));
+    group.add(new THREE.LineSegments(gridGeometry, new THREE.LineBasicMaterial({ color: 0xa3b1c2 })));
     const body = world.addStatic('floor', new THREE.Vector3(0, -0.05, 0), new THREE.Quaternion(),
         [{ type: 'box', size: [6, 0.10, 6], friction: 0.8, group: GROUP.world, mask: GROUP.part,
             contactOffset: CONTACT_OFFSET }]);

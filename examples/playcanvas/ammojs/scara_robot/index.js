@@ -724,7 +724,7 @@ function createWorld() {
     marks = { begin: 0, planned: 0, cycle: null };
     vacuum = { on: false, pressure: VACUUM.pressure, level: 0, force: 0, part: null, lastPart: null, gap: 0 };
     floor = simpleBody('floor', 'box', [6, 0.10, 6], new V3(0, -0.05, 0), Quat.Identity(), {
-        mass: 0, friction: BULLET_FRICTION.floor, group: GROUP.world, mask: GROUP.part, color: '#e2e8f0'
+        mass: 0, friction: BULLET_FRICTION.floor, group: GROUP.world, mask: GROUP.part, color: '#8c96a3'
     });
     floor.mesh.render.castShadows = false;
     robot = createRobot();
@@ -1399,7 +1399,7 @@ function setupStage() {
         lines.push([new V3(i / 2, 0.002, -3), new V3(i / 2, 0.002, 3)]);
         lines.push([new V3(-3, 0.002, i / 2), new V3(3, 0.002, i / 2)]);
     }
-    createLines(app.root, 'grid-half-metre', lines, '#bac7d8');
+    createLines(app.root, 'grid-half-metre', lines, '#a3b1c2');
     orbit = setupOrbitCamera();
 }
 

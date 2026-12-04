@@ -367,7 +367,7 @@ function createScene() {
     const ground = BABYLON.MeshBuilder.CreateGround('ground', {
         width: 18, height: 18, subdivisions: 2
     }, currentScene);
-    ground.material = material('ground-material', '#e2e8f0', currentScene);
+    ground.material = material('ground-material', '#636b76', currentScene);
     ground.receiveShadows = true;
     // The ground is a flat plane: a box without thickness has no edges to
     // round, and no convex hull.

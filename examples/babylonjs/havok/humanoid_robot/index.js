@@ -213,7 +213,7 @@ function createScene() {
     shadow.usePercentageCloserFiltering = true;
     bodies = [];
     constraints = [];
-    const ground = box('Floor', 8, 0.2, 10, material('Floor', '#d7e0e6'));
+    const ground = box('Floor', 8, 0.2, 10, material('Floor', '#636b76'));
     ground.position.y = -0.1;
     ground.receiveShadows = true;
     ground.rotationQuaternion = BABYLON.Quaternion.Identity();
@@ -224,7 +224,7 @@ function createScene() {
         marks.push([new V(i / 2, 0.002, -4), new V(i / 2, 0.002, 4)]);
     }
     const grid = BABYLON.MeshBuilder.CreateLineSystem('Half-meter grid', { lines: marks }, scene);
-    grid.color = BABYLON.Color3.FromHexString('#a2b5c2');
+    grid.color = BABYLON.Color3.FromHexString('#a3b1c2');
 
     const shell = material('Shell', '#294258');
     const trim = material('Trim', '#e6eff4');

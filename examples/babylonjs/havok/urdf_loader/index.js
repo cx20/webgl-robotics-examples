@@ -607,7 +607,7 @@ function createScene() {
     shadow.blurKernel = 16;
     const ground = BABYLON.MeshBuilder.CreateBox('floor', { width: 12, height: 0.10, depth: 12 }, currentScene);
     ground.position.y = -0.05;
-    ground.material = material('floor-material', '#e2e8f0', currentScene);
+    ground.material = material('floor-material', '#636b76', currentScene);
     ground.receiveShadows = true;
     // A convex hull, as the shapes of the robots; see createShape.
     floor = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.CONVEX_HULL,
@@ -620,7 +620,7 @@ function createScene() {
         lines.push([new BABYLON.Vector3(-6, 0.002, i), new BABYLON.Vector3(6, 0.002, i)]);
     }
     const grid = BABYLON.MeshBuilder.CreateLineSystem('grid-1m', { lines: lines }, currentScene);
-    grid.color = BABYLON.Color3.FromHexString('#bac7d8');
+    grid.color = BABYLON.Color3.FromHexString('#a3b1c2');
     grid.isPickable = false;
     physicsViewer = new BABYLON.Debug.PhysicsViewer(currentScene);
     robot = null;

@@ -120,7 +120,7 @@ function alignFromX(direction) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#e2e8f0');
+    materials.floor = material(device, '#8c96a3');
     materials.base = material(device, '#48576b');
     materials.blue = material(device, COLORS[0]);
     materials.orange = material(device, COLORS[1]);
@@ -128,7 +128,7 @@ function createMaterials() {
     materials.platform = material(device, '#d64b4b');
     materials.tool = material(device, '#f59e0b');
     materials.shape = material(device, '#ffffff', { wireframe: true });
-    materials.grid = material(device, '#bac7d8');
+    materials.grid = material(device, '#a3b1c2');
     materials.ideal = material(device, '#139b64');
     materials.physical = material(device, '#2563eb');
     materials.target = material(device, '#d32955');

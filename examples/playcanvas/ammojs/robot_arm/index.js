@@ -77,7 +77,7 @@ function quaternion(axis, degrees) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#e2e8f0');
+    materials.floor = material(device, '#8c96a3');
     materials.base = material(device, '#48576b');
     materials.j1 = material(device, '#387ace');
     materials.j2 = material(device, '#e89538');
@@ -85,7 +85,7 @@ function createMaterials() {
     materials.tool = material(device, '#7c63b6');
     materials.cover = material(device, '#d4dce6');
     materials.shape = material(device, '#ffffff', { wireframe: true });
-    materials.grid = material(device, '#bac7d8');
+    materials.grid = material(device, '#a3b1c2');
 }
 
 function createGrid() {

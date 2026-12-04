@@ -349,7 +349,7 @@ function createScene() {
     // The two lights together are brighter than 1 on a face that looks up: a
     // floor in a light colour would be plain white, and the pale parts of
     // the scene would not stand out from it.
-    ground.material = material('floor-material', '#8c96a3', currentScene);
+    ground.material = material('floor-material', '#636b76', currentScene);
     ground.receiveShadows = true;
     const groundAggregate = new BABYLON.PhysicsAggregate(ground, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: 0.8, restitution: 0 }, currentScene);

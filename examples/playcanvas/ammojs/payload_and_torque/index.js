@@ -151,14 +151,14 @@ function alignX(direction) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#e2e8f0');
+    materials.floor = material(device, '#8c96a3');
     materials.base = material(device, '#48576b');
     JOINT_SPECS.forEach(function (spec) {
         materials[spec.name] = material(device, spec.color);
     });
     materials.tool = material(device, '#65758c');
     materials.shape = material(device, '#ffffff', { wireframe: true });
-    materials.grid = material(device, '#bac7d8');
+    materials.grid = material(device, '#a3b1c2');
     materials.marker = material(device, '#d32955');
     materials.trail = material(device, '#d32955', { opacity: 0.55 });
     materials.axisX = material(device, '#e23b3b');

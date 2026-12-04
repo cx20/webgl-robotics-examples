@@ -895,7 +895,7 @@ export function createStage(canvas, view) {
     sun.shadow.radius = 4;
     sun.shadow.bias = -0.0005;
     scene.add(sun);
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(12, 0.10, 12), material('#e2e8f0'));
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(12, 0.10, 12), material('#8c96a3'));
     floor.position.y = -0.05;
     floor.receiveShadow = true;
     scene.add(floor);
@@ -905,7 +905,7 @@ export function createStage(canvas, view) {
     }
     const gridGeometry = new THREE.BufferGeometry();
     gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    const grid = new THREE.LineSegments(gridGeometry, new THREE.LineBasicMaterial({ color: 0xbac7d8 }));
+    const grid = new THREE.LineSegments(gridGeometry, new THREE.LineBasicMaterial({ color: 0xa3b1c2 }));
     scene.add(grid);
     function resize() {
         const width = canvas.clientWidth;

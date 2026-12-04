@@ -132,7 +132,7 @@ function alignX(direction) {
 }
 
 function createMaterials() {
-    materials.floor = material(device, '#e2e8f0');
+    materials.floor = material(device, '#8c96a3');
     materials.belt = material(device, '#2f3947');
     materials.frame = material(device, '#8695a8');
     materials.base = material(device, '#8695a8', { opacity: 0.25 });
@@ -141,7 +141,7 @@ function createMaterials() {
     materials.cup = material(device, '#1f2733');
     materials.camera = material(device, '#2f4a6b');
     materials.window = material(device, '#1f7a4d');
-    materials.grid = material(device, '#bac7d8');
+    materials.grid = material(device, '#a3b1c2');
     materials.ring = material(device, '#ffffff');
     materials.shape = material(device, '#ffffff', { wireframe: true });
     materials.fruit = {};
