@@ -5,6 +5,9 @@
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
 | Babylon.js + Havok | [Open](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_lab/) | [`examples/babylonjs/havok/robot_lab/`](../../examples/babylonjs/havok/robot_lab/) | [`tests/robot_lab.js`](../../tests/robot_lab.js) |
+| three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_lab/) | [`examples/threejs/physx/robot_lab/`](../../examples/threejs/physx/robot_lab/) | [`tests/threejs-physx/robot_lab.js`](../../tests/threejs-physx/robot_lab.js) |
+| PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_lab/) | [`examples/playcanvas/ammojs/robot_lab/`](../../examples/playcanvas/ammojs/robot_lab/) | [`tests/playcanvas-ammojs/robot_lab.js`](../../tests/playcanvas-ammojs/robot_lab.js) |
+| Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_lab/) | [`examples/rhodonite/rapier/robot_lab/`](../../examples/rhodonite/rapier/robot_lab/) | [`tests/rhodonite-rapier/robot_lab.js`](../../tests/rhodonite-rapier/robot_lab.js) |
 
 Two real robots share a floor. Both are read from URDF files with STL meshes
 from [example-robot-data](../../assets/models/urdf/example-robot-data/README.md):
@@ -111,9 +114,87 @@ Things to know:
 - Physics runs at **960 Hz**. In headless Chrome, 600 simulated seconds took
   65 s of wall time.
 
+## On the other stacks
+
+The three other stacks run the five modules of the Babylon.js sample byte for
+byte, and the same 13 tests with the same thresholds; all of them pass. Their
+scenes are right-handed with Y up, and the point (x, y, z) of URDF is the
+point (x, z, -y) of the scene. That is a rotation, so no axis changes its
+sign. What their engines do differently is in their notes, with the numbers.
+
+- **Joints and drives.** PhysX makes each robot one articulation. The legs
+  have velocity drives, and the UR5 has position drives of 2e5 N m/rad within
+  the efforts of the file. Ammo.js uses hinge constraints, whose motors take
+  an impulse per step, the effort times the step. Bullet measures their
+  angles the other way round. Rapier uses impulse joints with one free axis,
+  with its velocity motor on the legs and its position motor on the UR5.
+  Every leg has the same velocity loop as in the Babylon.js sample: gain 45,
+  3.2 N m. Every leg body has the same inertia floor of 5e-4 kg m^2. Rapier
+  does not need it: with the inertia of the file the feet stay 1.5 mm from
+  their targets (1.0 mm with the floor), and Solo12 does not fall.
+- **Solo12 walks a little more smoothly than on Havok.** On the 20 s patrol
+  the feet stay 1.2 mm (PhysX), 0.7 mm (Ammo.js) and 1.0 mm (Rapier) from
+  their targets, against 2.5 mm. The body moves up and down at 33, 29 and
+  29 mm/s RMS, against 58. Roll and pitch are the same as on Havok, 0.55 to
+  0.74 degrees RMS.
+- **Shapes.** Only Havok rounds the edges of boxes. PhysX and Rapier make the
+  cubes, floor, rails and pedestal plain boxes, and Rapier makes the tool
+  parts cylinders. Ammo.js makes them boxes too, with margins of 40 mm for
+  the floor, 10 mm for the rails and pedestal and 1 mm for the cubes. On a
+  floor that was a hull, or a box with a margin of 4 mm or less, Solo12
+  walked badly in one direction only: along -X it covered 0.3 to 0.5 m of
+  1.4 m in 4 s, with 4 to 5 degrees of roll. On the floor with a 40 mm margin,
+  all four directions covered 1.37 to 1.41 m. The rounded edges of that floor
+  lie under the rails. The STL meshes are convex hulls everywhere.
+- **The suction cup** is a D6 joint with all axes locked (PhysX), a
+  `btGeneric6DofConstraint` with all axes locked (Ammo.js), and a fixed
+  joint (Rapier). In this build of Ammo.js, a `btFixedConstraint` whose
+  frames are turned against its bodies does not hold their orientation. In a
+  test with two free boxes, one component of the relative quaternion was
+  0.99 off within 1 s. In the sample, the arm whipped by up to 0.56 m when it
+  gripped a cube.
+- **Filters.** PhysX lets two shapes collide when either one's filter lets
+  them, so the pedestal leaves the arm out of its mask.
+- **Balls** bounce to 176 mm (PhysX), 174 mm (Ammo.js) and 172 mm (Rapier),
+  against 174 mm on Havok. Bullet finds the contact of a ball with the floor
+  about 1.9 mm early and closed only that gap in the step: the ball stopped
+  from 3.2 m/s without a bounce. Balls therefore have a contact processing
+  threshold of 0.
+- **The first pyramid takes 42.5 s on all four**, and Solo12 is called at
+  44.7 s. After a run-through the cubes lie differently on each engine, so the
+  long runs differ:
+
+  | 600 simulated seconds | Havok | PhysX | Ammo.js | Rapier |
+  |:--|--:|--:|--:|--:|
+  | Pyramids and run-throughs | 11 | 11 | 9 | 10 |
+  | Picks | 73 | 67 | 65 | 67 |
+  | Missed picks | 12 | 6 | 17 | 18 |
+  | Cubes moved out of the way | 13 | 3 | 4 | 12 |
+  | Cubes put back | 3 | 13 | 16 | 6 |
+  | Sweeps | 0 | 1 | 0 | 1 |
+  | Falls of Solo12 | 0 | 0 | 0 | 0 |
+  | Wall time in headless Chrome | 65 s | 84 s | 171 s | 159 s |
+
+  - **PhysX:** 7 of the 13 cubes put back lay out of reach after a
+    run-through, 0.84 to 1.03 m from the base of the arm (it reaches 0.83 m).
+    The cause was not isolated. Its sweep came after a run-through left a
+    cube on two others, 32 mm from its slot. The task cannot clear such a
+    cube, so the arm swept the tower after 30 s without progress.
+  - **Rapier:** a cube that the wrist presses into the floor sinks into it.
+    After missed picks, cubes lay 10 to 21 mm too low. On a test bench, a
+    cube of 0.12 kg pressed with 300 N sank 17.66 mm. The contact frequency,
+    the number of substeps and the step did not change this. This probably
+    causes the extra missed picks.
+  - **Ammo.js:** the extra missed picks and cubes put back were not looked
+    into.
+
+  Two runs on PhysX gave the same numbers. On Ammo.js the arm started again
+  12.1 to 18.2 s after the run-through in three runs of the tests.
+
 ## Validation
 
-Validation on Windows / headless Chrome (WebGL 2, SwiftShader):
+Validation of the Babylon.js + Havok sample on Windows / headless Chrome (WebGL 2, SwiftShader); the other
+stacks are validated in their notes:
 
 | Check | Result |
 |:--|:--|
@@ -139,11 +220,34 @@ Serve the repository with a static HTTP server (see [Structure, local use and te
 and open:
 
 - Babylon.js + Havok: `http://localhost:8000/examples/babylonjs/havok/robot_lab/`
+- three.js + PhysX: `http://localhost:8000/examples/threejs/physx/robot_lab/`
+- PlayCanvas + Ammo.js: `http://localhost:8000/examples/playcanvas/ammojs/robot_lab/`
+- Rhodonite + Rapier: `http://localhost:8000/examples/rhodonite/rapier/robot_lab/`
 
 To run the tests, open the sample, wait for the controls, then run this in the browser console:
 
+Babylon.js + Havok:
+
 ```javascript
 (await import('../../../../tests/robot_lab.js')).runRobotLabTests();
+```
+
+three.js + PhysX:
+
+```javascript
+(await import('../../../../tests/threejs-physx/robot_lab.js')).runRobotLabTests();
+```
+
+PlayCanvas + Ammo.js:
+
+```javascript
+(await import('../../../../tests/playcanvas-ammojs/robot_lab.js')).runRobotLabTests();
+```
+
+Rhodonite + Rapier:
+
+```javascript
+(await import('../../../../tests/rhodonite-rapier/robot_lab.js')).runRobotLabTests();
 ```
 
 [Back to the list of samples](../../README.md#samples)

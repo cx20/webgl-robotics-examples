@@ -245,6 +245,29 @@ place.
   the middle of the tray), so the 3.5 mm squeeze is kept. Bounces are 80.3%,
   35.7% and 8.9% of the drop (Havok 81.7%, 36.5% and 9.2%).
 
+- **Robot Lab.** The five modules are those of the Babylon.js sample byte
+  for byte, and the robots come from the shared URDF and STL files. Each body
+  is in the frame of its URDF link, so colliders, centres of mass, inertias
+  and joint frames are used as the file gives them. Each joint is a generic
+  impulse joint with every axis locked but one, turned so that its X axis is
+  the joint axis. The legs use Rapier's velocity motor (damping 1e6, at most
+  3.2 N m) with the loop of the Babylon.js sample. On a body of 5e-4 kg m^2 it
+  made 5 rad/s in one step without load, gained 2.5 rad/s per step against
+  2 N m, and turned backwards against 4 N m: a true torque-limited drive at
+  960 Hz, so the forces of the glTF sample are not needed here. The UR5 uses
+  the position motor with the efforts of the file, and the rate of the target
+  as its velocity; the tip is 1 to 2 mm off its path while it moves. Masses
+  are those of the file (density 0 and `setAdditionalMassProperties`); the
+  inertia floor of the legs is kept, though Rapier does not need it (feet
+  1.5 mm off their targets without it, 1.0 mm with it). The cubes, floor,
+  rails and pedestal are cuboids, and the tool parts cylinders. Rhodonite
+  0.27 takes no canvas as a texture, so the floor becomes a PNG image first.
+  A cube that the wrist presses into the floor sinks into it: on a test
+  bench, a cube of 0.12 kg pressed with 300 N sank 17.66 mm. Neither the
+  contact frequency (30 to 960 Hz), nor the substeps (1 to 16), nor the step
+  changed this. It probably explains the 18 missed picks in 600 s (Havok
+  12) and the one sweep (see
+  [Robot Lab](../samples/robot_lab.md#on-the-other-stacks)).
 ```text
 examples/
   rhodonite/
@@ -280,6 +303,7 @@ examples/
       collision_detection/
       cart_pole/
       gltf_physics_robot_arm/
+      robot_lab/
 ```
 
 ## Samples
@@ -316,6 +340,7 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/collision_detection/), [`examples/rhodonite/rapier/collision_detection/`](../../examples/rhodonite/rapier/collision_detection/)
 - [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cart_pole/), [`examples/rhodonite/rapier/cart_pole/`](../../examples/rhodonite/rapier/cart_pole/)
 - [glTF Physics Robot Arm](../samples/gltf_physics_robot_arm.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/gltf_physics_robot_arm/), [`examples/rhodonite/rapier/gltf_physics_robot_arm/`](../../examples/rhodonite/rapier/gltf_physics_robot_arm/)
+- [Robot Lab](../samples/robot_lab.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_lab/), [`examples/rhodonite/rapier/robot_lab/`](../../examples/rhodonite/rapier/robot_lab/)
 
 ## Validation
 
@@ -335,7 +360,7 @@ on WebGL 2.
 | WebGPU / responsive / cleanup | All 17 Rhodonite pages reported a real WebGPU renderer and non-empty Rapier world. Every page had no horizontal overflow at a 390 px-wide viewport, no visible error, and the focused Reset tests restored body/collider/joint/entity counts |
 | Physics shapes (WebGL 2) | In all 17 samples every collider, and every part of a compound collider, has a wireframe of its size at its place: 5 to 88 shapes for each sample, the floor included. The largest difference is 1.8 mm, of which 1 mm is the distance of the lines from the shape. The switch hides all of them |
 
-The twelve newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+The thirteen newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
 
 | Sample | Tests | Result |
 |:--|:--|:--|
@@ -351,6 +376,7 @@ The twelve newer samples, each with its full suite (headless Chrome, WebGL 2, no
 | Collision Detection | 14 | Free motion leaves 6.5% of a threshold (Havok 12%); the pushes are read as 40.008 N and 30.000 N; a touch is found in the step it happens, at 1.4 N, and the stop presses 14.7 N at most (Havok 17.7 N); the hand pad is named forearm |
 | Cart Pole | 15 | A free swing keeps its amplitude (Havok loses 2%) with 1.19507 s for 1.19507 s; balance within 0.009 degrees; the swing-up is caught after 3.18 s; the critical delay is 61.5 ms, as with Havok |
 | glTF Physics Robot Arm | 10 | The file builds 11 bodies, 18 colliders, a trigger and 6 joints with the masses of the file within 4.2e-5%; the arm swings past a step of J1 by 4.19% for 4.12%; the arm bends out on the big step and swings past by 4.5% for 3.7%; J2 sags 0.816 degrees for 0.816; the block moves 0.48 mm in the hand (Havok 0.01 mm); bounces of 80.3%, 35.7% and 8.9% of the drop |
+| Robot Lab | 13 | Solo12 stands at 225.5 mm with joint errors at most 0.33 degrees; on the patrol the feet stay 1.0 mm from their targets, and the body moves up and down at 29 mm/s RMS (Havok 58); the held cube stays within 0.53 mm of the cup; the pyramid is built in 42.5 s, as on Havok; a ball bounces to 172 mm; four resets leave 32 bodies, 39 colliders and 18 joints; in 600 simulated seconds 10 pyramids, 18 missed picks, 6 cubes put back, 1 sweep and no fall |
 
 In real time, in headless Chrome on the GPU at 57 frames a second, the Auto
 Demo of Collision Detection did its 6 stages in 78.9 s for 78.4 s of
@@ -402,6 +428,7 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/rhodonite-rapier/collision_detection.js')).runCollisionDetectionTests();
 (await import('../../../../tests/rhodonite-rapier/cart_pole.js')).runCartPoleTests();
 (await import('../../../../tests/rhodonite-rapier/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
+(await import('../../../../tests/rhodonite-rapier/robot_lab.js')).runRobotLabTests();
 ```
 
 [Back to the overview](../../README.md)

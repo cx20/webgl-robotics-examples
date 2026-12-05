@@ -240,6 +240,26 @@ points:
   works as well as one to the static pedestal: J1 stops at 0.20001 rad either
   way. Both fingers at their maxForce let the block slide here too, by
   8.4 mm, so the grasp targets stay 3.5 mm inside the block.
+- **Robot Lab.** The five modules are those of the Babylon.js sample byte
+  for byte, and the robots come from the shared URDF and STL files. Each
+  robot is one articulation, as in the URDF Loader. The legs of Solo12 have
+  velocity drives with the loop of the Babylon.js sample (gain 45, 3.2 N m).
+  The joints of the UR5 have position drives of 2e5 N m/rad and 2e3 N m s/rad
+  within the efforts of the file, with the rate of the target fed forward:
+  at home, gravity bends the shoulder by 0.12 mrad. Putting Solo12 back on its
+  feet uses `setRootGlobalPose`, `setJointPosition` and `updateKinematic`.
+  The suction cup is a D6 joint with every axis locked. The STL meshes are
+  hulls cooked with every corner kept (164 at most); the cubes, floor, rails
+  and pedestal are boxes of PhysX, which has no rounded edges. With the OR
+  rule of the filter shader, a pedestal that collides with everything would
+  collide with the arm, so its mask leaves the arm out. The bodies keep 4
+  position and 1 velocity iterations. With 16 and 4, the standing joints were
+  tighter (0.05 degrees for 0.24), but 600 simulated seconds gave 7 pyramids
+  and 4 sweeps for 11 and 1. On the patrol the feet stay 1.2 mm from their
+  targets (Havok 2.5 mm). Over 600 s the arm put back 13 cubes (Havok 3):
+  7 of them lay out of reach after a run-through, 0.84 to 1.03 m from the
+  base of the arm. The cause was not isolated (see
+  [Robot Lab](../samples/robot_lab.md#on-the-other-stacks)).
 - **WebGL only.** The three.js WebGPU renderer uses another material system and
   is not used yet.
 
@@ -289,6 +309,7 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/collision_detection/), [`examples/threejs/physx/collision_detection/`](../../examples/threejs/physx/collision_detection/)
 - [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cart_pole/), [`examples/threejs/physx/cart_pole/`](../../examples/threejs/physx/cart_pole/)
 - [glTF Physics Robot Arm](../samples/gltf_physics_robot_arm.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/gltf_physics_robot_arm/), [`examples/threejs/physx/gltf_physics_robot_arm/`](../../examples/threejs/physx/gltf_physics_robot_arm/)
+- [Robot Lab](../samples/robot_lab.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_lab/), [`examples/threejs/physx/robot_lab/`](../../examples/threejs/physx/robot_lab/)
 
 ## Validation
 
@@ -449,6 +470,20 @@ viewport. In real time, in headless Chrome on the GPU, the Auto Demo did its
 without a failure or a console error. With SwiftShader, at 9 frames a second,
 it fell behind the clock (80.5 s for 68.3 s), as the other pages at 960 Hz do.
 
+Robot Lab, with its full suite (headless Chrome, WebGL 2, no console errors):
+
+| Check | Result |
+|:--|:--|
+| Robot files, IK and masses | Solo12 13 bodies and 2.500 kg, UR5 7 bodies and 20.994 kg, 36,204 STL triangles; IK within 0.0001 mm; the masses of PhysX within 3.5e-7 kg |
+| Standing and leg motors | 225.6 mm, joint errors at most 0.24 degrees; with the motors off the body sank to 26 mm and stood up again |
+| Manual walk | 1.90 m for 1.90 m commanded, 0.00 m sideways; turned 222 degrees for 215 |
+| Patrol | Roll / pitch 0.73 / 0.58 degrees RMS; vertical speed 33 mm/s RMS; 5.69 m for 5.63 m; feet 1.2 mm from their targets |
+| Suction cup, pyramid and run-through | The cube rose 309 mm within 0.95 mm of the cup; the pyramid was built in 42.5 s with no missed pick; Solo12 knocked it down at 51.3 s, and the arm started again 12.6 s later |
+| 600 s | 11 pyramids, 67 picks, 6 missed, 13 cubes put back, 1 sweep, no fall; 84 s of wall time |
+| Balls, pause, step and reset | A ball bounced to 176 mm; a step is one tick; four resets left the same PhysX shapes, actors, articulations, joints and three.js objects |
+
+The tests take 17 s.
+
 WebGPU, Firefox, Safari and mobile devices have not been validated with these
 samples.
 
@@ -487,6 +522,7 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/threejs-physx/collision_detection.js')).runCollisionDetectionTests();
 (await import('../../../../tests/threejs-physx/cart_pole.js')).runCartPoleTests();
 (await import('../../../../tests/threejs-physx/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
+(await import('../../../../tests/threejs-physx/robot_lab.js')).runRobotLabTests();
 ```
 
 [Back to the overview](../../README.md)
