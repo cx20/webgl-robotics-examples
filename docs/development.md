@@ -6,6 +6,7 @@
 examples/
   babylonjs/
     havok/
+      cdn-loader.js
       robot_arm/
         index.html
         index.js
@@ -16,11 +17,31 @@ examples/
       robot_arm/
         index.html
         index.js
+  playcanvas/
+    ammojs/
+      ammo-common.js
+      robot_arm/
+        index.html
+        index.js
+  rhodonite/
+    rapier/
+      rhodonite-rapier-common.js
+      robot_arm/
+        index.html
+        index.js
 assets/
   models/
     gltf/
     urdf/
   screenshot/
+docs/
+  samples/
+  engines/
+tests/
+  robot_arm.js
+  threejs-physx/
+  playcanvas-ammojs/
+  rhodonite-rapier/
 ```
 
 The layout follows [webgl-physics-examples](https://github.com/cx20/webgl-physics-examples):

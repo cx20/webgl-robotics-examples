@@ -6,7 +6,6 @@ Compare the same robot simulations across rendering libraries and physics engine
 The samples exist for four stacks: **Babylon.js + Havok**,
 **three.js + PhysX**, **PlayCanvas + Ammo.js** and **Rhodonite + Rapier**.
 All of them run on all four.
-Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
 

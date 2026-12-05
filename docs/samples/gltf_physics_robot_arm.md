@@ -277,3 +277,5 @@ Rhodonite + Rapier:
 ```javascript
 (await import('../../../../tests/rhodonite-rapier/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
 ```
+
+[Back to the list of samples](../../README.md#samples)
