@@ -5,7 +5,7 @@ Robotics examples using WebGL, WebGPU, and various physics engines.
 Compare the same robot simulations across rendering libraries and physics engines.
 The samples exist for four stacks: **Babylon.js + Havok**,
 **three.js + PhysX**, **PlayCanvas + Ammo.js** and **Rhodonite + Rapier**.
-All of them run on all four, except Robot Lab, which runs on Babylon.js + Havok so far.
+All of them run on all four.
 Empty cells below are unimplemented combinations, not compatibility claims.
 
 ## Implemented examples
@@ -42,7 +42,7 @@ Empty cells below are unimplemented combinations, not compatibility claims.
 | [Collision Detection](docs/samples/collision_detection.md) | [<img src="assets/screenshot/collision_detection.jpg" width="240" alt="Collision Detection">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/collision_detection/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/collision_detection/) |
 | [Cart Pole](docs/samples/cart_pole.md) | [<img src="assets/screenshot/cart_pole.jpg" width="240" alt="Cart Pole">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cart_pole/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/cart_pole/) |
 | [glTF Physics Robot Arm](docs/samples/gltf_physics_robot_arm.md) | [<img src="assets/screenshot/gltf_physics_robot_arm.jpg" width="240" alt="glTF Physics Robot Arm">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/gltf_physics_robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/gltf_physics_robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/gltf_physics_robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/gltf_physics_robot_arm/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/gltf_physics_robot_arm/) |
-| [Robot Lab](docs/samples/robot_lab.md) | [<img src="assets/screenshot/robot_lab.jpg" width="240" alt="Robot Lab">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_lab/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_lab/) |  |  |  |
+| [Robot Lab](docs/samples/robot_lab.md) | [<img src="assets/screenshot/robot_lab.jpg" width="240" alt="Robot Lab">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_lab/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_lab/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/robot_lab/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_lab/) | [Link](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_lab/) |
 
 The name of a sample leads to its page, with what it does, how it is built, what was measured and how to test it.
 
@@ -148,6 +148,7 @@ WASM from the CDN. See [docs/development.md](docs/development.md).
 - [x] Dexterous Hand - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Collision Detection - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [x] Cart Pole - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
+- [x] Robot Lab - Babylon.js + Havok, three.js + PhysX, PlayCanvas + Ammo.js, Rhodonite + Rapier
 - [ ] Robot Control API
 - [ ] Physical AI
 

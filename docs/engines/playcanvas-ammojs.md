@@ -284,6 +284,34 @@ or task controller.
   not `_free`, so the centres of the tapered capsule live in memory taken
   once. A step takes 0.25 to 0.32 ms.
 
+- **Robot Lab.** The five modules are those of the Babylon.js sample byte
+  for byte, and the robots come from the shared URDF and STL files. A joint
+  is a `btHingeConstraint` with a motor whose impulse is limited to the
+  effort times the step. Bullet measures the angle of a hinge the other way
+  round, so speeds and limits change their sign. The STL meshes are the
+  convex hulls that Bullet computes; a hull of the page's own ran out of
+  memory on them. The suction cup is a `btGeneric6DofConstraint` with all six
+  axes locked. A `btFixedConstraint` of this build does not hold the
+  orientation of its bodies when its frames are turned against them: in a
+  test with two free boxes one component of the relative quaternion was
+  0.99 off within 1 s, and in the sample the arm whipped by up to 0.56 m when
+  it gripped a cube. The other samples join bodies with frames along the
+  axes of the world, and were not checked for this. The cubes, floor, rails
+  and pedestal are `btBoxShape`s, with margins of 1, 40 and 10 mm. On a floor
+  that was a hull, or a box with a margin of 4 mm or less, Solo12 walked
+  badly along -X only: 0.3 to 0.5 m of 1.4 m in 4 s, with 4 to 5 degrees of
+  roll and up to 31 degrees of turn. The solver iterations, ERP, CFM, split
+  impulse, warm starting, friction modes and polyhedral contacts did not
+  change this. On the floor with a margin of 40 mm all four directions
+  covered 1.37 to 1.41 m. Bullet found the contact of a ball with the floor
+  about 1.9 mm early, and the ball stopped from 3.2 m/s without a bounce;
+  with a contact processing threshold of 0 it bounces to 174 mm (Havok
+  174 mm). After a body is put somewhere else, `updateInertiaTensor()` gives
+  it back the inertia of its new pose. A contact callback writes the smaller
+  friction and the larger restitution into each contact, as Havok combines
+  them. Over 600 s the arm built 9 pyramids (Havok 11) and put back 16 cubes
+  (Havok 3); this was not looked into (see
+  [Robot Lab](../samples/robot_lab.md#on-the-other-stacks)).
 ```text
 examples/
   playcanvas/
@@ -319,6 +347,7 @@ examples/
       collision_detection/
       cart_pole/
       gltf_physics_robot_arm/
+      robot_lab/
 ```
 
 Each sample directory contains its `index.html`, `index.js` and only the
@@ -358,6 +387,7 @@ Each sample has a page of its own; what it says holds for this stack too, apart 
 - [Collision Detection](../samples/collision_detection.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/collision_detection/), [`examples/playcanvas/ammojs/collision_detection/`](../../examples/playcanvas/ammojs/collision_detection/)
 - [Cart Pole](../samples/cart_pole.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/cart_pole/), [`examples/playcanvas/ammojs/cart_pole/`](../../examples/playcanvas/ammojs/cart_pole/)
 - [glTF Physics Robot Arm](../samples/gltf_physics_robot_arm.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/gltf_physics_robot_arm/), [`examples/playcanvas/ammojs/gltf_physics_robot_arm/`](../../examples/playcanvas/ammojs/gltf_physics_robot_arm/)
+- [Robot Lab](../samples/robot_lab.md): [open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_lab/), [`examples/playcanvas/ammojs/robot_lab/`](../../examples/playcanvas/ammojs/robot_lab/)
 
 ## Validation
 
@@ -392,7 +422,7 @@ WebGPU; no console errors were reported. Results include:
 | Physics shapes (WebGL 2) | In the 16 samples with the switch, every collision shape has a wireframe of its size at its place, within 0.001 mm: 5 to 88 shapes for each sample, the floor included. The switch hides all of them. In the Tower of Hanoi the capsule of a peg was 0.06 m shorter than its mesh; it has the height of the mesh now |
 | Same picture as Babylon.js | The places of meshes of the same name, at the start and while the sample runs, were compared with the Babylon.js sample. In all 18 samples they are the Babylon.js places with Z negated, not their mirror image, and the cameras of the 14 samples changed for this start at the mirror of the Babylon.js camera. Before, 12 samples were the mirror image, the Mobile Robot had its chassis and caster behind the axle, and the near and far guides of the Conveyor Belt had changed places. The boxes of the Hanoi rings used to be turned about Y the wrong way, up to 90 deg across their radius; they lie along it now. Forward Kinematics, Inverse Kinematics and Payload and Torque turn Euler angles in the order of Babylon.js now, so their panels show the pitch, yaw and roll of the Babylon.js sample |
 
-The twelve newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
+The thirteen newer samples, each with its full suite (headless Chrome, WebGL 2, no console errors):
 
 | Sample | Tests | Result |
 |:--|:--|:--|
@@ -408,6 +438,7 @@ The twelve newer samples, each with its full suite (headless Chrome, WebGL 2, no
 | Collision Detection | 14 | No false alarm in free motion (16% of a threshold at most); the pushes are found as 40.11 N and 30.00 N; the post is found 1.04 ms after the touch, and Stop, Retract and Float keep it to 18.9 N at most; the hand pad is named "forearm (J3)" (see above) |
 | Cart Pole | 15 | The free swing has the period of the equations within 1.4e-6 and keeps its amplitude; balance within 0.0044 degrees RMS; the swing-up is caught after 3.18 s; the pole falls at a delay of 80 ms, 0.89 s after the push |
 | glTF Physics Robot Arm | 10 | Mass and inertia within 1.1e-5% of the file; the arm swings past a step of J1 by 3.9% (model 3.8%) and 4.2% (model 3.5%, see above); J2 sags 0.816 degrees for 0.816; the fingers stop 11.5 mm in and press 2.81 N; bounces of 81.2%, 36.1% and 9.0% for 81%, 36% and 9%; the Auto Demo loop takes 71.3 s; the tests take 39 s |
+| Robot Lab | 13 | Solo12 stands at 226.3 mm with joint errors at most 0.01 degrees; on the patrol the feet stay 0.7 mm from their targets, and the body moves up and down at 29 mm/s RMS (Havok 58); the held cube stays within 0.92 mm of the cup; the pyramid is built in 42.5 s, as on Havok; a ball bounces to 174 mm; four resets leave the same objects; in 600 simulated seconds 9 pyramids, 17 missed picks, 16 cubes put back, no sweep and no fall; the tests take 34 s |
 
 In real time, in headless Chrome on the GPU at 60 frames a second, the Auto
 Demo of Collision Detection did its 6 stages in 78.6 s for 78.2 s of
@@ -463,6 +494,7 @@ Open a sample of this stack, wait for the controls, then run its line in the bro
 (await import('../../../../tests/playcanvas-ammojs/collision_detection.js')).runCollisionDetectionTests();
 (await import('../../../../tests/playcanvas-ammojs/cart_pole.js')).runCartPoleTests();
 (await import('../../../../tests/playcanvas-ammojs/gltf_physics_robot_arm.js')).runGltfPhysicsRobotArmTests();
+(await import('../../../../tests/playcanvas-ammojs/robot_lab.js')).runRobotLabTests();
 ```
 
 [Back to the overview](../../README.md)
