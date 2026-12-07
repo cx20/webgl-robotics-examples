@@ -103,6 +103,10 @@ These are educational rigid-body simulations, not calibrated industrial robots o
 | [docs/engines/rhodonite-rapier.md](docs/engines/rhodonite-rapier.md) | What differs in the Rhodonite + Rapier samples, and their validation |
 | [docs/development.md](docs/development.md) | The structure of the repository, local use, pinned dependencies, GitHub Pages and the tests |
 
+## Kinematics-only example
+
+- [Revo2 Index Finger](docs/samples/revo2_mimic.md): A Babylon.js demo of a URDF mimic joint with two linked angles and one slider.
+
 ## Local use
 
 No build step or package installation is required. Serve the repository with any static HTTP server and open a sample:

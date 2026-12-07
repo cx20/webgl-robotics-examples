@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Revo2 Index Finger | URDF Mimic Joint</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101b2b; color: #e9f1f8; font: 16px system-ui, sans-serif; }
+    main { max-width: 1160px; padding: clamp(16px, 4vw, 54px); margin: auto; }
+    h1 { font-size: clamp(27px, 4vw, 44px); margin: 4px 0 10px; }
+    p { line-height: 1.5; margin: 0 0 16px; }
+    .eyebrow { color: #82e5dd; font-size: 12px; font-weight: 700; letter-spacing: .13em; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 330px); gap: 16px; margin-top: 24px; }
+    figure, section { margin: 0; border: 1px solid #3b5368; border-radius: 12px; background: #17273a; overflow: hidden; }
+    canvas { display: block; width: 100%; height: clamp(285px, 49vw, 470px); touch-action: none; }
+    figcaption, section { padding: 16px; }
+    figcaption, .note { color: #bccddd; font-size: 13px; }
+    .proximal { color: #81e6da; }
+    .distal { color: #ffc483; }
+    h2 { font-size: 17px; margin: 0 0 16px; }
+    input[type=range] { width: 100%; accent-color: #81e6da; margin: 12px 0 18px; }
+    .angles { display: grid; gap: 8px; margin-bottom: 16px; }
+    .angles div { display: flex; justify-content: space-between; gap: 8px; }
+    output { font-variant-numeric: tabular-nums; font-weight: 700; }
+    button { color: inherit; font: inherit; padding: 7px 12px; border: 1px solid #6b8aa6; border-radius: 6px; background: #203a51; cursor: pointer; }
+    a { color: #9fd8ff; }
+    .file { margin-top: 20px; padding-top: 16px; border-top: 1px solid #3b5368; }
+    input[type=file] { display: block; color: inherit; width: 100%; margin: 8px 0; }
+    #status { overflow-wrap: anywhere; }
+    #error { color: #ffb4ab; }
+    @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js" defer></script>
+  <script src="index.js" defer></script>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">BABYLON.JS · URDF KINEMATICS</div>
+    <h1>Revo2 Index Finger</h1>
+    <p>One input, two moving joints. Bend the base joint and watch the fingertip joint follow.</p>
+    <div class="layout">
+      <figure>
+        <canvas id="view" aria-label="3D schematic of a fixed palm and two moving finger segments">3D finger preview.</canvas>
+        <figcaption><span class="proximal">Proximal link</span> · <span class="distal">Distal link</span> · Drag to orbit; scroll or pinch to zoom.</figcaption>
+      </figure>
+      <section aria-label="Mimic joint controls">
+        <h2>Joint angles</h2>
+        <label for="input">Bend proximal joint</label>
+        <input id="input" type="range" min="0" max="80" step="1" value="30" disabled>
+        <div class="angles">
+          <div class="proximal"><span>Proximal</span><output id="proximal" for="input"></output></div>
+          <div class="distal"><span>Distal (local)</span><output id="distal" for="input"></output></div>
+        </div>
+        <p id="rule" class="note"></p>
+        <button id="reset" type="button" disabled>Reset to 30°</button>
+        <div class="file">
+          <label for="urdf">Load a Revo2 right-hand URDF <span class="note">(optional)</span></label>
+          <input id="urdf" type="file" accept=".urdf,.xml" disabled>
+          <p id="status" class="note" role="status">Loading Babylon.js…</p>
+          <p id="error" class="note" role="alert" hidden></p>
+        </div>
+        <p class="note">Schematic geometry; no contact, motor or touch-sensor simulation. The optional URDF stays in this browser. Its meshes are not loaded.</p>
+        <p class="note"><a href="https://github.com/BrainCoTech/brainco-description/blob/20261025/revo2_system/urdf/revo2_right.urdf#L184-L220">Manufacturer’s URDF reference</a></p>
+      </section>
+    </div>
+    <noscript><p>JavaScript is required for this demo.</p></noscript>
+  </main>
+</body>
+</html>
