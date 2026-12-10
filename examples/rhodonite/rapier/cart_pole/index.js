@@ -3,7 +3,7 @@ import RAPIER from 'rapier3d';
 import {
     DEG, FixedStepLoop, RAPIER_VERSION, RHODONITE_VERSION, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, localPoint, mirrorPoint, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 // The controller and Rapier step 960 times a second, as in the Babylon.js
 // sample, so that the LQR (made for one step) and the delays (counted in

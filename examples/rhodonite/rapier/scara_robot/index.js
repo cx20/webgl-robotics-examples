@@ -4,7 +4,7 @@ import {
     DEG, FixedStepLoop, RAPIER_VERSION, RHODONITE_VERSION, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, mirrorPoint, mirrorRotation, quaternionFromAxis, refreshEntities, render,
     rotateVector
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 // The kinematics, the moves, the programs and every value that the panel
 // shows are in the left-handed frame of the Babylon.js sample. Points and

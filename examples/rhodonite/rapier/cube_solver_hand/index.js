@@ -6,7 +6,7 @@ import {
     loadRapier, localAxis, localPoint, normalizeVector, quaternionInverse,
     quaternionMultiply, refreshEntities, render, resizeApp, rotateVector,
     subtractVector
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import { CubeSolver } from './cube_solver.js';
 import { CubeTask } from './cube_task.js';
 import { HandKinematics } from './hand_kinematics.js';

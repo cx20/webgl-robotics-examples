@@ -1,7 +1,7 @@
 import Rn from 'rhodonite';
 import RAPIER from 'rapier3d';
 
-export const RHODONITE_VERSION = '0.27.0';
+export const RHODONITE_VERSION = '0.28.2';
 export const RAPIER_VERSION = '0.21.0';
 export const RAPIER_URL =
     'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@' +
@@ -45,9 +45,9 @@ export async function createApp(canvas, requestedRenderer) {
     for (const attempt of attempts) {
         try {
             engine = await Rn.Engine.init({
-                approach: attempt === 'webgpu'
-                    ? Rn.ProcessApproach.WebGPU
-                    : Rn.ProcessApproach.WebGL2,
+                backend: attempt === 'webgpu'
+                    ? Rn.RenderBackend.WebGPU
+                    : Rn.RenderBackend.WebGL2,
                 canvas: canvas,
                 config: new Rn.Config({
                     cgApiDebugConsoleOutput: false

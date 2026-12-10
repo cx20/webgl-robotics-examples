@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, mirrorPoint, quaternionFromAxis, refreshEntities, render, rotateVector,
     setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import * as DifferentialDrive from './differential_drive.js?v=20261201a';
 import { MobileTask } from './task_state_machine.js?v=20261201a';
 

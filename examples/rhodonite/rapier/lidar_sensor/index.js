@@ -5,7 +5,7 @@ import {
     createMesh, createStage, disposeEntities, loadRapier, localAxis, localPoint, mirrorAxis,
     mirrorPoint, mirrorRotation, quaternionFromAxis, quaternionMultiply, refreshEntities,
     render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 // Task space is the frame of the Babylon.js sample (left-handed, the robot
 // looks along -Z). Rapier and Rhodonite get every point, axis and rotation

@@ -6,7 +6,7 @@ import {
     loadRapier, mirrorAxis, mirrorPoint, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose,
     subtractVector
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_TORQUE = 180;

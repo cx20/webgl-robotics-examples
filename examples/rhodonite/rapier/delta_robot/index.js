@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, mirrorAxis, mirrorPoint, mirrorRotation, normalizeVector,
     quaternionFromAxis, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import * as DeltaKinematics from './delta_kinematics.js?v=20261201a';
 import * as DeltaTrajectory from './delta_trajectory.js?v=20261201a';
 import { DeltaTask } from './task_state_machine.js?v=20261201a';

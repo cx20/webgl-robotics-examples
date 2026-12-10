@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage,
     disposeEntities, loadRapier, mirrorPoint, mirrorRotation, quaternionMultiply,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import {
     DEG, LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
@@ -16,7 +16,7 @@ import {
     GROUP, clamp, collidersTouch, createArm, createBody, createCompoundBody,
     createFixedJoint, createPrismaticJoint, createStaticWorldBody,
     driveRobotMotors, getJointAngle, physicalToolPose, syncArmVisuals
-} from './arm.js?v=20261202b';
+} from './arm.js?v=20261211a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [

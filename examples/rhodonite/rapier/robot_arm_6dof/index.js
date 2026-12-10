@@ -8,7 +8,7 @@ import {
     mirrorAxis, mirrorPoint, mirrorRotation, normalizeVector,
     quaternionFromAxis, quaternionMultiply, refreshEntities,
     render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [

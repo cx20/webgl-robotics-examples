@@ -4,7 +4,7 @@ import {
     DEG, FixedStepLoop, RAPIER_VERSION, RHODONITE_VERSION, createApp, createFixed, createHinge,
     createMaterial, createMesh, createStage, disposeEntities, loadRapier, localPoint, mirrorPoint,
     mirrorRotation, quaternionInverse, quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 // The controller and Rapier step 960 times a second, as in the Impedance
 // Control sample: a torque controller has to be faster than the spring that

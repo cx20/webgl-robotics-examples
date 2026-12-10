@@ -6,7 +6,7 @@ Rhodonite setup, renderer fallback, primitive creation, fixed-step stepping,
 Rapier body/joint helpers, camera controls and transform synchronization in one
 place.
 
-- **Pinned modules.** Rhodonite **0.27.0** and
+- **Pinned modules.** Rhodonite **0.28.2** and
   `@dimforge/rapier3d-compat` **0.21.0** are imported directly from jsDelivr.
   The compat module includes its WASM binary, so there is no build step.
 - **Joints and motors.** Robot and mechanism links use Rapier impulse revolute,
@@ -24,7 +24,7 @@ place.
   The orbit camera uses the reflected Babylon.js position and target on startup
   and Reset. URDF Loader keeps its own URDF-to-scene convention and framing;
   Cube Solver Hand already converts both the cube and its camera.
-- **WebGPU / WebGL 2.** Rhodonite asks for `ProcessApproach.WebGPU` first and
+- **WebGPU / WebGL 2.** Rhodonite asks for `RenderBackend.WebGPU` first and
   retries `WebGL2` in Auto mode. `?renderer=webgpu` and `?renderer=webgl` force
   one backend. The shared orbit camera follows the responsive parent canvas.
 - **Mass properties and reset.** Collider density derives the requested SI mass;

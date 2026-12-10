@@ -17,7 +17,7 @@ import RAPIER from 'rapier3d';
 import {
     FixedStepLoop, RAPIER_VERSION, RHODONITE_VERSION, createApp, createMaterial, createMesh, loadRapier,
     refreshEntities, render, resizeApp
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 const TIME_STEP = 1 / 960;
 const DEG = Math.PI / 180;
