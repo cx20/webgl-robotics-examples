@@ -7,7 +7,7 @@ import {
     localPoint, mirrorAxis, mirrorPoint, mirrorRotation, normalizeVector,
     quaternionFromAxis, quaternionInverse, refreshEntities, render,
     rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import * as QuadrupedKinematics from
     './quadruped_kinematics.js?v=20261201a';
 import * as QuadrupedGait from './gait_controller.js?v=20261201a';

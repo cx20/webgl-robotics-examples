@@ -4,7 +4,7 @@ import {
     FixedStepLoop, GRAVITY, RAPIER_VERSION, RHODONITE_VERSION, createApp, createMaterial, createMesh,
     createStage, disposeEntities, loadRapier, localAxis, localPoint, mirrorAxis, mirrorPoint, mirrorRotation,
     normalizeVector, quaternionInverse, quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import { DEG, LeftHanded, RobotKinematics } from './kinematics.js';
 import { InverseKinematics } from './inverse_kinematics.js';
 

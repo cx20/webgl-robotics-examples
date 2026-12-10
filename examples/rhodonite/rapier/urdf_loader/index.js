@@ -5,7 +5,7 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage, disposeEntities,
     loadRapier, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, subtractVector
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_GAIN = 12;

@@ -4,7 +4,7 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL, FixedStepLoop,
     createApp, createMaterial, createMesh, createStage, disposeEntities,
     loadRapier, mirrorPoint, quaternionFromAxis, refreshEntities, render, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 const TIME_STEP = 1 / 240;
 const BELT = { top: 0.8, width: 0.5, thickness: 0.06 };

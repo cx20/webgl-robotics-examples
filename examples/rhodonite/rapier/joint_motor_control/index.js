@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, jointAngle, loadRapier,
     localAxis, localPoint, normalizeVector, quaternionFromAxis,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import { JointControl } from './joint_controller.js';
 import { TimeCharts } from './time_chart.js';
 

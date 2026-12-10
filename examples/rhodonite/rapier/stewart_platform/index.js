@@ -6,7 +6,7 @@ import {
     disposeEntities, loadRapier, mirrorAxis, mirrorPoint, mirrorRotation,
     quaternionFromAxis, quaternionInverse, quaternionMultiply,
     refreshEntities, render, rotateVector
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 const TIME_STEP = 1 / 240;
 const GRAVITY = 9.81;

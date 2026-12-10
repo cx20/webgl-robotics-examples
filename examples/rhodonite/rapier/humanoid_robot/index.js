@@ -6,7 +6,7 @@ import {
     createRigidBody, createStage, disposeEntities, loadRapier, localAxis,
     localPoint, mirrorAxis, mirrorPoint, mirrorRotation, quaternionFromAxis,
     refreshEntities, render, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import {
     HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, WalkingTask, legAngles
 } from './walking_task.js?v=20261202b';

@@ -4,7 +4,7 @@ import {
     DEG, FixedStepLoop, RAPIER_VERSION, RHODONITE_VERSION, createApp, createFixed, createHinge, createMaterial,
     createMesh, disposeEntities, loadRapier, localPoint, mirrorPoint, mirrorRotation, quaternionInverse,
     quaternionMultiply, refreshEntities, render, resizeApp, rotateVector, setEntityPose
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 // The controller, the observer and Rapier step 960 times a second, as in the
 // Impedance Control sample: the arm is driven by joint torques.

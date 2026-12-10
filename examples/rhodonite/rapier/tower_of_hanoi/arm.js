@@ -6,7 +6,7 @@ import {
     mirrorRotation, normalizeVector,
     quaternionFromAxis, quaternionInverse, quaternionMultiply, rotateVector,
     setEntityPose, subtractVector
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 import {
     LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';

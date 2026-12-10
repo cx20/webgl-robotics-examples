@@ -78,7 +78,7 @@ An internet connection is needed for CDN JavaScript and WASM.
 - WebGPU shader translators from the Babylon.js **9.38.0** tag, also via jsDelivr.
 - PlayCanvas **2.24.3**, with its Ammo WASM glue and binary from the matching
   PlayCanvas Engine **2.24.3** tag.
-- Rhodonite **0.27.0**, loaded as ESM from jsDelivr.
+- Rhodonite **0.28.2**, loaded as ESM from jsDelivr.
 - `@dimforge/rapier3d-compat` **0.21.0**, including Rapier's bundled WASM.
 
 The Babylon.js HTML script URLs are the single source of truth for its

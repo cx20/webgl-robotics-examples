@@ -3,7 +3,7 @@ import RAPIER from 'rapier3d';
 import {
     DEG, FixedStepLoop, RAPIER_VERSION, RHODONITE_VERSION, createApp, createMaterial, createMesh,
     disposeEntities, loadRapier, refreshEntities, render, resizeApp
-} from '../rhodonite-rapier-common.js?v=20261202b';
+} from '../rhodonite-rapier-common.js?v=20261211a';
 
 // Rapier and the controller of the fingers step 960 times a second: the hand
 // is small and light, and its fingers are driven by torques.
