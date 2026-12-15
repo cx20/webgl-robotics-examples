@@ -81,7 +81,7 @@ let grip = null;
 let lamp;
 let autoDemo = true;
 let paused = false;
-let follow = false;
+let follow = 'orbit';
 let shapesVisible = false;
 let physicsTicks = 0;
 let randomState = 1;
@@ -993,6 +993,8 @@ function updateReadouts() {
     document.getElementById('demo-stage').textContent = task.status;
     document.getElementById('pyramid').textContent = n + ' / 6 cubes in place';
     document.getElementById('pyramids').textContent = String(task.stats.pyramids);
+    document.getElementById('risk').textContent = task.wristRisk ? 'Close to stack' : 'No warning';
+    document.getElementById('miss').textContent = task.lastMiss;
     document.getElementById('picks').textContent = task.stats.picks + ' / ' + task.stats.places + ' / ' + task.stats.missed;
     document.getElementById('suction').textContent = grip ? 'holding the ' + cubes[grip.cube].name + ' cube' : 'off';
     document.getElementById('tip-error').textContent = fixed(tipError * 1000, 1) + ' mm';
@@ -1033,9 +1035,11 @@ function draw() {
     for (const [record, group] of viewer.entries) {
         syncNode(record.actor, group);
     }
-    if (follow) {
-        const target = stage.controls.target, goal = soloRobot.bodies[0].node.position;
-        const step = goal.clone().sub(target).multiplyScalar(0.08);
+    if (follow === 'solo' || follow === 'tool') {
+        const target = stage.controls.target;
+        const tip = follow === 'tool' ? tipNow().p : null;
+        const goal = tip ? new THREE.Vector3(tip[0], tip[2], -tip[1]) : soloRobot.bodies[0].node.position;
+        const step = goal.clone().sub(target).multiplyScalar(follow === 'tool' ? 1 : 0.08);
         target.add(step);
         stage.camera.position.add(step);
         stage.controls.update();
@@ -1163,13 +1167,13 @@ function setupControls() {
         setDemo(event.target.checked);
     });
     document.getElementById('follow').addEventListener('change', function (event) {
-        follow = event.target.checked;
-        if (!follow) {
-            const home = new THREE.Vector3(CAMERA[3], CAMERA[4], -CAMERA[5]);
-            stage.camera.position.add(home.clone().sub(stage.controls.target));
-            stage.controls.target.copy(home);
-            stage.controls.update();
-        }
+        follow = event.target.value;
+        const top = follow === 'top', tool = follow === 'tool';
+        stage.controls.target.set(CAMERA[3], CAMERA[4], -CAMERA[5]);
+        const radius = tool ? 0.85 : (top ? 4.5 : CAMERA[2]) / Math.min(1, stage.camera.aspect * 0.62);
+        stage.camera.position.setFromSphericalCoords(radius, top ? 0.015 : CAMERA[1],
+            top ? 0 : CAMERA[0] + Math.PI / 2).add(stage.controls.target);
+        stage.controls.update();
     });
     document.getElementById('shapes').addEventListener('change', function (event) {
         setPhysicsShapes(event.target.checked);
@@ -1186,6 +1190,9 @@ function setupControls() {
             solo.mode = 'auto';
         }
         resetSimulation();
+        const select = document.getElementById('follow');
+        select.value = 'orbit';
+        select.dispatchEvent(new Event('change'));
     });
     // The arrow keys steer Solo12.
     canvas.addEventListener('keydown', function (event) { onKey(event, true); });

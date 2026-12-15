@@ -143,9 +143,11 @@ function createWorld() {
     const floor = world.addStatic('Floor', new THREE.Vector3(0, -0.1, 0), new THREE.Quaternion(),
         [{ type: 'box', size: [8, 0.2, 10], friction: floorFriction, group: 8, mask: 1 | 4, contactOffset: CONTACT_OFFSET }]);
     const articulation = createRobot();
-    // The planar guide: a joint to the world keeps the torso in the
-    // sagittal plane (no sideways drift, yaw or roll).
-    world.addD6Joint(null, torsoBody, new THREE.Vector3(0, TORSO_HEIGHT, 0), new THREE.Quaternion(), ['eY', 'eZ', 'eTWIST']);
+    if (scenario !== 'free') {
+        // The planar guide: a joint to the world keeps the torso in the
+        // sagittal plane (no sideways drift, yaw or roll).
+        world.addD6Joint(null, torsoBody, new THREE.Vector3(0, TORSO_HEIGHT, 0), new THREE.Quaternion(), ['eY', 'eZ', 'eTWIST']);
+    }
     world.onContact(function (body, other, events) {
         if (other !== floor || (!events.found && !events.persists)) {
             return;
@@ -169,6 +171,7 @@ function createWorld() {
     slip = 0;
     speed = 0;
     task = new WalkingTask(scenario);
+    setupBalanceTrial(task, scenario === 'free');
     world.robot = articulation;
     world.before.push(control);
 }
@@ -182,7 +185,16 @@ function control() {
         }
     }
     speed = bodyVelocity(torsoBody).length();
-    task.update(DT, legs, torso, speed, slip);
+    if (scenario === 'free') {
+        balanceStep(task, DT, torso.position, torso.rotationQuaternion.toEulerAngles().z, impulse => {
+            const px = world.PhysX;
+            const force = new px.PxVec3(impulse / DT, 0, 0);
+            torsoBody.actor.addForce(force, px.PxForceModeEnum.eFORCE, true);
+            px.destroy(force);
+        });
+    } else {
+        task.update(DT, legs, torso, speed, slip);
+    }
     const pitch = torso.rotationQuaternion.toEulerAngles().x;
     const pitchRate = pitchRateOf(torsoBody);
     legs.forEach((leg, i) => {
@@ -201,6 +213,7 @@ function control() {
 }
 
 function updateView() {
+    showBalanceTrial(task);
     for (const entry of bodies) {
         syncObject(entry.body.actor, entry.mesh);
     }

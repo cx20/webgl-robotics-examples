@@ -9,6 +9,11 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/lidar_sensor/) | [`examples/playcanvas/ammojs/lidar_sensor/`](../../examples/playcanvas/ammojs/lidar_sensor/) | [`tests/playcanvas-ammojs/lidar_sensor.js`](../../tests/playcanvas-ammojs/lidar_sensor.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/lidar_sensor/) | [`examples/rhodonite/rapier/lidar_sensor/`](../../examples/rhodonite/rapier/lidar_sensor/) | [`tests/rhodonite-rapier/lidar_sensor.js`](../../tests/rhodonite-rapier/lidar_sensor.js) |
 
+Enable **Map paths** to see the actual path in solid red and wheel
+odometry in dashed green on the occupancy grid. Try low friction to make the
+paths diverge. The overlay keeps up to 4096 samples and clears with the map.
+Only the display reads the actual path. Turning it on has no effect on planning.
+
 A mobile robot carries a LiDAR whose head turns ten times a second. From its
 beams the robot draws a map of a hall while it drives around it, and from that
 map alone it finds its way around what stands on its route.

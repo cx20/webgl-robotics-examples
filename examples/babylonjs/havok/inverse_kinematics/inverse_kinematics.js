@@ -145,19 +145,15 @@ const InverseKinematics = (function () {
             throw new Error('IK seed must contain six finite angles.');
         }
         let iterations = 0;
-        let converged = false;
-        let lastError = poseError(RobotKinematics.forward(angles), target);
         let manipulability = 0;
         let stepLimited = false;
         for (; iterations < settings.maxIterations; iterations++) {
             const pose = RobotKinematics.forward(angles);
             const error = poseError(pose, target);
-            lastError = error;
             const positionError = Math.hypot(error[0], error[1], error[2]);
             const orientationError = Math.hypot(error[3], error[4], error[5]);
             if (positionError <= settings.positionTolerance &&
                 orientationError <= settings.orientationTolerance) {
-                converged = true;
                 break;
             }
             const jacobian = numericalJacobian(angles);
@@ -207,6 +203,9 @@ const InverseKinematics = (function () {
         });
         manipulability = Math.sqrt(Math.max(0, determinant(finalProduct)));
         const finalError = poseError(pose, target);
+        // The last allowed iteration may have reached the target.
+        const converged = Math.hypot(finalError[0], finalError[1], finalError[2]) <= settings.positionTolerance &&
+            Math.hypot(finalError[3], finalError[4], finalError[5]) <= settings.orientationTolerance;
         const positionError = Math.hypot(finalError[0], finalError[1], finalError[2]);
         const orientationError = Math.hypot(finalError[3], finalError[4], finalError[5]) / DEG;
         return {
@@ -222,7 +221,7 @@ const InverseKinematics = (function () {
             withinLimits: angles.every(function (angle, index) {
                 return angle >= jointSpecs[index].min && angle <= jointSpecs[index].max;
             }),
-            residual: lastError
+            residual: finalError
         };
     }
 

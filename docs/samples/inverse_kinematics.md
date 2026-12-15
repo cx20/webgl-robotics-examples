@@ -9,6 +9,13 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/inverse_kinematics/) | [`examples/playcanvas/ammojs/inverse_kinematics/`](../../examples/playcanvas/ammojs/inverse_kinematics/) | [`tests/playcanvas-ammojs/inverse_kinematics.js`](../../tests/playcanvas-ammojs/inverse_kinematics.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/inverse_kinematics/) | [`examples/rhodonite/rapier/inverse_kinematics/`](../../examples/rhodonite/rapier/inverse_kinematics/) | [`tests/rhodonite-rapier/inverse_kinematics.js`](../../tests/rhodonite-rapier/inverse_kinematics.js) |
 
+Turn off **Auto Demo** to try three diagnostic presets. **Singular wrist**
+aligns J4 and J6 by setting J5 to zero. **Joint limit** sets J1 to its upper
+bound. **Beyond reach** asks for X = 4 m. The diagnostics distinguish a
+singular but reachable pose from an excessive reach request. The solver checks
+the final residual even when it uses the last allowed update.
+[Compare the same IK motion across all four engines](../development.md#four-engine-comparison).
+
 The IK sample reuses the FK model and solves a target tool position and orientation
 for J1-J6. It uses a numerical **6x6 Jacobian** and damped least-squares
 pseudoinverse. Every iteration clamps joint limits and each joint step; deterministic

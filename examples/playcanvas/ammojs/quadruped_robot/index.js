@@ -189,6 +189,7 @@ function createJoint(root, name, type, pivot, options) {
 }
 
 function createMaterials() {
+    materials.terrain = material(device, '#408582');
     materials.ground = material(device, '#8c96a3');
     materials.body = material(device, '#48576b');
     materials.frontLeft = material(device, COLORS[0]);
@@ -338,6 +339,16 @@ function createQuadruped() {
         });
     robot.ground = ground;
     robot.bodies.push(ground);
+    const surfaces = new Set([ground]);
+    for (const b of walkingTerrain()) {
+        const tile = boxBody(root, b.name, new pc.Vec3(b.width, b.height, b.length),
+            new pc.Vec3(0, b.y, -b.z), 0, materials.terrain, {
+                rotation: new pc.Quat().setFromEulerAngles(-b.angle * 180 / Math.PI, 0, 0),
+                group: GROUP_GROUND, mask: GROUP_BODY | GROUP_FOOT, friction: footFriction
+            });
+        surfaces.add(tile);
+        robot.bodies.push(tile);
+    }
     const grid = new pc.Entity('grid');
     root.addChild(grid);
     for (let index = -8; index <= 8; index++) {
@@ -475,7 +486,7 @@ function createQuadruped() {
             contactExpected: true
         };
         foot.rigidbody.on('contact', function (result) {
-            if (result.other === ground) {
+            if (surfaces.has(result.other)) {
                 leg.lastContactTick = physicsTicks;
             }
         });
@@ -812,6 +823,7 @@ function syncControls() {
 }
 
 function setupControls() {
+    document.getElementById('terrain').addEventListener('change', resetSimulation);
     const container = document.getElementById('legs');
     robot.legs.forEach(function (leg) {
         const section = document.createElement('section');

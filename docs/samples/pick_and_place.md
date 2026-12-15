@@ -9,6 +9,14 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/pick_and_place/) | [`examples/playcanvas/ammojs/pick_and_place/`](../../examples/playcanvas/ammojs/pick_and_place/) | [`tests/playcanvas-ammojs/pick_and_place.js`](../../tests/playcanvas-ammojs/pick_and_place.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/pick_and_place/) | [`examples/rhodonite/rapier/pick_and_place/`](../../examples/rhodonite/rapier/pick_and_place/) | [`tests/rhodonite-rapier/pick_and_place.js`](../../tests/rhodonite-rapier/pick_and_place.js) |
 
+Open **Move the block on the pick tray**. Drag the block in the top view
+or focus the tray and use the arrow keys in 10 mm increments. The offset is
+limited to 150 mm per axis. Releasing the pointer restarts the selected
+scenario with the tray fixed. The arm begins 280 mm above the new grasp,
+descends with the fingers open and then closes by contact. **Centre and pick**
+returns to the original initial pose. Moving a block starts a fresh simulation
+and resets the manual force and mass controls.
+
 Pick and Place combines the 6 DOF IK arm, physical parallel gripper and contact
 classification into an explicit task state machine. The task starts with the red
 object in contact with the gripper above the pick tray, then closes, lifts,

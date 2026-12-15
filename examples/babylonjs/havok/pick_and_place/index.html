@@ -55,9 +55,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/HavokPhysics_umd.js" defer></script>
   <script src="../cdn-loader.js?v=20261128" defer></script>
   <script src="kinematics.js?v=20261129a" defer></script>
-  <script src="inverse_kinematics.js?v=20261129a" defer></script>
+  <script src="inverse_kinematics.js?v=20261216a" defer></script>
   <script src="task_state_machine.js?v=20261129a" defer></script>
-  <script src="index.js?v=20261204g" defer></script>
+  <script src="index.js?v=20261216a" defer></script>
+  <script src="../../../pick-tray.js"></script>
+  <style>
+    #pick-pad { position: relative; width: 132px; height: 132px; display: block; margin: 10px auto; padding: 0;
+      touch-action: none; background: #d4f1e2; border: 2px solid #258260; cursor: crosshair; }
+    #pick-pad span { position: absolute; width: 25%; height: 25%; transform: translate(-50%, -50%);
+      border-radius: 3px; background: #c74444; border: 1px solid #8c2b2b; pointer-events: none; }
+  </style>
 </head>
 <body>
   <main>
@@ -140,6 +147,13 @@
       </section>
       <label class="toggle"><input id="gravity" type="checkbox" checked> Gravity ON / OFF</label>
       <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
+      <details>
+        <summary>Move the block on the pick tray</summary>
+        <p>Drag in this top view or use the arrow keys. Release to restart the pick at the new position.</p>
+        <div id="pick-pad" tabindex="0" role="group" aria-label="Pick position, use the arrow keys"><span></span></div>
+        <output id="pick-offset" aria-live="polite"></output>
+        <button type="button" id="pick-centre">Centre and pick</button>
+      </details>
       <button id="start-task" type="button">Start / Resume Task</button>
       <button id="pause-task" type="button">Pause Task</button>
       <button id="step-task" type="button">Step Task</button>

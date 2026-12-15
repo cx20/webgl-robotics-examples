@@ -9,6 +9,14 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/humanoid_robot/) | [`examples/playcanvas/ammojs/humanoid_robot/`](../../examples/playcanvas/ammojs/humanoid_robot/) | [`tests/playcanvas-ammojs/humanoid_robot.js`](../../tests/playcanvas-ammojs/humanoid_robot.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/humanoid_robot/) | [`examples/rhodonite/rapier/humanoid_robot/`](../../examples/rhodonite/rapier/humanoid_robot/) | [`tests/rhodonite-rapier/humanoid_robot.js`](../../tests/rhodonite-rapier/humanoid_robot.js) |
 
+Select **Free balance** to remove the planar guide while both feet support
+the robot. Roll feedback adjusts the difference between the two commanded leg
+lengths. The torso shifts left and right before a lateral push at 6 s (8 N for
+0.1 s). **Push right** repeats the disturbance. Torso X and roll show the
+response. In a 10 s run on each stack the torso moved about 38–42 mm to
+either side and returned within 2 mm of centre. This is a standing trial.
+The six-step walk and single-leg holds below retain the guide.
+
 Two articulated legs carry a dynamic torso along a flat floor. A planar guide
 constrains lateral motion, roll and yaw. The hip and knee motors track a
 two-link inverse kinematics solution for each ankle. The ankle motors level

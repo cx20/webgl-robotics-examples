@@ -93,6 +93,7 @@ function alignFromY(direction) {
 
 function createMaterials() {
     materials = {
+        terrain: createMaterial(app.engine, '#408582'),
         ground: createMaterial(app.engine, '#e2e8f0', { shadow: true }),
         body: createMaterial(app.engine, '#48576b'),
         frontLeft: createMaterial(app.engine, COLORS[0]),
@@ -311,6 +312,15 @@ function addGround() {
     robot.ground = ground;
     robot.bodies.push(ground);
     robot.visualEntities.push(ground.mesh);
+    robot.surfaces = [ground];
+    for (const b of walkingTerrain()) {
+        const tile = box(b.name, point(b.width, b.height, b.length), point(0, b.y, b.z), 0,
+            materials.terrain, { rotation: quaternionFromAxis(point(1, 0, 0), b.angle * 180 / Math.PI),
+                group: GROUP_GROUND, mask: GROUP_BODY | GROUP_FOOT, friction: footFriction });
+        robot.bodies.push(tile);
+        robot.surfaces.push(tile);
+        robot.visualEntities.push(tile.mesh);
+    }
     for (let index = -8; index <= 8; index++) {
         robot.visualEntities.push(createMesh(app.engine, {
             type: 'box', size: point(0.008, 0.004, 16),
@@ -510,7 +520,7 @@ function updateFootTargets(dt) {
 
 function stepPhysics(dt) {
     robot.legs.forEach(function (leg) {
-        leg.contact = hasContact(leg.foot, robot.ground);
+        leg.contact = robot.surfaces.some(surface => hasContact(leg.foot, surface));
         if (leg.contact) leg.lastContactTick = physicsTicks;
         leg.contact = physicsTicks - leg.lastContactTick <=
             CONTACT_HOLD_TICKS;
@@ -758,6 +768,7 @@ function syncControls() {
 }
 
 function setupControls() {
+    document.getElementById('terrain').addEventListener('change', resetSimulation);
     const container = document.getElementById('legs');
     robot.legs.forEach(function (leg) {
         const section = document.createElement('section');

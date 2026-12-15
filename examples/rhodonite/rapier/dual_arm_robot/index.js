@@ -88,7 +88,8 @@ const GROUP = { world: 1, armA: 2, armB: 4, fingersA: 8, fingersB: 16, object: 3
 // Substeps of the Rapier solver, and Gauss-Seidel iterations in each. Fewer
 // leave the arms soft: 12 x 12 sag 7.3 mm at rest and cannot reach the pull
 // apart; 24 x 12 cost about 2 ms per step.
-const SOLVER_ITERATIONS = 24;
+// At 32 x 12, the shared carry slips 11.3 mm instead of 15.2 mm.
+const SOLVER_ITERATIONS = 32;
 const PGS_ITERATIONS = 12;
 // Natural frequency of the contacts (Hz). With the default 30 Hz the fingers
 // sink about 10 mm each into a thing they squeeze with 35 N; with 120 Hz,

@@ -56,7 +56,7 @@
   <script src="obstacle_avoidance.js?v=20261203a"></script>
   <script src="task_state_machine.js?v=20261203a"></script>
   <script type="importmap">{"imports":{"rhodonite":"https://cdn.jsdelivr.net/npm/rhodonite@0.28.2/dist/esm/index.js","rapier3d":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
-  <script type="module" src="index.js?v=20261211a"></script>
+  <script type="module" src="index.js?v=20261216a"></script>
 </head>
 <body>
   <main>
@@ -143,6 +143,7 @@
       <label class="toggle"><input id="floor-map" type="checkbox" checked> Show Map on the Floor</label>
       <label class="toggle"><input id="odometry-display" type="checkbox" checked> Show Odometry / True Pose</label>
       <label class="toggle"><input id="trail" type="checkbox" checked> Show Trail</label>
+      <label class="toggle"><input id="map-paths" type="checkbox" checked> Map paths · actual (solid red) / odometry (dashed green)</label>
       <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
       <div class="metric"><span>Simulation time</span><output id="time"></output></div>
       <div class="buttons">

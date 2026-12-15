@@ -241,7 +241,7 @@ function createMotorConstraint(
     };
 }
 
-function createQuadruped(currentScene, shadow, groundBody) {
+function createQuadruped(currentScene, shadow, surfaces) {
     const aggregates = [];
     const constraints = [];
     const legs = [];
@@ -326,7 +326,7 @@ function createQuadruped(currentScene, shadow, groundBody) {
         // noise cannot make the flag chatter.
         footAggregate.body.setCollisionCallbackEnabled(true);
         footAggregate.body.getCollisionObservable().add(function (event) {
-            if (event.collidedAgainst === groundBody) {
+            if (surfaces.has(event.collidedAgainst)) {
                 legs[index].lastContactTick = physicsTicks;
             }
         });
@@ -452,7 +452,23 @@ function createScene() {
     const grid = BABYLON.MeshBuilder.CreateLineSystem('grid-1m', { lines: lines }, currentScene);
     grid.color = BABYLON.Color3.FromHexString('#bdc9d8');
     grid.isPickable = false;
-    robot = createQuadruped(currentScene, shadow, groundAggregate.body);
+    const surfaces = new Set([groundAggregate.body]);
+    const terrain = walkingTerrain().map(b => {
+        const mesh = BABYLON.MeshBuilder.CreateBox(b.name,
+            { width: b.width, height: b.height, depth: b.length }, currentScene);
+        mesh.position.set(0, b.y, b.z);
+        mesh.rotationQuaternion = BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, b.angle);
+        mesh.material = material(b.name, '#408582', currentScene);
+        mesh.receiveShadows = true;
+        const tile = hullAggregate(mesh, BABYLON.PhysicsShapeType.BOX,
+            { mass: 0, friction: scenario === 'low-friction' ? FRICTION_LOW : FRICTION_DEFAULT, restitution: 0 }, currentScene);
+        tile.shape.filterMembershipMask = 16;
+        tile.shape.filterCollideMask = 1 | 8;
+        surfaces.add(tile.body);
+        return tile;
+    });
+    robot = createQuadruped(currentScene, shadow, surfaces);
+    robot.aggregates.push(...terrain);
     robot.aggregates.push(groundAggregate);
     // Planar training rail: a static anchor keeps the body in the sagittal
     // plane (no lateral drift, roll or yaw). Height, pitch and forward motion
@@ -758,6 +774,7 @@ function syncControls() {
 }
 
 function setupControls() {
+    document.getElementById('terrain').addEventListener('change', resetSimulation);
     const legContainer = document.getElementById('legs');
     robot.legs.forEach(function (leg) {
         const section = document.createElement('section');

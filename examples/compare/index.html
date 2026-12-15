@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Six-axis arm · Four-engine comparison</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: auto; max-width: 1540px; padding: 20px; color: #18334c; background: #eef3f7; font: 15px system-ui, sans-serif; }
+    header, nav, article header, footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    nav { justify-content: flex-start; }
+    h1 { margin: 0; font-size: clamp(20px,3vw,28px); letter-spacing: -.03em; }
+    h2 { font-size: 16px; margin: 0; }
+    button { font: inherit; font-weight: 600; border: 1px solid #bacbd9; border-radius: 7px; padding: 8px 16px; color: inherit; background: white; cursor: pointer; }
+    #play { background: #076b67; color: white; border-color: transparent; }
+    button:disabled { opacity: .55; cursor: wait; }
+    p { color: #425972; line-height: 1.5; margin: 10px 0; }
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    article { overflow: hidden; border-radius: 12px; background: white; border: 1px solid #cddae5; min-width: 0; }
+    article header, footer { padding: 9px 14px; }
+    a { color: #146a77; }
+    iframe { width: 100%; height: clamp(215px, calc(50vh - 175px), 500px); display: block; border: none; background: #f7f9fc; }
+    output, footer { font-variant-numeric: tabular-nums; font-weight: 600; }
+    footer, a { font-size: 13px; }
+    #status { color: #883821; }
+    @media(max-width: 730px) { main { grid-template-columns: 1fr; } body { padding: 12px; } }
+  </style>
+  <script src="index.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Six-axis arm · Inverse kinematics</h1>
+    <nav aria-label="Synchronized controls">
+      <output id="time">0.000 s</output>
+      <button disabled id="play">Play</button>
+      <button disabled id="step">Step 1/240 s</button>
+      <button disabled id="reset">Reset</button>
+    </nav>
+  </header>
+  <p>All four arms follow the same target with gravity on. Drag to orbit each view. Reset returns all arms to the start and pauses.</p>
+  <p role="status" id="status">Loading the four simulations…</p>
+  <main></main>
+  <p>Tracking error measures the distance and angle between the target and the physical tool. Timing averages the last 240 control and physics steps or fewer, excluding drawing. The four views share one browser, so timing depends on your device and browser load.</p>
+  <template>
+    <article>
+      <header><h2></h2><a target="_blank" rel="noopener">Open sample ↗</a></header>
+      <iframe></iframe>
+      <footer><span>Loading…</span><output></output></footer>
+    </article>
+  </template>
+</body>
+</html>

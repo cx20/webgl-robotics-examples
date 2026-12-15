@@ -50,7 +50,8 @@
   <script src="quadruped_kinematics.js?v=20261129c" defer></script>
   <script src="gait_controller.js?v=20261129c" defer></script>
   <script src="task_state_machine.js?v=20261129c" defer></script>
-  <script src="index.js?v=20261204g" defer></script>
+  <script src="index.js?v=20261216a" defer></script>
+  <script src="../../../walking-terrain.js"></script>
 </head>
 <body>
   <main>
@@ -77,6 +78,13 @@
       <div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
     </section>
     <fieldset id="controls" disabled>
+      <label for="terrain">Terrain</label>
+      <select id="terrain">
+        <option value="flat">Flat floor</option>
+        <option value="slope">Ramp · 4% grade</option>
+        <option value="step">Step · 20 mm</option>
+        <option value="rough">Uneven slabs · 4–24 mm</option>
+      </select>
       <label for="scenario">Scenario</label>
       <select id="scenario">
         <option value="normal">Normal: Crawl then Trot</option>

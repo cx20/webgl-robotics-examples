@@ -13,7 +13,7 @@ import {
     RobotKinematics, distance as mathDistance,
     quaternionAngle as mathQuaternionAngle, fromEulerAngles, toEulerAngles
 } from './kinematics.js?v=20261202b';
-import { InverseKinematics } from './inverse_kinematics.js?v=20261202b';
+import { InverseKinematics } from './inverse_kinematics.js?v=20261216a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -666,6 +666,16 @@ function updateReadouts() {
     document.getElementById('iterations').textContent = ikResult
         ? ikResult.iterations + ' / ' +
             ikResult.manipulability.toExponential(1) : '--';
+    const notes = [];
+    if (ikResult) {
+        if (Math.abs(targetPose.position.x) > 3.4) notes.push('X alone exceeds the length of the arm.');
+        if (Math.abs(ikResult.angles[4]) < 0.1) notes.push('Near singularity: J4 and J6 rotate about the same axis.');
+        ikResult.angles.forEach(function (a, i) {
+            const spec = JOINT_SPECS[i];
+            if (Math.min(a - spec.min, spec.max - a) < 0.01) notes.push('J' + (i + 1) + ' at limit.');
+        });
+    }
+    document.getElementById('diagnosis').textContent = notes.join(' ');
     document.getElementById('ik-status').textContent =
         ikResult ? ikResult.status : 'Ready';
 }
@@ -677,10 +687,19 @@ function formatVector(value) {
 }
 
 function applyPose(name) {
-    const pose = POSES[name];
+    const examples = {
+        singular: [0, -25, 60, 20, 0, 0],
+        limit: [JOINT_SPECS[0].max, -25, 60, 20, 25, 0],
+        outside: POSES.home
+    };
+    const pose = examples[name] || POSES[name];
     if (!pose) throw new Error('Unknown pose preset: ' + name);
     setDemo(false);
     setTargetFromAngles(pose);
+    if (name === 'outside') {
+        targetPose.position.x = 4;
+        syncTargetPoseControls();
+    }
     document.getElementById('pose').value = name;
     solveTarget(true, pose);
 }
@@ -1027,4 +1046,25 @@ async function init() {
     document.getElementById('controls').disabled = false;
 }
 
-init().catch(reportError);
+init().then(function () {
+    if (window.parent === window || !new URLSearchParams(location.search).has('compare')) return;
+    window.sample.stopLoop();
+    // Only the comparison page owns the simulation clock in this mode.
+    window.comparison = {
+        get ticks() { return physicsTicks; },
+        reset() {
+            resetSimulation();
+            setPhysicsShapes(false);
+        },
+        advance(ticks) {
+            const start = performance.now();
+            for (let i = 0; i < ticks; i++) {
+                stepPhysics(TIME_STEP);
+            }
+            const elapsed = performance.now() - start;
+            syncVisuals();
+            updateReadouts();
+            return { elapsed, error: document.getElementById('physical-error').textContent };
+        }
+    };
+}).catch(reportError);

@@ -243,15 +243,17 @@ function createScene() {
     for (const side of [-1, 1]) {
         cover('Arm cover', [0.105, 0.35, 0.13], [side * 0.28, 0.015, 0], trim);
     }
-    // Use the static floor as the reference frame for the planar guide.
-    const guide = new BABYLON.Physics6DoFConstraint({
-        pivotA: torso.position.subtract(ground.position), pivotB: V.Zero(),
-        axisA: BABYLON.Axis.X, axisB: BABYLON.Axis.X,
-        perpAxisA: BABYLON.Axis.Y, perpAxisB: BABYLON.Axis.Y,
-        collision: true
-    }, [A.LINEAR_X, A.ANGULAR_Y, A.ANGULAR_Z].map(axis => ({ axis, minLimit: 0, maxLimit: 0 })), scene);
-    floor.addConstraint(torso.physicsBody, guide);
-    constraints.push(guide);
+    if (scenario !== 'free') {
+        // Use the static floor as the reference frame for the planar guide.
+        const guide = new BABYLON.Physics6DoFConstraint({
+            pivotA: torso.position.subtract(ground.position), pivotB: V.Zero(),
+            axisA: BABYLON.Axis.X, axisB: BABYLON.Axis.X,
+            perpAxisA: BABYLON.Axis.Y, perpAxisB: BABYLON.Axis.Y,
+            collision: true
+        }, [A.LINEAR_X, A.ANGULAR_Y, A.ANGULAR_Z].map(axis => ({ axis, minLimit: 0, maxLimit: 0 })), scene);
+        floor.addConstraint(torso.physicsBody, guide);
+        constraints.push(guide);
+    }
     legs = [createLeg('Left', -0.135, material('Left leg', '#327ca0'), floor),
         createLeg('Right', 0.135, material('Right leg', '#dc8550'), floor)];
     for (const body of bodies) {
@@ -268,6 +270,7 @@ function createScene() {
     slip = 0;
     speed = 0;
     task = new WalkingTask(scenario);
+    setupBalanceTrial(task, scenario === 'free');
     scene.onBeforePhysicsObservable.add(control);
     scene.onBeforeRenderObservable.add(updateView);
 }
@@ -281,7 +284,13 @@ function control() {
         }
     }
     speed = torso.physicsBody.getLinearVelocity().length();
-    task.update(DT, legs, torso, speed, slip);
+    if (scenario === 'free') {
+        balanceStep(task, DT, torso.position, torso.rotationQuaternion.toEulerAngles().z, impulse => {
+            torso.physicsBody.applyImpulse(new V(impulse, 0, 0), torso.position);
+        });
+    } else {
+        task.update(DT, legs, torso, speed, slip);
+    }
     const pitch = torso.rotationQuaternion.toEulerAngles().x;
     const pitchRate = torso.physicsBody.getAngularVelocity().x;
     legs.forEach((leg, i) => {
@@ -301,6 +310,7 @@ function control() {
 }
 
 function updateView() {
+    showBalanceTrial(task);
     // The floor projection includes the torso, both thighs, shins and feet.
     let mass = 0, x = 0, z = 0;
     for (const body of bodies) {

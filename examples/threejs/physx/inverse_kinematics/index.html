@@ -48,7 +48,7 @@
   </style>
   <script src="../left-handed-math.js?v=20261130a"></script>
   <script src="kinematics.js?v=20261130a"></script>
-  <script src="inverse_kinematics.js?v=20261130a"></script>
+  <script src="inverse_kinematics.js?v=20261216a"></script>
   <script type="importmap">
     {
       "imports": {
@@ -58,7 +58,17 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261130a"></script>
+  <script type="module" src="index.js?v=20261216a"></script>
+  <style>
+    html.compare body { display: block; overflow: hidden; }
+    html.compare main { width: 100%; height: 100%; }
+    html.compare aside, html.compare #caption { display: none; }
+  </style>
+  <script>
+    if (parent !== window && new URLSearchParams(location.search).has('compare')) {
+      document.documentElement.classList.add('compare');
+    }
+  </script>
 </head>
 <body>
   <main>
@@ -74,12 +84,15 @@
     <p id="status" role="status">Loading renderer and PhysX...</p>
     <p id="error" role="alert" hidden></p>
     <fieldset id="controls" disabled>
-      <label for="pose">Reachable target preset</label>
+      <label for="pose">Target preset</label>
       <select id="pose">
         <option value="home">Home</option>
         <option value="ready">Ready</option>
         <option value="horizontal">Horizontal tool</option>
         <option value="folded">Folded</option>
+        <option value="singular">Singular wrist · J5 = 0°</option>
+        <option value="limit">Joint limit · J1 = 150°</option>
+        <option value="outside">Beyond reach · X = 4 m</option>
       </select>
       <section class="kinematics" aria-label="Target pose">
         <h2>Target tool pose</h2>
@@ -98,6 +111,7 @@
       <section class="kinematics" aria-label="IK diagnostics">
         <h2>IK diagnostics</h2>
         <div class="metric"><strong>Status</strong><output id="ik-status"></output></div>
+        <p id="diagnosis" role="status"></p>
         <div class="metric"><span>Solution X / Y / Z</span><output id="ik-position"></output></div>
         <div class="metric"><span>Physics X / Y / Z</span><output id="physics-position"></output></div>
         <div class="metric"><span>Solution position error</span><output id="position-error"></output></div>
