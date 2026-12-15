@@ -349,10 +349,12 @@ function createWorld() {
         [-0.28, 0.015, 0], materials.trim);
     addCover('right-arm', point(0.105, 0.35, 0.13),
         [0.28, 0.015, 0], materials.trim);
-    const guide = createPlanarGuide(
-        torso, floor, point(0, TORSO_HEIGHT, 0));
-    robot.planarGuide = guide;
-    robot.impulseJoints.push(guide);
+    if (scenario !== 'free') {
+        const guide = createPlanarGuide(
+            torso, floor, point(0, TORSO_HEIGHT, 0));
+        robot.planarGuide = guide;
+        robot.impulseJoints.push(guide);
+    }
     legs = [
         createLeg('Left', -0.135, materials.left),
         createLeg('Right', 0.135, materials.right)
@@ -381,6 +383,7 @@ function createWorld() {
     speed = 0;
     paused = false;
     task = new WalkingTask(scenario, TORSO_HEIGHT);
+    setupBalanceTrial(task, scenario === 'free');
 }
 
 function control(dt) {
@@ -398,7 +401,13 @@ function control(dt) {
     const pose = torso.getPosition();
     const pitch = torso.getEulerAngles().x * DEG;
     const pitchRate = torso.rigidbody.angularVelocity.x;
-    task.update(dt, legs, { position: pose, pitch }, speed, slip);
+    if (scenario === 'free') {
+        balanceStep(task, dt, pose, torso.getEulerAngles().z * DEG, impulse => {
+            torso.body.applyImpulse({ x: impulse, y: 0, z: 0 }, true);
+        });
+    } else {
+        task.update(dt, legs, { position: pose, pitch }, speed, slip);
+    }
     legs.forEach(function (leg, legIndex) {
         const target = task.targets[legIndex];
         const angles = legAngles(target.z, target.lift);
@@ -492,6 +501,7 @@ function physicalJointPivot(joint) {
 }
 
 function updateView() {
+    showBalanceTrial(task);
     const torsoPosition = torso.getPosition();
     element('phase').textContent =
         paused ? task.phase + ' (paused)' : task.phase;

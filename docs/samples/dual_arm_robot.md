@@ -9,6 +9,11 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/dual_arm_robot/) | [`examples/playcanvas/ammojs/dual_arm_robot/`](../../examples/playcanvas/ammojs/dual_arm_robot/) | [`tests/playcanvas-ammojs/dual_arm_robot.js`](../../tests/playcanvas-ammojs/dual_arm_robot.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/dual_arm_robot/) | [`examples/rhodonite/rapier/dual_arm_robot/`](../../examples/rhodonite/rapier/dual_arm_robot/) | [`tests/rhodonite-rapier/dual_arm_robot.js`](../../tests/rhodonite-rapier/dual_arm_robot.js) |
 
+In the Rapier shared carry, increasing the solver substeps from 24 to 32
+with 12 internal iterations reduced maximum slip from 15.24 to 11.26 mm in
+Chrome with WebGL. This uses more solver work per tick. All 19 checks passed,
+including weak grip, timing offsets, and the one-arm failure.
+
 Two arms of the Pick and Place sample stand face to face and do two things
 that one arm cannot do: they hand a baton from one to the other in the air,
 and they carry a bar together.

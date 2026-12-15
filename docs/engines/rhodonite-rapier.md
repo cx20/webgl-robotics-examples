@@ -121,9 +121,9 @@ place.
   37.7 s (Havok 60.9 s).
 - **Dual Arm Robot.** A bar that both arms carry slides in the grippers when
   the turn passes certain poses of the arms: 12 to 15 mm with 24 x 12
-  iterations, 8.6 and 6.7 mm with 24 x 24 (Havok 1.3 mm). The test allows 20
+  iterations, 10.53 and 11.26 mm with the current 32 x 12, and 8.6 and 6.7 mm with 24 x 24 (Havok 1.3 mm). The test allows 20
   mm in the shared carry and in the out-of-sync runs, and 6 mm in the handover
-  (Babylon.js: 4 mm). One step takes 1.8 to 2 ms.
+  (Babylon.js: 4 mm). The earlier 24 x 12 setting took 1.8 to 2 ms per step.
 - **Impedance Control and Peg-in-Hole.** The torques act on the child body of
   each impulse joint and against its parent; Rapier does not slow slow bodies
   down, so the weak gravity of the Babylon.js samples is not needed. With one
@@ -368,7 +368,7 @@ The thirteen newer samples, each with its full suite (headless Chrome, WebGL 2, 
 | Cartesian Robot | 16 | The gasket was drawn within 0.05 mm of its contour; with feed-forward the circle test lags 0.05 mm; ten simulated minutes, 15 loops, no alarm |
 | Stewart Platform | 17 | The ride stays within 0.11 mm and 0.03 degrees; the ball is led round its circle within 9.8 mm; a free ball rolls with 99.9% of the ideal acceleration on 8 degrees |
 | LiDAR Sensor | 18 | 171 869 beams within 0.004 mm of the shapes; the normal lap took 47.5 s, with the odometry 49 mm off and the map 25 mm off on average |
-| Dual Arm Robot | 19 | The handover slipped 4.6 mm at most and the shared carry 15 mm (Havok 1.3 mm); one arm alone, a weak grip and letting go too early fail as they should |
+| Dual Arm Robot | 19 | The handover slipped 4.7 mm at most and the shared carry 11.3 mm (Havok 1.3 mm); one arm alone, a weak grip and letting go too early fail as they should |
 | RRT Motion Planning | 17 | 1500 poses for each scene: the model is never less careful than Rapier; the three planned runs end within 0.8 mm of the goal without a touch |
 | Impedance Control | 20 | A free pendulum swings with 1.2868 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.15 N by a stiff one |
 | Peg-in-Hole | 20 | From 6 mm off the peg goes in with 13.2 N at most; the search finds the hole 0.28 mm off; 20 more tries all went in, with 34 N at most |

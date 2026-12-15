@@ -71,6 +71,22 @@ The page of each sample under [samples/](samples/) has its URLs.
 Use localhost or HTTPS for WebGPU. Opening HTML via `file:` is not supported.
 An internet connection is needed for CDN JavaScript and WASM.
 
+## Four-engine comparison
+
+Open [the comparison page](../examples/compare/) at
+`http://localhost:8000/examples/compare/` after starting the server. The four
+embedded IK examples use WebGL and the same 240 Hz motion. The page waits for
+all four simulations, resets them, and starts paused. Each frame runs the same
+number of steps on every engine. The page caps catch-up at 50 ms per frame,
+so a slow device may run below real time. The clock shows simulated time.
+
+The position and orientation errors compare the physical tool with the moving
+target. The initial large error is the distance from Home to the demo's starting
+pose. Timing covers control and physics calls, averaged over up to 240 steps.
+It excludes drawing and is affected by browser scheduling and the other views.
+Use it to investigate trends on the same machine. Reset clears the timing window.
+The comparison shares a clock only when a sample is embedded with `?compare`.
+
 ## Pinned dependencies
 
 - Babylon.js **9.38.0**, loaded as a classic script from jsDelivr.
@@ -102,6 +118,19 @@ The samples are under `https://cx20.github.io/webgl-robotics-examples/examples/<
 https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_arm/
 
 ## Tests
+
+Run `node --test tests/planning.test.cjs` for the final IK iteration and the
+Robot Lab recovery and wrist clearance checks. The tests use Node's built-in
+test runner and the repository's own math modules. They need no network access.
+
+For the new controls, open Humanoid Robot, Quadruped Robot or Pick and Place
+and run the following in the console after the controls become active. It
+checks the free balance trial, the three courses or a shifted pick, then
+restores the default scenario.
+
+```javascript
+(await import('../../../../tests/interactive.js')).runInteractiveTests();
+```
 
 Every sample has a regression test in [`tests/`](../tests/), one file for each stack.
 Open the sample, wait for the controls, then run its test in the browser console. For the Robot Arm (3 DOF):

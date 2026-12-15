@@ -1195,7 +1195,27 @@ function drawMap() {
     }
     pen.stroke();
     pen.setLineDash([]);
+    // The history is in map coordinates and is never passed to the planner.
     const physical = getPhysicalPose();
+    const path = display.mapPath || (display.mapPath = []);
+    const prev = path[path.length - 1];
+    const pair = [...toCell(physical.x, physical.z), ...toCell(odometry.x, odometry.z)];
+    if (!prev || pair.some((v, i) => Math.abs(v - prev[i]) >= 0.5)) {
+        path.push(pair);
+        if (path.length > 4096) path.shift();
+    }
+    if (document.getElementById('map-paths').checked) {
+        pen.save();
+        pen.lineWidth = 2.5 / pen.getTransform().a;
+        for (const offset of [0, 2]) {
+            pen.strokeStyle = offset ? '#10b981' : '#ef4444';
+            if (offset) pen.setLineDash([4, 3]);
+            pen.beginPath();
+            for (const point of path) pen.lineTo(point[offset], point[offset + 1]);
+            pen.stroke();
+        }
+        pen.restore();
+    }
     const dot = function (pose, radius, color) {
         const at = toCell(pose.x, pose.z);
         pen.fillStyle = color;
@@ -1350,6 +1370,7 @@ function setMaxRange(value) {
 }
 
 function clearMap() {
+    display.mapPath = [];
     grid.clear();
     quality = null;
     display.mapDirty = true;
@@ -1357,6 +1378,7 @@ function clearMap() {
 
 // A new scene. The Auto Demo keeps its count of laps from stage to stage.
 function resetSimulation(keepLaps) {
+    if (display) display.mapPath = [];
     if (keepLaps !== true) {
         laps = { successes: 0, failures: 0 };
     }
@@ -1468,6 +1490,7 @@ function setupControls() {
     document.getElementById('floor-map').addEventListener('change', function (event) {
         display.floorMap.enabled = event.target.checked;
     });
+    document.getElementById('map-paths').addEventListener('change', drawMap);
     document.getElementById('odometry-display').addEventListener('change', function (event) {
         display.odometryMarker.enabled = event.target.checked;
         display.physicalMarker.enabled = event.target.checked;

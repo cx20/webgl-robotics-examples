@@ -61,16 +61,16 @@ const GRAVITY = -9.81;
 // Joint angles that hold the tool point at the given yaw, radius and height
 // with the gripper pointing straight down (closed form for the planar
 // shoulder / elbow pair; the wrist pitch cancels their sum).
-function graspJoints(yawDegrees, toolHeight) {
+function graspJoints(yawDegrees, toolHeight, radius = TASK_RADIUS) {
     const links = RobotKinematics.linkOffsets;
     const upper = links[1].y;
     const forearm = links[2].y + links[3].y;
     const height = toolHeight + links[4].y + links[5].y -
         (RobotKinematics.base.y + links[0].y);
-    const cosine = (TASK_RADIUS * TASK_RADIUS + height * height -
+    const cosine = (radius * radius + height * height -
         upper * upper - forearm * forearm) / (2 * upper * forearm);
     const elbow = Math.acos(Math.max(-1, Math.min(1, cosine)));
-    const shoulder = Math.atan2(TASK_RADIUS, height) -
+    const shoulder = Math.atan2(radius, height) -
         Math.atan2(forearm * Math.sin(elbow), upper + forearm * Math.cos(elbow));
     return [yawDegrees, shoulder / DEG, elbow / DEG, 0, 180 - (shoulder + elbow) / DEG, 90];
 }
@@ -81,7 +81,25 @@ const CARRY_PLACE_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT + LIFT_HEIGHT
 const PRE_PLACE_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT + PRE_PLACE_HEIGHT);
 const PLACE_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT + RELEASE_CLEARANCE);
 const PLACE_REST_JOINTS = graspJoints(TASK_YAW, GRASP_TOOL_HEIGHT);
-const INITIAL_TASK_JOINTS = PICK_JOINTS;
+const TRAY_CENTRE = gripperObjectPose(RobotKinematics.forward(PICK_JOINTS));
+let approachHeight = 0;
+const INITIAL_TASK_JOINTS = PICK_JOINTS.slice();
+
+function positionObject(dx, dz) {
+    const x = TRAY_CENTRE.position.x + dx, z = TRAY_CENTRE.position.z + dz;
+    const moved = dx !== 0 || dz !== 0;
+    const radius = moved ? Math.hypot(x, z) : TASK_RADIUS;
+    const yaw = moved ? Math.atan2(z, -x) / DEG : -TASK_YAW;
+    // Leave the standard demo unchanged. For a moved block start above the
+    // block and approach it with the fingers open before closing by contact.
+    approachHeight = moved ? 0.28 : 0;
+    const pose = height => graspJoints(yaw, GRASP_TOOL_HEIGHT + height, radius);
+    PICK_JOINTS.splice(0, 6, ...pose(0));
+    CARRY_PICK_JOINTS.splice(0, 6, ...pose(LIFT_HEIGHT));
+    INITIAL_TASK_JOINTS.splice(0, 6, ...pose(approachHeight));
+    resetSimulation();
+    setDemo(true);
+}
 
 // Joint servo: velocity command = command rate + gain * angle error, executed
 // by the torque-limited PhysX velocity drive. The command rate (feed-forward)
@@ -247,10 +265,10 @@ function createWorld() {
         group.add(ring);
         return body;
     }
-    pickStation = station('pick-tray', pickObjectPose, '#35a76f');
+    pickStation = station('pick-tray', TRAY_CENTRE, '#35a76f');
     placeStation = station('place-tray', placeObjectPose, '#397fd1');
     const rotation = robot.links.tool.rotation;
-    const objectCenter = gripper.palmCenter.clone().add(new THREE.Vector3(0, GRASP_FROM_PALM, 0).applyQuaternion(rotation));
+    const objectCenter = gripper.palmCenter.clone().add(new THREE.Vector3(0, GRASP_FROM_PALM + approachHeight, 0).applyQuaternion(rotation));
     const objectBody = world.addDynamic('grasp-object', objectCenter, rotation, objectMass,
         [{ type: 'box', size: [0.18, OBJECT_HEIGHT, 0.18], friction: 1.0, group: 4, mask: 1 | 2 | 8, report: true,
             contactOffset: CONTACT_OFFSET }], [0.06, 0.18]);
@@ -494,7 +512,7 @@ function resumeTaskMotion() {
 function enterTaskState(state) {
     if (state === 'HOME') {
         setTaskMove(PICK_JOINTS, false);
-        gripperOpening = GRIPPER_MIN_OPENING;
+        gripperOpening = approachHeight ? 0.38 : GRIPPER_MIN_OPENING;
         gripForce = scenario === 'low-force' ? 2 : 35;
     } else if (state === 'CLOSE_GRIPPER') {
         gripperOpening = GRIPPER_MIN_OPENING;
@@ -987,6 +1005,7 @@ function setupControls() {
         scenario = event.target.value;
         resetSimulation();
     });
+    setupPickTray(positionObject);
     document.getElementById('start-task').addEventListener('click', function () {
         document.getElementById('demo').checked = true;
         setDemo(true);

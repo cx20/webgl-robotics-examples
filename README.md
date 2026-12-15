@@ -7,6 +7,11 @@ The samples exist for four stacks: **Babylon.js + Havok**,
 **three.js + PhysX**, **PlayCanvas + Ammo.js** and **Rhodonite + Rapier**.
 All of them run on all four.
 
+**[Compare four engines side by side](https://cx20.github.io/webgl-robotics-examples/examples/compare/)** ·
+Run the same six-axis IK trajectory in four synchronized views. Pause, step a single
+physics tick, or reset all four arms and compare tool errors and time per step.
+[Local setup and measurement notes](docs/development.md#four-engine-comparison).
+
 ## Implemented examples
 
 | Sample | Screenshot | Babylon.js + Havok | three.js + PhysX | PlayCanvas + Ammo.js | Rhodonite + Rapier |
@@ -105,7 +110,7 @@ These are educational rigid-body simulations, not calibrated industrial robots o
 
 ## Kinematics-only example
 
-- [Revo2 Index Finger](docs/samples/revo2_mimic.md): A Babylon.js demo of a URDF mimic joint with two linked angles and one slider.
+- [Revo2 Index Finger](docs/samples/revo2_mimic.md): Explore a URDF mimic joint with an adjustable multiplier, local angle arcs and an optional schematic hand.
 
 ## Local use
 

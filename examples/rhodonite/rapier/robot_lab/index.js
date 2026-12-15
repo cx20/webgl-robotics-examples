@@ -97,7 +97,7 @@ let balls = [];
 let grip = null;
 let autoDemo = true;
 let paused = false;
-let follow = false;
+let follow = 'orbit';
 let shapesVisible = false;
 let physicsTicks = 0;
 let randomState = 1;
@@ -1080,9 +1080,9 @@ function draw() {
             looks.shapes[i].rotation = Rn.Quaternion.fromCopy4(q.x, q.y, q.z, q.w);
         });
     }
-    if (follow) {
-        const p = soloRobot.pose('base_link').p, goal = [p[0], p[2], p[1]];
-        view.target = view.target.map(function (v, i) { return v + (goal[i] - v) * 0.08; });
+    if (follow === 'solo' || follow === 'tool') {
+        const p = follow === 'tool' ? tipNow().p : soloRobot.pose('base_link').p, goal = [p[0], p[2], p[1]];
+        view.target = follow === 'tool' ? goal : view.target.map(function (v, i) { return v + (goal[i] - v) * 0.08; });
         view.update();
     }
     updateReadouts();
@@ -1102,6 +1102,8 @@ function updateReadouts() {
     document.getElementById('demo-stage').textContent = task.status;
     document.getElementById('pyramid').textContent = n + ' / 6 cubes in place';
     document.getElementById('pyramids').textContent = String(task.stats.pyramids);
+    document.getElementById('risk').textContent = task.wristRisk ? 'Close to stack' : 'No warning';
+    document.getElementById('miss').textContent = task.lastMiss;
     document.getElementById('picks').textContent = task.stats.picks + ' / ' + task.stats.places + ' / ' + task.stats.missed;
     document.getElementById('suction').textContent = grip ? 'holding the ' + cubes[grip.cube].name + ' cube' : 'off';
     document.getElementById('tip-error').textContent = fixed(tipError * 1000, 1) + ' mm';
@@ -1211,11 +1213,13 @@ function setupControls() {
         setDemo(event.target.checked);
     });
     document.getElementById('follow').addEventListener('change', function (event) {
-        follow = event.target.checked;
-        if (!follow) {
-            view.target = [CAMERA[3], CAMERA[4], CAMERA[5]];
-            view.update();
-        }
+        follow = event.target.value;
+        const top = follow === 'top', tool = follow === 'tool';
+        view.target = [CAMERA[3], CAMERA[4], CAMERA[5]];
+        view.alpha = top ? -Math.PI / 2 : CAMERA[0];
+        view.beta = top ? 0.015 : CAMERA[1];
+        view.radius = tool ? 0.85 : (top ? 4.5 : CAMERA[2]) / Math.min(1, view.aspect * 0.62);
+        view.update();
     });
     document.getElementById('shapes').addEventListener('change', function (event) {
         setPhysicsShapes(event.target.checked);
@@ -1232,6 +1236,9 @@ function setupControls() {
             solo.mode = 'auto';
         }
         resetSimulation();
+        const select = document.getElementById('follow');
+        select.value = 'orbit';
+        select.dispatchEvent(new Event('change'));
     });
     canvas.addEventListener('keydown', onKey);
     canvas.addEventListener('keyup', onKey);

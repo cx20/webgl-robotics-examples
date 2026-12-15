@@ -12,7 +12,7 @@ export function runDualArmRobotTests() {
     const DEG = s.DEG;
     // Rapier: where two grippers hold one thing, the chains of impulse joints of the two arms do not
     // agree as well as the Havok arms do, and the thing slips more in the grippers (the Havok sample
-    // slips 1.3 mm in stage 2, this port 12 to 15 mm). These limits are what this port meets, with
+    // slips 1.3 mm in stage 2, this port about 11 mm). These limits are what this port meets, with
     // some margin; the Babylon.js suite asks for 4 mm of slip, 0.6 deg of turn and 6 mm of rest.
     const SHARED_SLIP = 0.020;
     const HANDOVER_SLIP = 0.006;
@@ -467,7 +467,7 @@ export function runDualArmRobotTests() {
                 slips[late] = Math.max(s.stats.slip.A, s.stats.slip.B);
                 outcomes[late] = s.task.state + (s.task.failure ? ': ' + s.task.failure : '');
             }
-            // Rapier: the bar slips 15 mm without any lag (see SHARED_SLIP), so the late arm has to
+            // Rapier: the bar slips about 11 mm without any lag (see SHARED_SLIP), so the late arm has to
             // double that by 0.3 s instead of by 0.15 s.
             check(outcomes[0] === 'DONE' && outcomes[0.3] === 'DONE' && slips[0] < SHARED_SLIP &&
                 slips[0.15] > slips[0] && slips[0.3] > 2 * slips[0] && slips[0.3] > 1.5 * slips[0.15] && slips[0.45] > slips[0.3] &&

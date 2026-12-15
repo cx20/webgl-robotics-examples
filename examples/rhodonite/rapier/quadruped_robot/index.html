@@ -15,7 +15,8 @@
     @media(max-width:680px){body{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto;min-height:100%}aside{border-left:0;border-top:1px solid #d7dfe9;overflow:visible}}
   </style>
   <script type="importmap">{"imports":{"rhodonite":"https://cdn.jsdelivr.net/npm/rhodonite@0.28.2/dist/esm/index.js","rapier3d":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
-  <script type="module" src="index.js?v=20261211a"></script>
+  <script type="module" src="index.js?v=20261216a"></script>
+  <script src="../../../walking-terrain.js"></script>
 </head>
 <body>
   <main><canvas id="c" tabindex="0" aria-label="Interactive 8 DOF quadruped. Drag to orbit and scroll to zoom."></canvas>
@@ -24,6 +25,13 @@
     <section class="guide"><strong>What this demo shows</strong><ol><li>Four physical two-link legs use eight hinge motors.</li><li>Crawl and Trot produce stance and swing foot targets.</li><li>Contacts, COM projection and support margin are shown live.</li><li>A Rapier generic joint removes lateral, yaw and roll motion only.</li></ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div><div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div></section>
     <fieldset id="controls" disabled>
+      <label for="terrain">Terrain</label>
+      <select id="terrain">
+        <option value="flat">Flat floor</option>
+        <option value="slope">Ramp · 4% grade</option>
+        <option value="step">Step · 20 mm</option>
+        <option value="rough">Uneven slabs · 4–24 mm</option>
+      </select>
       <label for="scenario">Scenario</label><select id="scenario"><option value="normal">Normal: Crawl then Trot</option><option value="payload">Payload: 4 kg</option><option value="low-friction">Failure: low foot friction</option><option value="low-torque">Failure: low joint torque</option></select>
       <label for="gait">Gait</label><select id="gait"><option value="stand">Stand</option><option value="crawl">Crawl</option><option value="trot">Trot</option></select>
       <section class="panel"><h2>Gait parameters</h2>

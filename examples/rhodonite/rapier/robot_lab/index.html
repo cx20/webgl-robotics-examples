@@ -53,7 +53,7 @@
   <script src="stl_mesh.js?v=20261205a"></script>
   <script src="urdf_robot.js?v=20261205a"></script>
   <script src="solo_controller.js?v=20261205a"></script>
-  <script src="stacking_task.js?v=20261205a"></script>
+  <script src="stacking_task.js?v=20261216a"></script>
   <script type="importmap">
     {
       "imports": {
@@ -62,7 +62,7 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261211a"></script>
+  <script type="module" src="index.js?v=20261216a"></script>
 </head>
 <body>
   <main>
@@ -99,6 +99,8 @@
         <div class="metric"><span>Pyramid</span><output id="pyramid"></output></div>
         <div class="metric"><span>Pyramids built</span><output id="pyramids"></output></div>
         <div class="metric"><span>Picks / places / missed</span><output id="picks"></output></div>
+        <div class="metric"><span>Wrist clearance</span><output id="risk"></output></div>
+        <div class="metric"><span>Last miss</span><output id="miss"></output></div>
         <div class="metric"><span>Suction cup</span><output id="suction"></output></div>
         <div class="metric"><span>Tip error (path - measured)</span><output id="tip-error"></output></div>
         <div class="metric"><span>Cubes moved out of the way</span><output id="cleared"></output></div>
@@ -129,7 +131,13 @@
         <div class="metric"><span>STL files / triangles</span><output id="stl-count"></output></div>
       </section>
       <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
-      <label class="toggle"><input id="follow" type="checkbox"> Camera Follows Solo12</label>
+      <label for="follow">Camera</label>
+      <select id="follow">
+        <option value="orbit">Orbit</option>
+        <option value="solo">Follow Solo12</option>
+        <option value="tool">Follow suction cup</option>
+        <option value="top">Overhead</option>
+      </select>
       <label class="toggle"><input id="shapes" type="checkbox"> Show Physics Shapes</label>
       <div class="metric"><span>Simulation time</span><output id="time"></output></div>
       <div class="buttons">

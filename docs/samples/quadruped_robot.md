@@ -9,6 +9,12 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/quadruped_robot/) | [`examples/playcanvas/ammojs/quadruped_robot/`](../../examples/playcanvas/ammojs/quadruped_robot/) | [`tests/playcanvas-ammojs/quadruped_robot.js`](../../tests/playcanvas-ammojs/quadruped_robot.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) | [`examples/rhodonite/rapier/quadruped_robot/`](../../examples/rhodonite/rapier/quadruped_robot/) | [`tests/rhodonite-rapier/quadruped_robot.js`](../../tests/rhodonite-rapier/quadruped_robot.js) |
 
+Choose **Terrain** to restart on a flat floor, a 4% ramp rising 40 mm,
+a 20 mm step, or eight uneven slabs between 4 and 24 mm high. The raised
+surfaces are static colliders. Foot contact on any of them counts as support.
+The controller uses the same gait without advance terrain information.
+All four stacks completed these courses in the normal Crawl and Trot scenario.
+
 Quadruped Robot uses four physical two-link legs, with Hip and Knee velocity
 motors on every leg. Analytic foot IK converts stance/swing targets into eight
 joint commands. The robot walks toward +Z.

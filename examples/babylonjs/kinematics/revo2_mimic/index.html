@@ -33,7 +33,7 @@
     @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js" defer></script>
-  <script src="index.js" defer></script>
+  <script src="index.js?v=20261216a" defer></script>
 </head>
 <body>
   <main>
@@ -53,8 +53,13 @@
           <div class="proximal"><span>Proximal</span><output id="proximal" for="input"></output></div>
           <div class="distal"><span>Distal (local)</span><output id="distal" for="input"></output></div>
         </div>
+        <label for="gain">Mimic multiplier <output id="gain-text"></output></label>
+        <input type="range" id="gain" min="0" max="2" step="any" disabled>
+        <label><input id="hand" type="checkbox" disabled> Show all five fingers</label>
+        <p class="note">The other fingers illustrate the same rule with different link lengths. Only the index joint parameters come from Revo2.</p>
         <p id="rule" class="note"></p>
         <button id="reset" type="button" disabled>Reset to 30°</button>
+        <button id="defaults" type="button" disabled>Built-in model</button>
         <div class="file">
           <label for="urdf">Load a Revo2 right-hand URDF <span class="note">(optional)</span></label>
           <input id="urdf" type="file" accept=".urdf,.xml" disabled>

@@ -265,6 +265,16 @@ function updateReadouts() {
         (physicalPositionError * 1000).toFixed(1) + ' mm / ' + physicalOrientationError.toFixed(2) + ' deg';
     document.getElementById('iterations').textContent = result
         ? result.iterations + ' / ' + result.manipulability.toExponential(1) : '--';
+    const notes = [];
+    if (ikResult) {
+        if (Math.abs(targetPose.position.x) > 3.4) notes.push('X alone exceeds the length of the arm.');
+        if (Math.abs(ikResult.angles[4]) < 0.1) notes.push('Near singularity: J4 and J6 rotate about the same axis.');
+        ikResult.angles.forEach(function (a, i) {
+            const spec = JOINT_SPECS[i];
+            if (Math.min(a - spec.min, spec.max - a) < 0.01) notes.push('J' + (i + 1) + ' at limit.');
+        });
+    }
+    document.getElementById('diagnosis').textContent = notes.join(' ');
     document.getElementById('ik-status').textContent = result ? result.status : 'Ready';
     robot.ikError = { position: physicalPositionError, orientation: physicalOrientationError };
 }
@@ -369,12 +379,21 @@ function stopLoop() {
 }
 
 function applyPose(name) {
-    const pose = POSES[name];
+    const examples = {
+        singular: [0, -25, 60, 20, 0, 0],
+        limit: [JOINT_SPECS[0].max, -25, 60, 20, 25, 0],
+        outside: POSES.home
+    };
+    const pose = examples[name] || POSES[name];
     if (!pose) {
         throw new Error('Unknown pose preset: ' + name);
     }
     setDemo(false);
     setTargetFromAngles(pose);
+    if (name === 'outside') {
+        targetPose.position.x = 4;
+        syncTargetPoseControls();
+    }
     document.getElementById('pose').value = name;
     solveTarget(true, pose);
 }
@@ -555,4 +574,29 @@ async function init() {
     startLoop();
 }
 
-init().catch(reportError);
+init().then(function () {
+    if (window.parent === window || !new URLSearchParams(location.search).has('compare')) return;
+    stopLoop();
+    function renderView() {
+        stage.render();
+        requestAnimationFrame(renderView);
+    }
+    renderView();
+    // Only the comparison page owns the simulation clock in this mode.
+    window.comparison = {
+        get ticks() { return physicsTicks; },
+        reset() {
+            resetSimulation();
+            setPhysicsShapes(false);
+        },
+        advance(ticks) {
+            const start = performance.now();
+            for (let i = 0; i < ticks; i++) {
+                world.step();
+            }
+            const elapsed = performance.now() - start;
+            draw();
+            return { elapsed, error: document.getElementById('physical-error').textContent };
+        }
+    };
+}).catch(reportError);

@@ -404,18 +404,20 @@ function createWorld() {
         [-0.28, 0.015, 0], materials.trim, robot.covers);
     createCover(root, 'right-arm', new pc.Vec3(0.105, 0.35, 0.13),
         [0.28, 0.015, 0], materials.trim, robot.covers);
-    createJoint(root, 'sagittal-guide',
-        new pc.Vec3(0, TORSO_HEIGHT, 0), torso, floor, {
-            type: pc.JOINTTYPE_6DOF,
-            properties: {
-                linearMotionX: pc.MOTION_LOCKED,
-                linearMotionY: pc.MOTION_FREE,
-                linearMotionZ: pc.MOTION_FREE,
-                angularMotionX: pc.MOTION_FREE,
-                angularMotionY: pc.MOTION_LOCKED,
-                angularMotionZ: pc.MOTION_LOCKED
-            }
-        });
+    if (scenario !== 'free') {
+        createJoint(root, 'sagittal-guide',
+            new pc.Vec3(0, TORSO_HEIGHT, 0), torso, floor, {
+                type: pc.JOINTTYPE_6DOF,
+                properties: {
+                    linearMotionX: pc.MOTION_LOCKED,
+                    linearMotionY: pc.MOTION_FREE,
+                    linearMotionZ: pc.MOTION_FREE,
+                    angularMotionX: pc.MOTION_FREE,
+                    angularMotionY: pc.MOTION_LOCKED,
+                    angularMotionZ: pc.MOTION_LOCKED
+                }
+            });
+    }
     legs = [
         createLeg(root, 'Left', -0.135, materials.left),
         createLeg(root, 'Right', 0.135, materials.right)
@@ -440,6 +442,7 @@ function createWorld() {
     speed = 0;
     paused = false;
     task = new WalkingTask(scenario, TORSO_HEIGHT);
+    setupBalanceTrial(task, scenario === 'free');
 }
 
 function control(dt) {
@@ -458,7 +461,13 @@ function control(dt) {
     const eulerX = -torso.getEulerAngles().x;
     const pitch = Math.atan2(
         Math.sin(eulerX * DEG), Math.cos(eulerX * DEG));
-    task.update(dt, legs, { position: pose, pitch: pitch }, speed, slip);
+    if (scenario === 'free') {
+        balanceStep(task, dt, pose, torso.getEulerAngles().z * DEG, impulse => {
+            torso.rigidbody.applyImpulse(impulse, 0, 0);
+        });
+    } else {
+        task.update(dt, legs, { position: pose, pitch: pitch }, speed, slip);
+    }
     const pitchRate = -torso.rigidbody.angularVelocity.x;
     legs.forEach(function (leg, legIndex) {
         const target = task.targets[legIndex];
@@ -541,6 +550,7 @@ function syncVisuals() {
 }
 
 function updateView() {
+    showBalanceTrial(task);
     const torsoPosition = leftPoint(torso.getPosition());
     element('phase').textContent =
         paused ? task.phase + ' (paused)' : task.phase;

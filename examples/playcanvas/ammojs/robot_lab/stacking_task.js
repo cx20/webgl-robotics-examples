@@ -38,7 +38,7 @@ const StackingTask = (function () {
         const task = {
             q: q0.slice(), queue: [], held: null, move: null, wait: 0, status: 'Waiting', fix: [0, 0, 0],
             doneFor: 0, called: false, smash: false, idle: 0, count: 0, since: 0, time: 0, planClock: 0, skip: {},
-            slots: slots, autopilot: true,
+            slots: slots, autopilot: true, lastMiss: 'None', wristRisk: false,
             stats: { pyramids: 0, picks: 0, places: 0, missed: 0, cleared: 0, respawns: 0, sweeps: 0, calls: 0 }
         };
         // Start with the cup straight down above where the home pose puts it.
@@ -141,6 +141,15 @@ const StackingTask = (function () {
             }
             const slot = slots[n];
             // Cubes to pick: still and flat on the floor, in reach, not in a slot already filled.
+            // Conservative horizontal envelope of the wrist on the vertical approach.
+            // Prefer a clear descent, but allow a close approach if no other cube is free.
+            function wristRisk(c) {
+                return states.some(function (o, j) {
+                    return j !== c.i && o.p[2] > c.s.p[2] + cube * 0.5 &&
+                        Math.hypot(o.p[0] - c.s.p[0], o.p[1] - c.s.p[1]) < cube * 1.6;
+                });
+            }
+            task.wristRisk = false;
             const candidates = states.map(function (s, i) { return { i: i, s: s }; }).filter(function (c) {
                 const s = c.s;
                 return !(task.skip[c.i] > task.time) &&
@@ -153,8 +162,12 @@ const StackingTask = (function () {
                 task.idle += PLAN_SECONDS;
                 goHome();
                 // A cube out of reach goes back to the supply place.
-                const lost = states.findIndex(function (s) {
-                    return s.still && !slots.slice(0, n).some(function (sl) { return inSlot(s, sl); });
+                const lost = states.findIndex(function (s, i) {
+                    // A missed grasp or a temporarily occupied slot is not a lost cube.
+                    const outside = s.r <= 0.40 || s.r >= 0.83 ||
+                        Math.abs(s.p[0]) >= layout.field[0] - 0.1 || Math.abs(s.p[1]) >= layout.field[1] - 0.1;
+                    return outside && !(task.skip[i] > task.time) && s.still &&
+                        Math.abs(s.p[0]) <= layout.field[0] && Math.abs(s.p[1]) <= layout.field[1] && s.p[2] >= -0.03 && !slots.slice(0, n).some(function (sl) { return inSlot(s, sl); });
                 });
                 if (task.idle > 2.5 && lost >= 0) {
                     hooks.respawn(lost);
@@ -167,8 +180,10 @@ const StackingTask = (function () {
             // A cube in the way of the next slot first, then the nearest.
             const block = function (c) { return Math.hypot(c.s.p[0] - slot[0], c.s.p[1] - slot[1]) < cube * 1.3 ? -1 : 0; };
             const distance = function (c) { return Math.hypot(c.s.p[0] - slot[0], c.s.p[1] - slot[1]); };
-            candidates.sort(function (a, b) { return block(a) - block(b) || distance(a) - distance(b); });
+            candidates.sort(function (a, b) { return block(a) - block(b) ||
+                Number(wristRisk(a)) - Number(wristRisk(b)) || distance(a) - distance(b); });
             const pick = candidates[0], s = pick.s;
+            task.wristRisk = wristRisk(pick);
             // With two or more cubes in the way, the one put into the slot would come
             // down on the other: the cube picked goes to a free place on the supply
             // side instead, and the slot is tried again.
@@ -252,6 +267,11 @@ const StackingTask = (function () {
                     // measured now.
                     task.queue.length = 0;
                     task.stats.missed++;
+                    const xy = Math.hypot(tip[0] - top[0], tip[1] - top[1]);
+                    const dz = tip[2] - top[2];
+                    task.lastMiss = (xy >= 0.03 ? 'Off centre ' + Math.round(xy * 1000) :
+                        (dz > 0 ? 'Too high ' : 'Too low ') + Math.round(Math.abs(dz) * 1000)) +
+                        ' mm' + (task.wristRisk ? ' · near stack' : '');
                     task.skip[item.cube] = task.time + SKIP_SECONDS;
                 }
             } else if (item.type === 'place') {

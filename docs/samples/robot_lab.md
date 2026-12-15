@@ -9,6 +9,18 @@
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/robot_lab/) | [`examples/playcanvas/ammojs/robot_lab/`](../../examples/playcanvas/ammojs/robot_lab/) | [`tests/playcanvas-ammojs/robot_lab.js`](../../tests/playcanvas-ammojs/robot_lab.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/robot_lab/) | [`examples/rhodonite/rapier/robot_lab/`](../../examples/rhodonite/rapier/robot_lab/) | [`tests/rhodonite-rapier/robot_lab.js`](../../tests/rhodonite-rapier/robot_lab.js) |
 
+Use **Camera** to orbit the cell, follow Solo12, follow the suction cup
+from a short distance, or look down on the work area. **Wrist clearance**
+warns when a higher cube is within 1.6 cube widths of the descent. The arm
+prefers a clearer approach among equally urgent candidates. This is a geometric
+estimate. **Last miss** reports measured horizontal or vertical misalignment.
+
+A missed cube stays unavailable for eight seconds, even when it is the only
+remaining candidate. The idle recovery only returns stationary cubes outside
+the arm's working area. Cubes leaving the field are still recovered immediately.
+The long-run table below predates this change. With the revised selection all
+four stacks completed the first pyramid in 42.5 simulated seconds without a miss.
+
 Two real robots share a floor. Both are read from URDF files with STL meshes
 from [example-robot-data](../../assets/models/urdf/example-robot-data/README.md):
 

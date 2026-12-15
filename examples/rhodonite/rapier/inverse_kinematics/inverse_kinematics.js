@@ -159,16 +159,12 @@ function solveOnce(seedDegrees, target, jointSpecs, options) {
         throw new Error('IK seed must contain six finite angles.');
     }
     let iterations = 0;
-    let converged = false;
     let stepLimited = false;
-    let lastError = [];
     for (; iterations < settings.maxIterations; iterations++) {
         const pose = RobotKinematics.forward(angles);
         const error = poseError(pose, target);
-        lastError = error;
         if (Math.hypot(error[0], error[1], error[2]) <= settings.positionTolerance &&
             Math.hypot(error[3], error[4], error[5]) <= settings.orientationTolerance) {
-            converged = true;
             break;
         }
         let delta = dampedStep(numericalJacobian(angles), error, settings.damping);
@@ -194,6 +190,9 @@ function solveOnce(seedDegrees, target, jointSpecs, options) {
     }
     const pose = RobotKinematics.forward(angles);
     const finalError = poseError(pose, target);
+    // The last allowed iteration may have reached the target.
+    const converged = Math.hypot(finalError[0], finalError[1], finalError[2]) <= settings.positionTolerance &&
+        Math.hypot(finalError[3], finalError[4], finalError[5]) <= settings.orientationTolerance;
     const positionError = Math.hypot(finalError[0], finalError[1], finalError[2]);
     const orientationError = Math.hypot(finalError[3], finalError[4], finalError[5]) / DEG;
     return {
@@ -210,7 +209,7 @@ function solveOnce(seedDegrees, target, jointSpecs, options) {
         withinLimits: angles.every(function (angle, index) {
             return angle >= jointSpecs[index].min && angle <= jointSpecs[index].max;
         }),
-        residual: lastError
+        residual: finalError
     };
 }
 

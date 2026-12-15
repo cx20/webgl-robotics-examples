@@ -192,6 +192,17 @@ function createWorld() {
         [{ type: 'box', size: [16, 0.5, 16], friction: scenario === 'low-friction' ? FRICTION_LOW : FRICTION_DEFAULT,
             group: 16, mask: 1 | 8, contactOffset: CONTACT_OFFSET }]);
     robot.bodies.push(ground);
+    const surfaces = new Set([ground]);
+    for (const b of walkingTerrain()) {
+        const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -b.angle);
+        const size = [b.width, b.height, b.length];
+        const body = world.addStatic(b.name, new THREE.Vector3(0, b.y, -b.z), rotation,
+            [{ type: 'box', size, friction: scenario === 'low-friction' ? FRICTION_LOW : FRICTION_DEFAULT,
+                group: 16, mask: 1 | 8, contactOffset: CONTACT_OFFSET }]);
+        robot.bodies.push(body);
+        surfaces.add(body);
+        addMesh(body, new THREE.BoxGeometry(...size), '#408582');
+    }
     // Planar training rail: a joint to the world keeps the body in the
     // sagittal plane (no lateral drift, roll or yaw). Height, pitch and
     // forward motion stay free, so the legs carry the full body weight.
@@ -200,7 +211,7 @@ function createWorld() {
     // is derived from it with a short hold so that solver noise cannot make
     // the flag chatter.
     world.onContact(function (body, other, events) {
-        if (other !== ground || (!events.found && !events.persists)) {
+        if (!surfaces.has(other) || (!events.found && !events.persists)) {
             return;
         }
         for (const leg of robot.legs) {
@@ -484,6 +495,7 @@ function syncControls() {
 }
 
 function setupControls() {
+    document.getElementById('terrain').addEventListener('change', resetSimulation);
     const legContainer = document.getElementById('legs');
     robot.legs.forEach(function (leg) {
         const section = document.createElement('section');
