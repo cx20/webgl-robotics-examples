@@ -180,6 +180,89 @@ export function runLidarSensorTests() {
             results.push({ test: 'Occupancy grid', passesToForget: passes });
         }
 
+        // The scan matcher, on scans worked out from the shapes: it finds a pose that the guess has
+        // wrong, holds on to the odometry where the walls do not decide, and turns down a bad fit.
+        {
+            const M = ScanMatcher;
+            const scanFrom = function (pose, reach) {
+                const rays = [];
+                for (let index = 0; index < 360; index++) {
+                    const hit = W.raycast(pose, pose.yaw + index * DEG, reach);
+                    if (hit) {
+                        rays.push({ angle: index * DEG, range: hit.distance });
+                    }
+                }
+                return rays;
+            };
+            const draw = function (map, pose, rays) {
+                for (const ray of rays) {
+                    const end = LidarModel.endpoint(pose, ray.angle, ray.range);
+                    map.insertRay(pose.x, pose.z, end.x, end.z, true);
+                }
+            };
+            // Matches a scan taken at `pose` for a robot that believes to be at `guess`.
+            const locate = function (map, pose, guess, reach) {
+                const points = scanFrom(pose, reach).map(function (ray) {
+                    return LidarModel.endpoint(guess, ray.angle, ray.range);
+                });
+                const found = M.create().match(map, points, guess);
+                return { found: found, distance: Math.hypot(guess.x + found.x - pose.x, guess.z + found.z - pose.z),
+                    turn: Math.abs(M.wrap(guess.yaw + found.yaw - pose.yaw)) / DEG };
+            };
+            // A correction takes the odometry to the map and does not lose anything on the way.
+            const wheels = { x: 1.3, z: -0.7, yaw: 2.9 };
+            const place = { x: -2.1, z: 3.4, yaw: -2.8 };
+            const back = M.apply(M.correctionBetween(wheels, place), wheels);
+            const quarter = M.apply({ x: 0, z: 0, yaw: Math.PI / 2 }, { x: 0, z: -1, yaw: 0 });
+            const heading = W.direction(Math.PI / 2);
+            check(near(back.x, place.x, 1e-12) && near(back.z, place.z, 1e-12) && near(back.yaw, place.yaw, 1e-12) &&
+                near(quarter.x, heading.x, 1e-12) && near(quarter.z, heading.z, 1e-12) && near(quarter.yaw, Math.PI / 2, 1e-12),
+            'A correction does not turn as the headings do.', [back, quarter, heading]);
+
+            const hall = OccupancyGrid.create(GRID);
+            const views = [{ x: -3.3, z: 2, yaw: 0 }, { x: -3.3, z: -1, yaw: 0.3 }, { x: 1.5, z: -2, yaw: -1.5 },
+                { x: 3.3, z: 1.5, yaw: 3 }, { x: 0, z: 2.6, yaw: 1.6 }];
+            for (const view of views) {
+                for (let i = 0; i < 4; i++) {
+                    draw(hall, view, scanFrom(view, 10));
+                }
+            }
+            let tries = 0;
+            let worstShift = 0;
+            let worstTurn = 0;
+            let accepted = 0;
+            for (const pose of [{ x: -3, z: 0.5, yaw: 0.1 }, { x: 0.5, z: -1.8, yaw: -1.2 }, { x: 3, z: 2, yaw: 2.6 }]) {
+                for (let side = 0; side < 8; side++) {
+                    const angle = side * Math.PI / 4;
+                    const guess = { x: pose.x + 0.1 * Math.cos(angle), z: pose.z + 0.1 * Math.sin(angle),
+                        yaw: pose.yaw + (side % 2 ? 5 : -5) * DEG };
+                    const result = locate(hall, pose, guess, 10);
+                    tries++;
+                    accepted += result.found.accepted ? 1 : 0;
+                    worstShift = Math.max(worstShift, result.distance);
+                    worstTurn = Math.max(worstTurn, result.turn);
+                }
+            }
+            // One long wall, seen from 1 m and not to its ends: nothing says where the robot is along it.
+            const wall = OccupancyGrid.create(GRID);
+            const beside = { x: -3.9, z: 0.6, yaw: 0 };
+            for (let i = 0; i < 4; i++) {
+                draw(wall, beside, scanFrom(beside, 2));
+            }
+            const moved = { x: beside.x, z: beside.z - 0.05, yaw: 0 };
+            const along = locate(wall, moved, { x: moved.x + 0.03, z: moved.z, yaw: 0 }, 2);
+            // A scan of another place, and a map without walls.
+            const wrong = locate(hall, { x: -3, z: 0.5, yaw: 0 }, { x: 1.7, z: -1.2, yaw: 0.8 }, 10).found;
+            const empty = locate(OccupancyGrid.create(GRID), beside, beside, 10).found;
+            check(accepted === tries && worstShift < 0.015 && worstTurn < 0.3 &&
+                along.found.accepted && Math.abs(along.found.x + 0.03) < 0.005 && Math.abs(along.found.z) < 0.003 &&
+                !wrong.accepted && wrong.reason === 'poor fit' && !empty.accepted && empty.reason === 'no map yet' &&
+                empty.x === 0 && empty.z === 0 && empty.yaw === 0,
+            'The scan matcher does not find the pose.', [accepted, tries, worstShift, worstTurn, along, wrong, empty]);
+            results.push({ test: 'Scan matcher on known walls', guesses: tries, worstShiftMillimeters: worstShift * 1000,
+                worstTurnDegrees: worstTurn, alongTheWallMillimeters: along.found.z * 1000, shareInTheWrongPlace: wrong.share });
+        }
+
         // The avoidance, on grids made by hand.
         {
             const make = function (fill) {
@@ -431,6 +514,107 @@ export function runLidarSensorTests() {
                 worstOdometryMeters: worst, mapMeanErrorMeters: quality.meanError, mapCoverage: quality.coverage });
         }
 
+        // The same slippery floor with scan matching: the wheels slip as before, and the robot knows where it is.
+        {
+            resetFor('scan-matching');
+            let worstOdometry = 0;
+            let worst = 0;
+            let worstYaw = 0;
+            let clearance = Infinity;
+            let last = null;
+            let matches = 0;
+            const refused = [];
+            lap(function () {
+                const pose = getPhysicalPose();
+                const estimate = getEstimatedPose();
+                worstOdometry = Math.max(worstOdometry, odometryError());
+                worst = Math.max(worst, Math.hypot(pose.x - estimate.x, pose.z - estimate.z));
+                worstYaw = Math.max(worstYaw, Math.abs(DifferentialDrive.wrapAngle(pose.yaw - estimate.yaw)) / DEG);
+                const at = centre();
+                clearance = Math.min(clearance, W.distanceToSurface(at.x, at.z, currentShapes()));
+                if (scanMatch !== last) {
+                    last = scanMatch;
+                    matches++;
+                    if (!last.accepted) {
+                        refused.push(last.reason);
+                    }
+                }
+            });
+            const pose = getPhysicalPose();
+            const quality = mapQuality();
+            const goalError = Math.hypot(pose.x - W.start.x, pose.z - W.start.z);
+            const result = { state: task.state, failure: task.lastFailure, seconds: task.elapsed, worstOdometry: worstOdometry,
+                worst: worst, worstYaw: worstYaw, goalError: goalError, clearance: clearance, matches: matches,
+                refused: refused, quality: quality };
+            // Only the first scans have no map to be laid over.
+            check(task.state === 'SUCCESS' && bumper.count === 0 && worstOdometry > 1.5 && worst < 0.06 && worstYaw < 6 &&
+                goalError < FINAL_TOLERANCE + 0.02 && clearance > ObstacleAvoidance.defaults.radius &&
+                matches === scanCount && refused.length < 5 && refused.every(function (reason) { return reason === 'no map yet'; }) &&
+                quality.meanError < 0.03 && quality.coverage > 0.97,
+            'The scan matching did not hold the pose on the slippery floor.', result);
+            results.push({ test: 'Low friction with scan matching', lapSeconds: result.seconds, worstOdometryMeters: worstOdometry,
+                worstPoseErrorMeters: worst, worstYawErrorDegrees: worstYaw, goalErrorMeters: goalError,
+                mapMeanErrorMeters: quality.meanError, mapCoverage: quality.coverage });
+        }
+
+        // The switch, on the normal floor: with it the map is as good as the one from the true pose. Off, the
+        // pose is the odometry and nothing else; switched off on the way, it does not jump.
+        {
+            resetFor('normal');
+            const offAtFirst = !scanMatching;
+            document.getElementById('matching').click();
+            const on = scanMatching;
+            let worst = 0;
+            lap(function () {
+                const pose = getPhysicalPose();
+                const estimate = getEstimatedPose();
+                worst = Math.max(worst, Math.hypot(pose.x - estimate.x, pose.z - estimate.z));
+            });
+            const quality = mapQuality();
+            check(offAtFirst && on && task.state === 'SUCCESS' && worst < 0.02 &&
+                quality.meanError < 0.02 && quality.coverage > 0.97,
+            'The scan matching did not hold the pose on the normal lap.', [offAtFirst, on, task.state, worst, quality]);
+
+            resetFor('normal');
+            advance(12);
+            const plain = getEstimatedPose();
+            const isOdometry = plain.x === odometry.x && plain.z === odometry.z && plain.yaw === odometry.yaw && scanMatch === null;
+            resetFor('scan-matching');
+            advance(20);
+            const before = getEstimatedPose();
+            const correction = JSON.stringify(poseCorrection);
+            document.getElementById('matching').click();
+            const after = getEstimatedPose();
+            advance(2);
+            check(isOdometry && !scanMatching && before.x === after.x && before.z === after.z && before.yaw === after.yaw &&
+                correction === JSON.stringify(poseCorrection) && correction !== JSON.stringify(ScanMatcher.identity()),
+            'The switch of the scan matching does not do what it says.', [isOdometry, scanMatching, before, after, correction]);
+            results.push({ test: 'Scan matching switch', worstPoseErrorMeters: worst, mapMeanErrorMeters: quality.meanError,
+                mapCoverage: quality.coverage });
+        }
+
+        // Parked for a minute with the scan matching on, the pose stays where it is, also with the most noise.
+        {
+            const drift = {};
+            for (const sigma of [0.01, 0.05]) {
+                resetFor('normal');
+                scanMatching = true;
+                setDemo(false);
+                setRangeNoise(sigma);
+                const errors = [];
+                for (let part = 0; part < 4; part++) {
+                    advance(15);
+                    const pose = getPhysicalPose();
+                    const estimate = getEstimatedPose();
+                    errors.push(Math.hypot(pose.x - estimate.x, pose.z - estimate.z));
+                }
+                drift[sigma] = errors;
+            }
+            check(Math.max.apply(null, drift[0.01]) < 0.008 && Math.max.apply(null, drift[0.05]) < 0.05,
+                'The pose creeps while the robot stands.', drift);
+            results.push({ test: 'Parked with scan matching', poseErrorMetersEvery15s: drift });
+        }
+
         // Driven by hand, the robot pushes the crate, and the map shows the crate where it now is.
         {
             resetFor('normal');
@@ -530,9 +714,9 @@ export function runLidarSensorTests() {
                 setPhysicsShapes(false);
             }
             check(JSON.stringify(outcomes) === JSON.stringify(['SUCCESS', 'SUCCESS', 'SUCCESS',
-                'FAIL: Collision with the wall', 'FAIL: Collision with the pillar']) &&
-                scenario === 'normal' && laps.successes === 3 && laps.failures === 2 && physicsTicks === 0 &&
-                JSON.stringify(counts()) === fresh && seconds < 260,
+                'FAIL: Collision with the wall', 'SUCCESS', 'FAIL: Collision with the pillar']) &&
+                scenario === 'normal' && laps.successes === 4 && laps.failures === 2 && physicsTicks === 0 &&
+                JSON.stringify(counts()) === fresh && seconds < 320,
             'The loop of the Auto Demo did not run as it should.', [outcomes, scenario, laps, seconds]);
             results.push({ test: 'Auto Demo loop', outcomes: outcomes, loopSeconds: seconds });
         }
@@ -558,6 +742,7 @@ export function runLidarSensorTests() {
             scenario = 'normal';
             resetSimulation();
             check(autoDemo && !paused && physicsTicks === 0 && shapesVisible && lidarEnabled && motionCorrection &&
+                !scanMatching && !document.getElementById('matching').checked && scanMatch === null &&
                 !mapWithTruth && avoidanceEnabled && rangeNoise === LidarModel.defaults.noise &&
                 maxRange === LidarModel.defaults.maxRange && task.state === 'HOME' && scanCount === 0 &&
                 grid.counts().occupied === 0 && document.getElementById('demo').checked &&

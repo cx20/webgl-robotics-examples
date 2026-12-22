@@ -55,10 +55,11 @@
   <script src="differential_drive.js?v=20261203a" defer></script>
   <script src="lidar_world.js?v=20261203a" defer></script>
   <script src="lidar_model.js?v=20261203a" defer></script>
-  <script src="occupancy_grid.js?v=20261203a" defer></script>
+  <script src="occupancy_grid.js?v=20261222b" defer></script>
+  <script src="scan_matcher.js?v=20261222b" defer></script>
   <script src="obstacle_avoidance.js?v=20261203a" defer></script>
   <script src="task_state_machine.js?v=20261203a" defer></script>
-  <script src="index.js?v=20261216a" defer></script>
+  <script src="index.js?v=20261222b" defer></script>
 </head>
 <body>
   <main>
@@ -66,7 +67,7 @@
     <div id="caption">
       <strong>LiDAR Sensor / Mapping</strong>
       <span>Babylon.js + Havok Physics V2</span>
-      <span>Ray casts &middot; Occupancy grid &middot; Obstacle avoidance</span>
+      <span>Ray casts &middot; Occupancy grid &middot; Scan matching &middot; Obstacle avoidance</span>
     </div>
   </main>
   <aside aria-label="LiDAR sensor controls">
@@ -78,6 +79,7 @@
       <ol>
         <li>A head that turns ten times a second fires 360 beams in a turn. Each beam is a ray of Havok against the collision shapes.</li>
         <li>The beams build a map of the hall, cell by cell, from where the wheel odometry says the robot is.</li>
+        <li>With scan matching each scan is first laid over the map, which corrects the pose. Compare stages 4 and 5: the wheels slip in both.</li>
         <li>The robot finds its way around obstacles from that map alone. Without the LiDAR it drives into them.</li>
       </ol>
       <span>Auto Demo stage</span>
@@ -89,6 +91,7 @@
         <canvas id="map" width="482" height="442" role="img" aria-label="The occupancy grid: free cells pale, occupied cells dark, unknown cells grey."></canvas>
         <div class="legend">
           <span style="--dot: #10b981">Odometry pose</span>
+          <span style="--dot: #0891b2">Pose from scan matching</span>
           <span style="--dot: #ef4444">True pose</span>
           <span style="--dot: #8b5cf6">Route</span>
         </div>
@@ -118,17 +121,20 @@
         <input id="max-range" type="range" min="3" max="12" step="0.5">
         <label class="toggle"><input id="lidar" type="checkbox" checked> LiDAR ON / OFF</label>
         <label class="toggle"><input id="correction" type="checkbox" checked> Motion correction</label>
+        <label class="toggle"><input id="matching" type="checkbox"> Scan matching (corrects the pose)</label>
         <label class="toggle"><input id="truth" type="checkbox"> Map from the true pose</label>
         <label class="toggle"><input id="avoidance" type="checkbox" checked> Obstacle avoidance</label>
         <div class="buttons" style="grid-template-columns: 1fr;">
           <button id="clear-map" type="button">Clear Map</button>
         </div>
       </section>
-      <section class="group" aria-label="Odometry">
-        <h2>Odometry</h2>
+      <section class="group" aria-label="Pose">
+        <h2>Pose</h2>
         <div class="metric"><span>True X / Z / yaw</span><output id="physical-pose"></output></div>
         <div class="metric"><span>Odometry X / Z / yaw</span><output id="odometry-pose"></output></div>
         <div class="metric"><span>Odometry error</span><output id="pose-error"></output></div>
+        <div class="metric"><span>Error after scan matching</span><output id="estimate-error"></output></div>
+        <div class="metric"><span>Last scan match</span><output id="scan-match"></output></div>
       </section>
       <section class="group" aria-label="Scenario and manual drive">
         <h2>Scenario and manual drive</h2>
@@ -145,7 +151,7 @@
       <label class="toggle"><input id="floor-map" type="checkbox" checked> Show Map on the Floor</label>
       <label class="toggle"><input id="odometry-display" type="checkbox" checked> Show Odometry / True Pose</label>
       <label class="toggle"><input id="trail" type="checkbox" checked> Show Trail</label>
-      <label class="toggle"><input id="map-paths" type="checkbox" checked> Map paths · actual (solid red) / odometry (dashed green)</label>
+      <label class="toggle"><input id="map-paths" type="checkbox" checked> Map paths · actual (solid red) / odometry (dashed green) / scan matching (dashed blue)</label>
       <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
       <div class="metric"><span>Simulation time</span><output id="time"></output></div>
       <div class="buttons">
@@ -158,8 +164,8 @@
     </fieldset>
     <p class="help">SI units: m, kg, s, rad/s. The distance of a beam is a ray cast of Havok. The
       range limits, the noise and the beams that do not come back are a model of the sensor;
-      no light is simulated. The robot does not correct its odometry with the scans, so the
-      map carries the drift of the wheels.</p>
+      no light is simulated. Without scan matching the map carries the drift of the wheels.
+      The true pose is only shown and compared with; the scan matching does not use it.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>
