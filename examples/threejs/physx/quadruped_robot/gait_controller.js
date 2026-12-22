@@ -39,6 +39,7 @@ const QuadrupedGait = (function () {
             cycle: 0,
             scale: 0,
             speed: 0,
+            duty: 0,
             commandedDistance: 0,
             settled: true,
             legs: [0, 1, 2, 3].map(function () {
@@ -51,6 +52,7 @@ const QuadrupedGait = (function () {
             state.cycle = 0;
             state.scale = 0;
             state.speed = 0;
+            state.duty = 0;
             state.commandedDistance = 0;
             state.settled = true;
             state.legs.forEach(function (leg) {
@@ -62,13 +64,27 @@ const QuadrupedGait = (function () {
             });
         }
 
-        // options: { gait, stride, lift, frequency }. A gait change is applied
-        // only after the current gait has slowed to a stop with all feet home.
+        // The part of the cycle that a foot stands. options.trotDuty replaces the
+        // duty of the trot. A new value waits until every foot stands with the old
+        // and with the new one, so no foot jumps into or out of its swing.
+        function updateDuty(pattern, options) {
+            const duty = state.gait === 'trot' && options.trotDuty || pattern.duty;
+            const both = Math.min(duty, state.duty);
+            if (!state.duty || pattern.offsets.every(function (offset) { return fraction(state.cycle + offset) < both; })) {
+                state.duty = duty;
+            }
+            return state.duty;
+        }
+
+        // options: { gait, stride, lift, frequency, trotDuty }. A gait change is
+        // applied only after the current gait has slowed to a stop with all feet
+        // home.
         function update(dt, options) {
             const requested = patterns[options.gait] ? options.gait : 'stand';
             if (state.gait !== requested && state.settled) {
                 state.gait = requested;
                 state.cycle = 0;
+                state.duty = 0;
                 state.legs.forEach(function (leg) { leg.swinging = false; });
             }
             const pattern = patterns[state.gait];
@@ -87,7 +103,7 @@ const QuadrupedGait = (function () {
             const eased = smoothstep(state.scale);
             const stride = options.stride;
             const frequency = options.frequency;
-            const duty = pattern.duty;
+            const duty = updateDuty(pattern, options);
             state.speed = eased * stride * frequency / duty;
             state.commandedDistance += state.speed * dt;
             state.cycle += frequency * dt;

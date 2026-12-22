@@ -17,7 +17,13 @@ export function runQuadrupedRobotTests() {
         }
         s.updateReadouts();
     }
-    function runScenario(name, seconds) {
+    // Balance: 'control' and 'none' walk without a guide, 'guide' with it.
+    function choose(balance, terrain) {
+        document.getElementById('balance').value = balance || 'control';
+        document.getElementById('terrain').value = terrain || 'flat';
+    }
+    function runScenario(name, seconds, balance, terrain) {
+        choose(balance, terrain);
         s.scenario = name;
         s.resetSimulation();
         s.setDemo(true);
@@ -25,6 +31,11 @@ export function runQuadrupedRobotTests() {
         let maximumContacts = 0;
         let minimumContacts = 4;
         let maximumPitch = 0;
+        let maximumTilt = 0;
+        let maximumHeading = 0;
+        let maximumOffset = 0;
+        let tiltSum = 0;
+        let ticks = 0;
         const speedSamples = [];
         for (let i = 0; i < seconds / s.TIME_STEP && s.task.active; i++) {
             s.world.step();
@@ -35,6 +46,12 @@ export function runQuadrupedRobotTests() {
                 s.robot.chassisBody.actor.getMass());
             maximumPitch = Math.max(maximumPitch,
                 Math.abs(s.robot.chassis.rotationQuaternion.toEulerAngles().x));
+            const attitude = QuadrupedBalance.attitude(s.robot.chassis.rotationQuaternion);
+            maximumTilt = Math.max(maximumTilt, Math.abs(attitude.pitch), Math.abs(attitude.roll));
+            maximumHeading = Math.max(maximumHeading, Math.abs(attitude.yaw));
+            maximumOffset = Math.max(maximumOffset, Math.abs(s.robot.chassis.position.x));
+            tiltSum += attitude.pitch * attitude.pitch + attitude.roll * attitude.roll;
+            ticks++;
             if (i > 5 / s.TIME_STEP && i % 12 === 0) {
                 speedSamples.push(s.bodyVelocity(s.robot.chassisBody).length());
             }
@@ -53,6 +70,10 @@ export function runQuadrupedRobotTests() {
             commandedDistance: s.gaitGenerator.state.commandedDistance,
             slipDistance: s.slipDistance,
             maximumPitch: maximumPitch,
+            maximumTilt: maximumTilt,
+            maximumHeading: maximumHeading,
+            maximumOffset: maximumOffset,
+            tiltRms: Math.sqrt(tiltSum / ticks),
             bodyHeight: s.robot.chassis.position.y,
             bodySpeed: s.bodyVelocity(s.robot.chassisBody).length(),
             pitch: s.robot.chassis.rotationQuaternion.toEulerAngles().x,
@@ -80,6 +101,45 @@ export function runQuadrupedRobotTests() {
             unreachableRejected: true
         });
 
+        // The shared balance control, without physics: the signs of the angles
+        // and of its reactions in the frame +X right, +Y up, +Z forward.
+        {
+            const half = 0.05;
+            const turn = function (axis) {
+                const q = { x: 0, y: 0, z: 0, w: Math.cos(half) };
+                q[axis] = Math.sin(half);
+                return q;
+            };
+            check(Math.abs(QuadrupedBalance.attitude(turn('x')).pitch - 0.1) < 1e-9 &&
+                Math.abs(QuadrupedBalance.attitude(turn('y')).yaw - 0.1) < 1e-9 &&
+                Math.abs(QuadrupedBalance.attitude(turn('z')).roll - 0.1) < 1e-9,
+            'Pitch, yaw or roll has the wrong axis or sign.');
+            const react = function (rotation) {
+                const controller = QuadrupedBalance.create({
+                    geometry: QuadrupedKinematics.geometry, legs: QuadrupedKinematics.legs,
+                    masses: { upper: 0.6, lower: 0.4, foot: 0.2 }
+                });
+                const pattern = QuadrupedGait.patterns.crawl;
+                let targets;
+                for (let i = 0; i < 480; i++) {
+                    targets = [0, 1, 2, 3].map(function () { return { relativeZ: 0.05, lift: 0 }; });
+                    controller.update(1 / 240, targets, { gait: 'crawl', duty: 0.8, scale: 1, settled: false, cycle: 0 },
+                        pattern, 0.18, 0.5, { mass: 6, x: 0, rotation: rotation, angularVelocity: { x: 0, y: 0, z: 0 } });
+                }
+                return targets;
+            };
+            const noseDown = react(turn('x'));
+            const rightUp = react(turn('z'));
+            const turnedRight = react(turn('y'));
+            check(noseDown[0].lift < -0.01 && noseDown[2].lift > 0.01 &&
+                rightUp[0].lift < -0.01 && rightUp[1].lift > 0.01,
+            'The legs on the low side do not get longer.');
+            check(turnedRight[0].relativeZ < turnedRight[1].relativeZ - 0.005,
+                'The steps do not turn the robot back to its heading.');
+            results.push({ test: 'Signs of the balance control', passed: true });
+        }
+
+        choose();
         s.scenario = 'normal';
         s.resetSimulation();
         s.setDemo(false);
@@ -100,7 +160,7 @@ export function runQuadrupedRobotTests() {
                 s.bodyVelocity(s.robot.chassisBody).length()
         });
 
-        const normal = runScenario('normal', 45);
+        const normal = runScenario('normal', 45, 'guide');
         check(normal.state === 'SUCCESS' &&
             normal.forwardDistance > 2.5 &&
             normal.forwardDistance > 0.8 * normal.commandedDistance &&
@@ -110,7 +170,7 @@ export function runQuadrupedRobotTests() {
             normal.bodySpeed < 0.05 && normal.speedRms < 0.15,
             'Normal Crawl/Trot sequence did not complete a stable forward walk. ' + JSON.stringify(normal));
         results.push({
-            test: 'Crawl and Trot forward walk',
+            test: 'Crawl and Trot forward walk on the guide',
             cycleSeconds: normal.elapsed,
             forwardDistanceMeters: normal.forwardDistance,
             commandedDistanceMeters: normal.commandedDistance,
@@ -119,6 +179,31 @@ export function runQuadrupedRobotTests() {
             maximumPitchRadians: normal.maximumPitch,
             settledBodySpeedMetersPerSecond: normal.bodySpeed,
             walkingSpeedRmsMetersPerSecond: normal.speedRms
+        });
+
+        // Without a guide: the balance control walks on every terrain.
+        const free = {};
+        for (const terrain of ['flat', 'slope', 'step', 'rough']) {
+            const walk = runScenario('normal', 45, 'control', terrain);
+            check(walk.state === 'SUCCESS' && walk.contacts === 4 &&
+                walk.forwardDistance > 0.8 * walk.commandedDistance &&
+                walk.maximumTilt < 0.08 && walk.maximumHeading < 0.1 && walk.maximumOffset < 0.15,
+            'The robot did not walk without the guide on the terrain ' + terrain + '. ' + JSON.stringify(walk));
+            free[terrain] = walk;
+        }
+        const loose = runScenario('normal', 45, 'none');
+        check(loose.tiltRms > 3 * free.flat.tiltRms && loose.slipDistance > 2 * free.flat.slipDistance,
+            'The balance control does not steady the walk. ' + JSON.stringify([free.flat, loose]));
+        results.push({
+            test: 'Walk without a guide',
+            forwardDistanceMeters: free.flat.forwardDistance,
+            commandedDistanceMeters: free.flat.commandedDistance,
+            stanceFootSlipMeters: free.flat.slipDistance,
+            tiltRmsRadians: free.flat.tiltRms,
+            tiltRmsWithoutControlRadians: loose.tiltRms,
+            maximumTiltRadians: Object.values(free).map(function (walk) { return walk.maximumTilt; }),
+            maximumHeadingRadians: Object.values(free).map(function (walk) { return walk.maximumHeading; }),
+            maximumOffsetMeters: Object.values(free).map(function (walk) { return walk.maximumOffset; })
         });
 
         const payload = runScenario('payload', 45);
@@ -153,6 +238,15 @@ export function runQuadrupedRobotTests() {
             failure: lowTorque.failure,
             elapsedSeconds: lowTorque.elapsed
         });
+
+        // A robot without a guide can fall over; the task has to notice it.
+        choose();
+        s.scenario = 'normal';
+        s.resetSimulation();
+        s.task.update(s.TIME_STEP, { finite: true, tipped: true, contacts: 4 });
+        check(s.task.state === 'FAIL' && s.task.lastFailure === 'Body tipped over',
+            'A robot that has tipped over did not fail the task.');
+        results.push({ test: 'Tipped robot', failure: s.task.lastFailure });
 
         s.scenario = 'normal';
         s.resetSimulation();
@@ -199,6 +293,7 @@ export function runQuadrupedRobotTests() {
         console.table(results);
         return results;
     } finally {
+        choose();
         s.scenario = 'normal';
         s.resetSimulation();
         s.startLoop();

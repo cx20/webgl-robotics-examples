@@ -4,8 +4,8 @@ import {
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
 } from '../ammo-common.js?v=20261201w';
 import * as QuadrupedKinematics from './quadruped_kinematics.js?v=20261202a';
-import * as QuadrupedGait from './gait_controller.js?v=20261130c';
-import { QuadrupedTask } from './task_state_machine.js?v=20261130c';
+import * as QuadrupedGait from './gait_controller.js?v=20261223a';
+import { QuadrupedTask } from './task_state_machine.js?v=20261223a';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -54,6 +54,14 @@ let resizeObserver;
 let scenario = 'normal';
 let gait = 'stand';
 const gaitGenerator = QuadrupedGait.create();
+// Balance without a guide; see quadruped-balance.js.
+const balance = QuadrupedBalance.create({
+    geometry: QuadrupedKinematics.geometry,
+    legs: QuadrupedKinematics.legs,
+    masses: { upper: UPPER_MASS, lower: LOWER_MASS, foot: FOOT_MASS }
+});
+// 'control' (no guide), 'none' (no guide, no control) or 'guide'.
+let balanceMode = document.getElementById('balance').value;
 let stride = NORMAL_GAIT.stride;
 let stepHeight = STEP_HEIGHT_DEFAULT;
 let gaitFrequency = NORMAL_GAIT.frequency;
@@ -492,19 +500,22 @@ function createQuadruped() {
         });
         robot.legs.push(leg);
     });
-    createJoint(root, 'sagittal-guide', pc.JOINTTYPE_6DOF,
-        new pc.Vec3(0, BODY_HEIGHT, 0), {
-            entityA: chassis,
-            entityB: ground,
-            properties: {
-                linearMotionX: pc.MOTION_LOCKED,
-                linearMotionY: pc.MOTION_FREE,
-                linearMotionZ: pc.MOTION_FREE,
-                angularMotionX: pc.MOTION_FREE,
-                angularMotionY: pc.MOTION_LOCKED,
-                angularMotionZ: pc.MOTION_LOCKED
-            }
-        });
+    // Planar training rail, only for the balance mode 'guide'.
+    if (balanceMode === 'guide') {
+        createJoint(root, 'sagittal-guide', pc.JOINTTYPE_6DOF,
+            new pc.Vec3(0, BODY_HEIGHT, 0), {
+                entityA: chassis,
+                entityB: ground,
+                properties: {
+                    linearMotionX: pc.MOTION_LOCKED,
+                    linearMotionY: pc.MOTION_FREE,
+                    linearMotionZ: pc.MOTION_FREE,
+                    angularMotionX: pc.MOTION_FREE,
+                    angularMotionY: pc.MOTION_LOCKED,
+                    angularMotionZ: pc.MOTION_LOCKED
+                }
+            });
+    }
     for (const body of robot.bodies) {
         const overlay = new pc.Entity(body.name + '-shape');
         overlay.addComponent('render', {
@@ -559,13 +570,32 @@ function setJointTarget(motor, measured, target, dt) {
     motor.entity.joint.maxMotorForce = motor.torque;
 }
 
+// State of the body in the left-handed frame of the gait: Z is mirrored, so
+// the turns about X and Y change their sign.
+function bodyState() {
+    const rotation = robot.chassisBody.getRotation();
+    const spin = robot.chassisBody.rigidbody.angularVelocity;
+    return {
+        mass: BODY_MASS + payloadMass,
+        x: robot.chassisBody.getPosition().x,
+        rotation: { x: -rotation.x, y: -rotation.y, z: rotation.z, w: rotation.w },
+        angularVelocity: { x: -spin.x, y: -spin.y, z: spin.z }
+    };
+}
+
 function updateFootTargets(dt) {
     const targets = gaitGenerator.update(dt, {
         gait: gait,
         stride: stride,
         lift: stepHeight,
-        frequency: gaitFrequency
+        frequency: gaitFrequency,
+        trotDuty: balanceMode === 'control'
+            ? balance.trotDuty(QuadrupedGait.patterns.trot, gaitFrequency) : undefined
     });
+    if (balanceMode === 'control') {
+        balance.update(dt, targets, gaitGenerator.state,
+            QuadrupedGait.patterns[gaitGenerator.state.gait], stride, gaitFrequency, bodyState());
+    }
     const geometry = QuadrupedKinematics.geometry;
     const bodyPosition = robot.chassisBody.getPosition();
     const bodyRotation = robot.chassisBody.getRotation();
@@ -598,6 +628,7 @@ function stepPhysics(dt) {
     });
     const position = leftPoint(robot.chassisBody.getPosition());
     const bodySpeed = robot.chassisBody.rigidbody.linearVelocity.length();
+    const attitude = QuadrupedBalance.attitude(bodyState().rotation);
     task.update(dt, {
         contacts: robot.legs.filter(function (leg) {
             return leg.contact;
@@ -611,6 +642,7 @@ function stepPhysics(dt) {
         standing: Math.abs(position.y - BODY_HEIGHT) < 0.05 &&
             bodySpeed < 0.02,
         collapsed: position.y < BODY_HEIGHT - 0.20,
+        tipped: Math.max(Math.abs(attitude.pitch), Math.abs(attitude.roll)) > 0.5,
         finite: [position.x, position.y, position.z].every(Number.isFinite)
     });
     updateFootTargets(dt);
@@ -643,6 +675,25 @@ function enterTaskState(state) {
     }
 }
 
+// Centre of mass of the whole robot. The bent knees point backwards, so it
+// lies about 40 mm behind the middle of the body.
+function centerOfMass() {
+    const parts = [[leftPoint(robot.chassisBody.getPosition()), BODY_MASS + payloadMass]];
+    for (const leg of robot.legs) {
+        parts.push([leftPoint(leg.upper.getPosition()), UPPER_MASS], [leftPoint(leg.lower.getPosition()), LOWER_MASS], [leftPoint(leg.foot.getPosition()), FOOT_MASS]);
+    }
+    const center = { x: 0, z: 0 };
+    let total = 0;
+    for (const [position, mass] of parts) {
+        center.x += position.x * mass;
+        center.z += position.z * mass;
+        total += mass;
+    }
+    center.x /= total;
+    center.z /= total;
+    return center;
+}
+
 function supportMargin() {
     const feet = robot.legs.filter(function (leg) {
         return leg.contact;
@@ -653,7 +704,7 @@ function supportMargin() {
     if (feet.length < 2) {
         return NaN;
     }
-    const body = leftPoint(robot.chassisBody.getPosition());
+    const body = centerOfMass();
     if (feet.length === 2) {
         const edgeX = feet[1].x - feet[0].x;
         const edgeZ = feet[1].z - feet[0].z;
@@ -698,9 +749,10 @@ function syncVisuals() {
                 rotate(hip, robot.chassisBody.getRotation())));
     });
     const body = robot.chassisBody.getPosition();
-    robot.bodyMarker.setPosition(body.x, 0.03, body.z);
+    const center = centerOfMass();
+    robot.bodyMarker.setPosition(center.x, 0.03, -center.z);
     if (document.getElementById('trail').checked && physicsTicks % 12 === 0) {
-        robot.bodyTrail.add(robot.bodyMarker.getPosition());
+        robot.bodyTrail.add(new pc.Vec3(body.x, 0.03, body.z));
     }
     orbitCamera.follow(body.z);
 }
@@ -718,6 +770,9 @@ function updateReadouts() {
     // Mirrored, a turn about X changes sign and a turn about Z does not.
     document.getElementById('body-angles').textContent =
         (-euler.x).toFixed(1) + ' / ' + euler.z.toFixed(1) + ' deg';
+    const attitude = QuadrupedBalance.attitude(bodyState().rotation);
+    document.getElementById('body-course').textContent =
+        (attitude.yaw / DEG).toFixed(1) + ' deg / ' + (body.x * 1000).toFixed(0) + ' mm';
     document.getElementById('body-speed').textContent =
         robot.chassisBody.rigidbody.linearVelocity.length().toFixed(2) + ' m/s';
     document.getElementById('contact-count').textContent =
@@ -778,6 +833,8 @@ function resetSimulation() {
     destroyEntity(robot?.root);
     gait = 'stand';
     gaitGenerator.reset();
+    balance.reset();
+    balanceMode = document.getElementById('balance').value;
     const defaults = scenario === 'normal' ? NORMAL_GAIT : SLOW_GAIT;
     stride = defaults.stride;
     stepHeight = STEP_HEIGHT_DEFAULT;
@@ -824,6 +881,7 @@ function syncControls() {
 
 function setupControls() {
     document.getElementById('terrain').addEventListener('change', resetSimulation);
+    document.getElementById('balance').addEventListener('change', resetSimulation);
     const container = document.getElementById('legs');
     robot.legs.forEach(function (leg) {
         const section = document.createElement('section');
@@ -938,6 +996,8 @@ window.sample = {
     PLAYCANVAS_VERSION: PLAYCANVAS_VERSION,
     QuadrupedKinematics: QuadrupedKinematics,
     gaitGenerator: gaitGenerator,
+    balance: balance,
+    get balanceMode() { return balanceMode; },
     get app() { return app; },
     get robot() { return robot; },
     get task() { return task; },

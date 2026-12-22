@@ -39,6 +39,14 @@ let task;
 let camera;
 let gait = 'stand';
 const gaitGenerator = QuadrupedGait.create();
+// Balance without a guide; see quadruped-balance.js.
+const balance = QuadrupedBalance.create({
+    geometry: QuadrupedKinematics.geometry,
+    legs: QuadrupedKinematics.legs,
+    masses: { upper: UPPER_MASS, lower: LOWER_MASS, foot: FOOT_MASS }
+});
+// 'control' (no guide), 'none' (no guide, no control) or 'guide'.
+let balanceMode = document.getElementById('balance').value;
 let stride = NORMAL_GAIT.stride;
 let stepHeight = STEP_HEIGHT_DEFAULT;
 let gaitFrequency = NORMAL_GAIT.frequency;
@@ -470,9 +478,10 @@ function createScene() {
     robot = createQuadruped(currentScene, shadow, surfaces);
     robot.aggregates.push(...terrain);
     robot.aggregates.push(groundAggregate);
-    // Planar training rail: a static anchor keeps the body in the sagittal
-    // plane (no lateral drift, roll or yaw). Height, pitch and forward motion
-    // stay free, so the legs carry the full body weight.
+    // Planar training rail, only for the balance mode 'guide': a static anchor
+    // keeps the body in the sagittal plane (no lateral drift, roll or yaw).
+    // Height, pitch and forward motion stay free, so the legs carry the full
+    // body weight. In the other modes nothing is attached to the anchor.
     const balanceGuide = BABYLON.MeshBuilder.CreateBox('balance-guide', {
         width: 0.02, height: 0.02, depth: 0.02
     }, currentScene);
@@ -483,24 +492,26 @@ function createScene() {
         { mass: 0, friction: 0, restitution: 0 }, currentScene);
     balanceGuideAggregate.shape.filterMembershipMask = 0;
     balanceGuideAggregate.shape.filterCollideMask = 0;
-    const balanceAxis = BABYLON.PhysicsConstraintAxis;
-    const balanceConstraint = new BABYLON.Physics6DoFConstraint({
-        pivotA: BABYLON.Vector3.Zero(),
-        pivotB: BABYLON.Vector3.Zero(),
-        axisA: BABYLON.Axis.X,
-        axisB: BABYLON.Axis.X,
-        perpAxisA: BABYLON.Axis.Y,
-        perpAxisB: BABYLON.Axis.Y,
-        collision: false
-    }, [
-        { axis: balanceAxis.LINEAR_X, minLimit: 0, maxLimit: 0 },
-        { axis: balanceAxis.ANGULAR_Y, minLimit: 0, maxLimit: 0 },
-        { axis: balanceAxis.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
-    ], currentScene);
-    balanceGuide.physicsBody.addConstraint(robot.chassis.physicsBody, balanceConstraint);
+    if (balanceMode === 'guide') {
+        const balanceAxis = BABYLON.PhysicsConstraintAxis;
+        const balanceConstraint = new BABYLON.Physics6DoFConstraint({
+            pivotA: BABYLON.Vector3.Zero(),
+            pivotB: BABYLON.Vector3.Zero(),
+            axisA: BABYLON.Axis.X,
+            axisB: BABYLON.Axis.X,
+            perpAxisA: BABYLON.Axis.Y,
+            perpAxisB: BABYLON.Axis.Y,
+            collision: false
+        }, [
+            { axis: balanceAxis.LINEAR_X, minLimit: 0, maxLimit: 0 },
+            { axis: balanceAxis.ANGULAR_Y, minLimit: 0, maxLimit: 0 },
+            { axis: balanceAxis.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
+        ], currentScene);
+        balanceGuide.physicsBody.addConstraint(robot.chassis.physicsBody, balanceConstraint);
+        robot.balanceConstraint = balanceConstraint;
+        robot.constraints.push(balanceConstraint);
+    }
     robot.balanceGuide = balanceGuideAggregate;
-    robot.balanceConstraint = balanceConstraint;
-    robot.constraints.push(balanceConstraint);
     robot.aggregates.push(balanceGuideAggregate);
     footTargets = robot.legs.map(function (leg) {
         return leg.targetFoot.clone();
@@ -555,8 +566,19 @@ function updateFootTargets(dt) {
         gait: gait,
         stride: stride,
         lift: stepHeight,
-        frequency: gaitFrequency
+        frequency: gaitFrequency,
+        trotDuty: balanceMode === 'control'
+            ? balance.trotDuty(QuadrupedGait.patterns.trot, gaitFrequency) : undefined
     });
+    if (balanceMode === 'control') {
+        balance.update(dt, targets, gaitGenerator.state,
+            QuadrupedGait.patterns[gaitGenerator.state.gait], stride, gaitFrequency, {
+                mass: BODY_MASS + payloadMass,
+                x: robot.chassis.position.x,
+                rotation: robot.chassis.rotationQuaternion,
+                angularVelocity: robot.chassisAggregate.body.getAngularVelocity()
+            });
+    }
     const geometry = QuadrupedKinematics.geometry;
     robot.legs.forEach(function (leg, index) {
         const target = targets[index];
@@ -599,6 +621,7 @@ function updatePhysics(dt) {
     if (task) {
         const bodySpeed = robot.chassisAggregate.body.getLinearVelocity().length();
         const height = robot.chassis.position.y;
+        const attitude = QuadrupedBalance.attitude(robot.chassis.rotationQuaternion);
         task.update(dt, {
             contacts: robot.legs.filter(function (leg) { return leg.contact; }).length,
             bodySpeed: bodySpeed,
@@ -608,6 +631,7 @@ function updatePhysics(dt) {
             gaitSettled: gaitGenerator.state.gait === 'stand' && gaitGenerator.state.settled,
             standing: Math.abs(height - BODY_HEIGHT) < 0.05 && bodySpeed < 0.02,
             collapsed: height < BODY_HEIGHT - 0.20,
+            tipped: Math.max(Math.abs(attitude.pitch), Math.abs(attitude.roll)) > 0.5,
             finite: robot.chassis.position.asArray().every(Number.isFinite)
         });
     }
@@ -624,7 +648,26 @@ function enterTaskState(state) {
     }
 }
 
-// Signed distance from the body centre to the edge of the support polygon:
+// Centre of mass of the whole robot. The bent knees point backwards, so it
+// lies about 40 mm behind the middle of the body.
+function centerOfMass() {
+    const parts = [[robot.chassis.position, BODY_MASS + payloadMass]];
+    for (const leg of robot.legs) {
+        parts.push([leg.upper.position, UPPER_MASS], [leg.lower.position, LOWER_MASS], [leg.foot.position, FOOT_MASS]);
+    }
+    const center = { x: 0, z: 0 };
+    let total = 0;
+    for (const [position, mass] of parts) {
+        center.x += position.x * mass;
+        center.z += position.z * mass;
+        total += mass;
+    }
+    center.x /= total;
+    center.z /= total;
+    return center;
+}
+
+// Signed distance from the centre of mass to the edge of the support polygon:
 // positive inside, negative outside. With two feet it is the (negative)
 // distance to the support line.
 function supportMargin() {
@@ -634,20 +677,21 @@ function supportMargin() {
     if (feet.length < 2) {
         return NaN;
     }
-    const px = robot.chassis.position.x;
-    const pz = robot.chassis.position.z;
+    const center = centerOfMass();
+    const px = center.x;
+    const pz = center.z;
     if (feet.length === 2) {
         const edgeX = feet[1].x - feet[0].x;
         const edgeZ = feet[1].z - feet[0].z;
         const cross = edgeX * (pz - feet[0].z) - edgeZ * (px - feet[0].x);
         return -Math.abs(cross) / Math.max(0.01, Math.hypot(edgeX, edgeZ));
     }
-    const center = feet.reduce(function (value, foot) {
+    const middle = feet.reduce(function (value, foot) {
         return { x: value.x + foot.x / feet.length, z: value.z + foot.z / feet.length };
     }, { x: 0, z: 0 });
     feet.sort(function (a, b) {
-        return Math.atan2(a.z - center.z, a.x - center.x) -
-            Math.atan2(b.z - center.z, b.x - center.x);
+        return Math.atan2(a.z - middle.z, a.x - middle.x) -
+            Math.atan2(b.z - middle.z, b.x - middle.x);
     });
     let margin = Infinity;
     for (let index = 0; index < feet.length; index++) {
@@ -662,7 +706,8 @@ function supportMargin() {
 }
 
 function updateReadouts() {
-    bodyMarker.position.set(robot.chassis.position.x, 0.03, robot.chassis.position.z);
+    const center = centerOfMass();
+    bodyMarker.position.set(center.x, 0.03, center.z);
     extendTrail(bodyTrail, robot.chassis.position);
     camera.target.z += (robot.chassis.position.z - camera.target.z) * 0.05;
     const euler = robot.chassis.rotationQuaternion.toEulerAngles();
@@ -672,6 +717,9 @@ function updateReadouts() {
         ' m';
     document.getElementById('body-angles').textContent =
         (euler.x / DEG).toFixed(1) + ' / ' + (euler.z / DEG).toFixed(1) + ' deg';
+    const attitude = QuadrupedBalance.attitude(robot.chassis.rotationQuaternion);
+    document.getElementById('body-course').textContent =
+        (attitude.yaw / DEG).toFixed(1) + ' deg / ' + (robot.chassis.position.x * 1000).toFixed(0) + ' mm';
     document.getElementById('body-speed').textContent =
         robot.chassisAggregate.body.getLinearVelocity().length().toFixed(2) + ' m/s';
     document.getElementById('contact-count').textContent = contacts + ' / 4';
@@ -739,6 +787,8 @@ function resetSimulation() {
     scene.dispose();
     gait = 'stand';
     gaitGenerator.reset();
+    balance.reset();
+    balanceMode = document.getElementById('balance').value;
     const defaults = scenario === 'normal' ? NORMAL_GAIT : SLOW_GAIT;
     stride = defaults.stride;
     stepHeight = STEP_HEIGHT_DEFAULT;
@@ -775,6 +825,7 @@ function syncControls() {
 
 function setupControls() {
     document.getElementById('terrain').addEventListener('change', resetSimulation);
+    document.getElementById('balance').addEventListener('change', resetSimulation);
     const legContainer = document.getElementById('legs');
     robot.legs.forEach(function (leg) {
         const section = document.createElement('section');

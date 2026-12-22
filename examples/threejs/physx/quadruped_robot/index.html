@@ -46,8 +46,8 @@
   </style>
   <script src="../left-handed-math.js?v=20261130a"></script>
   <script src="quadruped_kinematics.js?v=20261130a"></script>
-  <script src="gait_controller.js?v=20261130a"></script>
-  <script src="task_state_machine.js?v=20261130a"></script>
+  <script src="gait_controller.js?v=20261223a"></script>
+  <script src="task_state_machine.js?v=20261223a"></script>
   <script type="importmap">
     {
       "imports": {
@@ -57,7 +57,8 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261216a"></script>
+  <script type="module" src="index.js?v=20261223a"></script>
+  <script src="../../../quadruped-balance.js?v=20261223a"></script>
   <script src="../../../walking-terrain.js"></script>
 </head>
 <body>
@@ -79,7 +80,7 @@
         <li>Four physical 2-link legs are driven by eight Hip/Knee velocity motors.</li>
         <li>Crawl and Trot phase targets create stance and swing foot trajectories.</li>
         <li>Foot collisions, COM position and the support margin are compared live.</li>
-        <li>A planar guide rail only removes roll, yaw and lateral drift; the legs carry the body.</li>
+        <li>The robot balances on its legs alone: the body sways over the standing feet, the legs level it, and the steps steer it.</li>
       </ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div>
       <div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
@@ -91,6 +92,12 @@
         <option value="slope">Ramp · 4% grade</option>
         <option value="step">Step · 20 mm</option>
         <option value="rough">Uneven slabs · 4–24 mm</option>
+      </select>
+      <label for="balance">Balance</label>
+      <select id="balance">
+        <option value="control">Balance control, no guide</option>
+        <option value="none">No control, no guide</option>
+        <option value="guide">Planar balance guide</option>
       </select>
       <label for="scenario">Scenario</label>
       <select id="scenario">
@@ -125,6 +132,7 @@
         <h2>Balance diagnostics</h2>
         <div class="metric"><span>Body X / Y / Z</span><output id="body-pose"></output></div>
         <div class="metric"><span>Pitch / roll</span><output id="body-angles"></output></div>
+        <div class="metric"><span>Heading / off line</span><output id="body-course"></output></div>
         <div class="metric"><span>Body speed</span><output id="body-speed"></output></div>
         <div class="metric"><span>Foot contacts</span><output id="contact-count"></output></div>
         <div class="metric"><span>Support margin</span><output id="support-margin"></output></div>
@@ -145,10 +153,10 @@
       <button id="reset" type="button">Reset</button>
     </fieldset>
     <p class="help">SI units: m, kg, s, rad, N&middot;m. Four 2-link legs run from analytic
-      foot IK through torque-limited PhysX joint drives. The first walking sample
-      keeps the body on a planar balance guide (no roll, yaw or lateral drift)
-      while height, pitch and forward motion come from the legs. Mesh
-      transforms are not used to animate walking.</p>
+      foot IK through torque-limited PhysX joint drives. No guide
+      holds the body: the balance control only moves the foot targets. Choose
+      Balance to walk without that control, or on a guide that locks roll, yaw
+      and lateral drift. Mesh transforms are not used to animate walking.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>
