@@ -42,6 +42,8 @@ points:
 - **Payload.** The payload of Payload and Torque is a link of the arm's
   articulation. With the payload off it keeps a mass of 0.001 kg and does not
   feel gravity, because an articulation link cannot be removed while it runs.
+  A drive holds the arm and the payload down to 0.98 to 1.00 of the torque
+  calculated from their weights (Havok 0.75 to 1.8).
 - **Contacts.** The filter shader of `physx-js-webidl` drops a pair of shapes
   only when neither group is in the collision mask of the other, so two
   shapes collide when either lets them (Havok asks both; the glTF Physics

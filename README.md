@@ -57,7 +57,7 @@ The name of a sample leads to its page, with what it does, how it is built, what
 - **[Forward Kinematics (FK)](docs/samples/forward_kinematics.md)**: The ideal tool pose worked out from the six measured joint angles, beside the tool of the simulated arm.
 - **[Inverse Kinematics (IK)](docs/samples/inverse_kinematics.md)**: Joint angles for a target position and orientation of the tool, from a numerical 6x6 Jacobian and damped least squares.
 - **[Joint Motor Control](docs/samples/joint_motor_control.md)**: Four identical test stands follow one reference angle and differ only in how they command their motor: velocity, position, position with feed-forward, and the built-in position motor.
-- **[Payload and Torque](docs/samples/payload_and_torque.md)**: The IK arm with a payload of 0 to 10 kg on its tool flange. Each joint shows the torque that the payload asks for against the limit of its motor.
+- **[Payload and Torque](docs/samples/payload_and_torque.md)**: The IK arm with a payload of 0 to 10 kg on its tool flange. Each joint shows the torque that the arm and the payload ask for against the limit of its motor.
 - **[Parallel Gripper](docs/samples/parallel_gripper.md)**: A hand with two fingers on the IK arm. Each finger is driven by a linear motor, and the object is held by friction.
 - **[Pick and Place](docs/samples/pick_and_place.md)**: The IK arm, the parallel gripper and the classification of contacts in a task state machine: close, lift, transfer, descend, release and retreat.
 - **[Vacuum Gripper](docs/samples/vacuum_gripper.md)**: The Pick and Place task with a suction cup and bellows in place of the fingers.

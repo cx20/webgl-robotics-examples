@@ -595,20 +595,34 @@ function setPayload(mass, enabled) {
     document.getElementById('payload-enabled').checked = payloadEnabled;
 }
 
-function calculatePayloadTorque(joint) {
-    if (!payloadEnabled || payloadMass <= 0) {
-        return 0;
-    }
+// Torque of the weight of some bodies about the axis of a joint (N m). It is
+// positive when the weight turns the joint toward larger angles.
+function weightTorque(joint, meshes) {
     const gravity = scene.getPhysicsEngine().gravity;
-    const force = gravity.scale(payloadMass);
-    robot.payload.computeWorldMatrix(true);
-    const payloadPoint = robot.payload.getAbsolutePosition();
     const parentRotation = joint.parent.rotationQuaternion;
     const pivot = joint.parent.position.add(
         rotate(joint.constraint.options.pivotA, parentRotation));
     const axis = rotate(joint.axis, parentRotation).normalize();
-    const radius = payloadPoint.subtract(pivot);
-    return Math.abs(BABYLON.Vector3.Cross(radius, force).dot(axis));
+    return meshes.reduce(function (sum, mesh) {
+        const force = gravity.scale(mesh.physicsBody.getMassProperties().mass);
+        return sum + BABYLON.Vector3.Cross(mesh.position.subtract(pivot), force).dot(axis);
+    }, 0);
+}
+
+function calculatePayloadTorque(joint) {
+    return payloadEnabled ? weightTorque(joint, [robot.payload]) : 0;
+}
+
+// Torque of the arm's own weight: the links and the tool beyond the joint.
+function calculateArmTorque(joint) {
+    const beyond = robot.joints.slice(robot.joints.indexOf(joint));
+    return weightTorque(joint, beyond.map(function (entry) { return entry.child; })
+        .concat(robot.tool));
+}
+
+function formatTorque(value) {
+    const text = value.toFixed(1);
+    return Number(text) === 0 ? '0.0' : (value > 0 ? '+' : '') + text;
 }
 
 function updateReadouts() {
@@ -621,12 +635,18 @@ function updateReadouts() {
         }
         document.getElementById(name + '-current').textContent = angle.toFixed(1) + ' deg';
         document.getElementById(name + '-target-value').textContent = joint.target.toFixed(1) + ' deg';
+        const armTorque = calculateArmTorque(joint);
         const payloadTorque = calculatePayloadTorque(joint);
-        const torqueUse = joint.torque > 0 ? payloadTorque / joint.torque : Infinity;
+        // The two can pull against each other, so they are added with their signs.
+        const gravityTorque = Math.abs(armTorque + payloadTorque);
+        const torqueUse = joint.torque > 0 ? gravityTorque / joint.torque : Infinity;
+        joint.armTorque = armTorque;
         joint.payloadTorque = payloadTorque;
         joint.torqueUse = torqueUse;
+        document.getElementById(name + '-parts').textContent =
+            formatTorque(armTorque) + ' / ' + formatTorque(payloadTorque) + ' N m';
         document.getElementById(name + '-load').textContent =
-            payloadTorque.toFixed(1) + ' N m / ' + (Number.isFinite(torqueUse)
+            gravityTorque.toFixed(1) + ' N m / ' + (Number.isFinite(torqueUse)
                 ? (torqueUse * 100).toFixed(0) + '%' : 'infinite');
     }
     const physicalAngles = robot.joints.map(getJointAngle);
@@ -868,7 +888,8 @@ function setupControls() {
             '<output id="' + spec.name + '-target-value"></output></label>' +
             '<input id="' + spec.name + '-target" type="range" min="' + spec.min + '" max="' + spec.max + '" step="1" disabled>' +
             '<div class="reading">Current angle <output id="' + spec.name + '-current"></output></div>' +
-            '<div class="reading">Payload torque / capacity <output id="' + spec.name + '-load"></output></div>' +
+            '<div class="reading">Arm / payload torque <output id="' + spec.name + '-parts"></output></div>' +
+            '<div class="reading">Total / capacity <output id="' + spec.name + '-load"></output></div>' +
             '<label for="' + spec.name + '-torque">' + spec.name + ' max torque' +
             '<output id="' + spec.name + '-torque-value"></output></label>' +
             '<input id="' + spec.name + '-torque" type="range" min="0" max="150" step="1">';

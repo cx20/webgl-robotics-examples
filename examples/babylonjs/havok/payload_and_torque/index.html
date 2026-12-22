@@ -57,7 +57,7 @@
   <script src="../cdn-loader.js?v=20261128" defer></script>
   <script src="kinematics.js" defer></script>
   <script src="inverse_kinematics.js" defer></script>
-  <script src="index.js?v=20261204g" defer></script>
+  <script src="index.js?v=20261222a" defer></script>
 </head>
 <body>
   <main>
@@ -76,8 +76,8 @@
       <strong>What this demo shows</strong>
       <ol>
         <li>The arm follows the same path while the physical payload mass changes.</li>
-        <li>Compare <strong>Load state</strong> and each joint's <strong>Payload torque / capacity</strong>.</li>
-        <li>At more than 100%, the motor cannot support the payload. Sagging, limit overshoot or collapse is expected. The motors also carry the arm itself, so a joint can give way a little below 100%.</li>
+        <li>Each motor carries the payload and the arm beyond it. Compare <strong>Load state</strong> and each joint's <strong>Total / capacity</strong>.</li>
+        <li>At more than 100%, the motor cannot hold the weight. Sagging, limit overshoot or collapse is expected. A moving joint also needs torque to speed up, so it can give way a little below 100%.</li>
       </ol>
       <div class="metric"><span>Auto Demo stage</span><output id="demo-stage" class="stage"></output></div>
     </section>
@@ -133,8 +133,10 @@
     </fieldset>
     <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 240 Hz.
       The DLS solver uses a numerical 6x6 Jacobian, joint limits and bounded steps.
-      Joint load is the axis-projected gravity torque caused by the physical payload:
-      |axis &middot; (r &times; m g)|. It is an estimate, not internal Havok actuator torque.</p>
+      The torque of a weight about a joint is axis &middot; (r &times; m g), summed over the
+      links beyond the joint and over the payload; + turns the joint toward larger angles.
+      It is calculated from the poses and masses of the bodies, not read from the Havok motor.
+      With a heavy payload some Havok motors give way below 100%.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>
