@@ -7,7 +7,7 @@ import {
     localPoint, mirrorPoint, quaternionFromAxis, refreshEntities, render, rotateVector,
     setEntityPose
 } from '../rhodonite-rapier-common.js?v=20261211a';
-import * as DifferentialDrive from './differential_drive.js?v=20261201a';
+import * as DifferentialDrive from './differential_drive.js?v=20261222a';
 import { MobileTask } from './task_state_machine.js?v=20261222a';
 
 const TIME_STEP = 1 / 120;

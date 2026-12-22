@@ -119,6 +119,10 @@ place.
   a straight run and a spin in place (Havok 0.1796 and 1.0812 m); the lap ends
   49 mm off (Havok 143 mm). With low friction the robot hits the wall after
   37.7 s (Havok 60.9 s).
+- **Mobile Robot.** The wheels turn the robot on a track of 1.042 m, nearly
+  their separation of 1.04 m, both ways, at 0.3 to 1.0 rad/s and with the
+  payload. With the 1.062 m used before, the odometry turned 1.9% too little
+  and ended the waypoint course 0.23 m off; now it ends 14 mm off.
 - **Dual Arm Robot.** A bar that both arms carry slides in the grippers when
   the turn passes certain poses of the arms: 12 to 15 mm with 24 x 12
   iterations, 10.53 and 11.26 mm with the current 32 x 12, and 8.6 and 6.7 mm with 24 x 24 (Havok 1.3 mm). The test allows 20

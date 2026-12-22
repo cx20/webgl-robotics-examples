@@ -67,10 +67,10 @@ by its own reckoning. The table has the true distance:
 
 | Scenario | Babylon.js + Havok | three.js + PhysX | PlayCanvas + Ammo.js | Rhodonite + Rapier |
 |:--|:--|:--|:--|:--|
-| Normal | 0.10 m | 0.12 m | 0.15 m | 0.23 m |
-| 4 kg payload | 0.04 m | 0.20 m | 0.30 m | 0.21 m |
-| Spin in place | 0.1 deg | 0.5 deg | 0.8 deg | 1.5 deg |
-| Low friction | 1.78 m, fails | 1.23 m, fails | 3.02 m, fails | 2.94 m, fails |
+| Normal | 0.10 m | 0.12 m | 0.15 m | under 0.01 m |
+| 4 kg payload | 0.04 m | 0.20 m | 0.30 m | 0.01 m |
+| Spin in place | 0.1 deg | 0.5 deg | 0.8 deg | 0.1 deg |
+| Low friction | 1.78 m, fails | 1.23 m, fails | 3.02 m, fails | 3.06 m, fails |
 
 With the true pose the robot stops 0.01 m from the goal on low friction too,
 because the controller sees every slip and steers against it. The low-friction

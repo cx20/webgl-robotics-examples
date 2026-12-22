@@ -91,6 +91,30 @@ export function runMobileRobotTests() {
         'Forward motion must increase native Z but decrease the displayed task Z.');
         results.push({ test: 'Native axle, sensors and forward drive', passed: true });
 
+        // The wheel encoders must be calibrated against the motion on Rapier.
+        const turnRatios = [0.6, -0.6].map(function (rate) {
+            s.scenario = 'normal';
+            s.resetSimulation();
+            s.setDemo(false);
+            s.advanceFixed(1);
+            let physicalTurn = 0;
+            let odometryTurn = 0;
+            let lastPhysical = s.physicalYaw;
+            let lastOdometry = s.odometry.yaw;
+            s.targetAngularSpeed = rate;
+            s.advanceFixed(8, function () {
+                physicalTurn += drive.wrapAngle(s.physicalYaw - lastPhysical);
+                odometryTurn += drive.wrapAngle(s.odometry.yaw - lastOdometry);
+                lastPhysical = s.physicalYaw;
+                lastOdometry = s.odometry.yaw;
+                return true;
+            });
+            return odometryTurn / physicalTurn;
+        });
+        check(turnRatios.every(function (ratio) { return Math.abs(ratio - 1) < 0.005; }),
+            'Wheel odometry is not calibrated for turning.', turnRatios);
+        results.push({ test: 'Odometry calibration', turnAngleRatios: turnRatios });
+
         const normal = runScenario('normal', 50);
         check(normal.state === 'SUCCESS' && normal.goals === 4 &&
             Math.hypot(normal.pose.x, normal.pose.z) < 0.09 &&
