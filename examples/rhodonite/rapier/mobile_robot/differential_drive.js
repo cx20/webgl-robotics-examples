@@ -2,9 +2,9 @@ export const constants = {
     wheelRadius: 0.18,
     wheelSeparation: 1.04,
     rollingRadius: 0.17966,
-    // The Rapier port retains the established source sample's calibrated
-    // 120 Hz geometry instead of changing the physical/control contract.
-    trackWidth: 1.062
+    // Measured on Rapier by turning in place at 0.3 to 1.0 rad/s, both ways
+    // and with the payload. The wheels turn on nearly their separation.
+    trackWidth: 1.042
 };
 
 export function wheelSpeeds(linear, angular) {

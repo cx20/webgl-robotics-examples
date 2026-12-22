@@ -91,6 +91,30 @@ export function runMobileRobotTests() {
         'Forward motion must increase native Z but decrease the displayed task Z.');
         results.push({ test: 'Native axle, sensors and forward drive', passed: true });
 
+        // The wheel encoders must be calibrated against the motion on Rapier.
+        const turnRatios = [0.6, -0.6].map(function (rate) {
+            s.scenario = 'normal';
+            s.resetSimulation();
+            s.setDemo(false);
+            s.advanceFixed(1);
+            let physicalTurn = 0;
+            let odometryTurn = 0;
+            let lastPhysical = s.physicalYaw;
+            let lastOdometry = s.odometry.yaw;
+            s.targetAngularSpeed = rate;
+            s.advanceFixed(8, function () {
+                physicalTurn += drive.wrapAngle(s.physicalYaw - lastPhysical);
+                odometryTurn += drive.wrapAngle(s.odometry.yaw - lastOdometry);
+                lastPhysical = s.physicalYaw;
+                lastOdometry = s.odometry.yaw;
+                return true;
+            });
+            return odometryTurn / physicalTurn;
+        });
+        check(turnRatios.every(function (ratio) { return Math.abs(ratio - 1) < 0.005; }),
+            'Wheel odometry is not calibrated for turning.', turnRatios);
+        results.push({ test: 'Odometry calibration', turnAngleRatios: turnRatios });
+
         const normal = runScenario('normal', 50);
         check(normal.state === 'SUCCESS' && normal.goals === 4 &&
             Math.hypot(normal.pose.x, normal.pose.z) < 0.09 &&
@@ -135,6 +159,65 @@ export function runMobileRobotTests() {
             Math.hypot(spinTask.pose.x, spinTask.pose.z) < 0.08,
         'Spin-in-place failed.', spinTask);
         results.push({ test: 'Spin in place', result: spinTask });
+
+        // The controller steers by what the wheel encoders add up to. On a floor
+        // that grips it still ends near the goal; on a slippery one it believes
+        // it has arrived, and the task reports the miss.
+        {
+            const select = document.getElementById('pose-source');
+            check(s.poseSource === 'physical' && select.value === 'physical',
+                'The controller does not start on the true pose.');
+            select.value = 'odometry';
+            select.dispatchEvent(new Event('change'));
+            check(s.poseSource === 'odometry' && s.task.state === 'HOME',
+                'The selection did not restart the task on odometry.');
+            const steered = ['normal', 'low-friction', 'spin'].map(function (name) {
+                const run = runScenario(name, 65);
+                return {
+                    scenario: name,
+                    state: run.state,
+                    failure: run.failure,
+                    seconds: run.elapsed,
+                    believed: s.finalGoalError(s.getControlPose()).text,
+                    actual: s.finalGoalError(s.getPhysicalPose()).text
+                };
+            });
+            check(steered[0].state === 'SUCCESS' && parseFloat(steered[0].believed) < 0.06 &&
+                parseFloat(steered[0].actual) < 0.35,
+                'Steering by odometry missed the goal on a floor that grips.', steered[0]);
+            check(steered[1].state === 'FAIL' && parseFloat(steered[1].believed) < 0.1 &&
+                parseFloat(steered[1].actual) > 1 &&
+                steered[1].failure === 'Stopped ' + steered[1].actual + ' from the goal',
+                'Steering by odometry on low friction did not report the miss.', steered[1]);
+            check(steered[2].state === 'SUCCESS' && parseFloat(steered[2].actual) < 3,
+                'The spin by odometry missed its heading.', steered[2]);
+            check(select.value === 'odometry', 'Reset changed the selected pose.');
+            select.value = 'physical';
+            select.dispatchEvent(new Event('change'));
+            results.push({ test: 'Steering by odometry', runs: JSON.stringify(steered) });
+        }
+
+        // The whole course stays in the trails after the robot has stopped.
+        {
+            s.scenario = 'normal';
+            s.resetSimulation();
+            s.setDemo(true);
+            for (let tick = 0; tick < 7800 && s.task.active; tick++) {
+                s.advanceFixed(s.TIME_STEP);
+                s.syncVisuals();
+            }
+            for (let frame = 0; frame < 1000; frame++) {
+                s.syncVisuals();
+            }
+            const oldest = [s.robot.view.chassisTrail, s.robot.view.odometryTrail].map(function (trail) {
+                const point = trail.dots[0].position;
+                return trail.dots[0].getSceneGraph().isVisible
+                    ? Math.hypot(point.x, point.z) : Infinity;
+            });
+            check(s.task.state === 'SUCCESS' && Math.max.apply(null, oldest) < 0.1,
+                'The trail lost the start of the course.', oldest);
+            results.push({ test: 'Trail of the whole course', oldestPointMeters: oldest });
+        }
 
         s.scenario = 'normal';
         s.resetSimulation();
@@ -277,6 +360,7 @@ export function runMobileRobotTests() {
         console.table(results);
         return results;
     } finally {
+        s.poseSource = 'physical';
         s.scenario = 'normal';
         s.resetSimulation();
         s.startLoop();

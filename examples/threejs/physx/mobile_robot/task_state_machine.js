@@ -77,7 +77,11 @@ class MobileTask {
             break;
         case 'STOP':
             if (context.speed < 0.06 && this.stateElapsed > 1.5) {
-                this.transition('SUCCESS');
+                if (context.missedGoal) {
+                    this.fail(context.missedGoal);
+                } else {
+                    this.transition('SUCCESS');
+                }
             } else if (this.stateElapsed > 8) {
                 this.fail('Safe stop timeout');
             }

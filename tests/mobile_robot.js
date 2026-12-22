@@ -169,6 +169,43 @@ export function runMobileRobotTests() {
             translationMeters: Math.hypot(spin.position.x, spin.position.z)
         });
 
+        // The controller steers by what the wheel encoders add up to. On a floor
+        // that grips it still ends near the goal; on a slippery one it believes
+        // it has arrived, and the task reports the miss.
+        {
+            const select = document.getElementById('pose-source');
+            check(poseSource === 'physical' && select.value === 'physical',
+                'The controller does not start on the true pose.');
+            select.value = 'odometry';
+            select.dispatchEvent(new Event('change'));
+            check(poseSource === 'odometry' && task.state === 'HOME',
+                'The selection did not restart the task on odometry.');
+            const steered = ['normal', 'low-friction', 'spin'].map(function (name) {
+                const run = runScenario(name, 65);
+                return {
+                    scenario: name,
+                    state: run.state,
+                    failure: run.failure,
+                    seconds: run.elapsed,
+                    believed: finalGoalError(getControlPose()).text,
+                    actual: finalGoalError(getPhysicalPose()).text
+                };
+            });
+            check(steered[0].state === 'SUCCESS' && parseFloat(steered[0].believed) < 0.06 &&
+                parseFloat(steered[0].actual) < 0.35,
+                'Steering by odometry missed the goal on a floor that grips.', steered[0]);
+            check(steered[1].state === 'FAIL' && parseFloat(steered[1].believed) < 0.1 &&
+                parseFloat(steered[1].actual) > 1 &&
+                steered[1].failure === 'Stopped ' + steered[1].actual + ' from the goal',
+                'Steering by odometry on low friction did not report the miss.', steered[1]);
+            check(steered[2].state === 'SUCCESS' && parseFloat(steered[2].actual) < 3,
+                'The spin by odometry missed its heading.', steered[2]);
+            check(select.value === 'odometry', 'Reset changed the selected pose.');
+            select.value = 'physical';
+            select.dispatchEvent(new Event('change'));
+            results.push({ test: 'Steering by odometry', runs: JSON.stringify(steered) });
+        }
+
         scenario = 'normal';
         resetSimulation();
         task.pause();
@@ -207,8 +244,8 @@ export function runMobileRobotTests() {
             document.getElementById('shapes').checked,
             'Reset did not restore Mobile Robot defaults.');
         results.push({ test: 'Twenty resets', passed: true });
-        // Show Trail draws the path of a point as a tube: one section for each
-        // rendered frame, at the point and at right angles to its motion. A
+        // Show Trail draws the path of a point as a tube: one section for every
+        // TRAIL_STEP of motion, at the point and at right angles to its motion. A
         // TrailMesh that is not started stays at the origin, and behind a
         // marker that does not turn with the motion the tube is flat.
         {
@@ -221,9 +258,7 @@ export function runMobileRobotTests() {
             const sectionCount = function (trail) {
                 return trail.getVerticesData(BABYLON.VertexBuffer.PositionKind).length / 3 / RING;
             };
-            const frames = Math.min.apply(null, trails.map(function (entry) {
-                return sectionCount(entry.trail);
-            })) - 21;
+            const frames = 200;
             // A robot starts from rest: the check takes the frames after the
             // first point has moved 50 mm.
             let start = trails[0].point().clone();
@@ -233,11 +268,20 @@ export function runMobileRobotTests() {
                 moved += BABYLON.Vector3.Distance(start, trails[0].point());
                 start = trails[0].point().clone();
             }
-            const paths = trails.map(function (entry) { return [entry.point().clone()]; });
-            for (let frame = 0; frame < frames; frame++) {
+            const paths = trails.map(function (entry) {
+                return [entry.trail.metadata.head.position.clone()];
+            });
+            for (let tick = 0; tick < 3600 && paths.some(function (path) {
+                return path.length <= frames;
+            }); tick++) {
                 scene._advancePhysicsEngineStep(TIME_STEP * 1000);
                 updateReadouts();
-                trails.forEach(function (entry, index) { paths[index].push(entry.point().clone()); });
+                trails.forEach(function (entry, index) {
+                    const path = paths[index];
+                    if (BABYLON.Vector3.Distance(entry.point(), path[path.length - 1]) >= TRAIL_STEP) {
+                        path.push(entry.point().clone());
+                    }
+                });
             }
             let shortestPath = Infinity;
             let largestError = 0;
@@ -245,7 +289,7 @@ export function runMobileRobotTests() {
             let turnedSections = 0;
             trails.forEach(function (entry, index) {
                 const positions = entry.trail.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-                const first = sectionCount(entry.trail) - 1 - frames;
+                const first = sectionCount(entry.trail) - paths[index].length;
                 const corner = function (section, side) {
                     return BABYLON.Vector3.FromArray(positions, 3 * (section * RING + side));
                 };
@@ -281,6 +325,20 @@ export function runMobileRobotTests() {
             });
             check(shortestPath > 0.02,
                 'The point of a trail did not move: ' + shortestPath.toFixed(3) + ' m.');
+            // The whole course stays in the trail after the robot has stopped.
+            for (let tick = 0; tick < 7800 && task.active; tick++) {
+                scene._advancePhysicsEngineStep(TIME_STEP * 1000);
+                updateReadouts();
+            }
+            for (let frame = 0; frame < 1000; frame++) {
+                updateReadouts();
+            }
+            const oldest = trails.map(function (entry) {
+                const positions = entry.trail.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                return Math.hypot(positions[0], positions[2]);
+            });
+            check(task.state === 'SUCCESS' && Math.max.apply(null, oldest) < 0.1,
+                'The trail lost the start of the course.', oldest);
             check(largestError < 0.0001, 'A trail does not follow its point: ' +
                 (largestError * 1000).toFixed(2) + ' mm.');
             check(turnedSections > 50 && largestTilt < 0.0001,
@@ -329,6 +387,7 @@ export function runMobileRobotTests() {
         console.table(results);
         return results;
     } finally {
+        poseSource = 'physical';
         scenario = 'normal';
         resetSimulation();
         engine.runRenderLoop(function () { scene.render(); });

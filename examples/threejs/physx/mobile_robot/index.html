@@ -45,7 +45,7 @@
   </style>
   <script src="../left-handed-math.js?v=20261130a"></script>
   <script src="differential_drive.js?v=20261130a"></script>
-  <script src="task_state_machine.js?v=20261130a"></script>
+  <script src="task_state_machine.js?v=20261222a"></script>
   <script type="importmap">
     {
       "imports": {
@@ -55,7 +55,7 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261130a"></script>
+  <script type="module" src="index.js?v=20261222a"></script>
 </head>
 <body>
   <main>
@@ -76,6 +76,8 @@
         <li>Left and right wheel motors drive the chassis through ground friction.</li>
         <li>Wheel-encoder odometry is compared with the physical PhysX pose of the drive axle.</li>
         <li>Low friction, payload and obstacle modes expose slip and safety behavior.</li>
+        <li>Let the controller steer by wheel odometry on low friction: it believes it has
+          arrived, but the robot stands somewhere else.</li>
       </ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div>
       <div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
@@ -88,6 +90,11 @@
         <option value="payload">4 kg payload</option>
         <option value="obstacle">Obstacle safety stop</option>
         <option value="spin">Spin in place</option>
+      </select>
+      <label for="pose-source">Controller steers by</label>
+      <select id="pose-source">
+        <option value="physical">True pose (simulator)</option>
+        <option value="odometry">Wheel odometry (encoders)</option>
       </select>
       <section class="kinematics" aria-label="Drive controls">
         <h2>Differential drive</h2>
@@ -116,6 +123,7 @@
         <div class="metric"><span>Physical X / Z / yaw</span><output id="physical-pose"></output></div>
         <div class="metric"><span>Odometry X / Z / yaw</span><output id="odometry-pose"></output></div>
         <div class="metric"><span>Position / yaw error</span><output id="pose-error"></output></div>
+        <div class="metric"><span>To final goal: controller / true</span><output id="goal-error"></output></div>
         <div class="metric"><span>Sensor distance L / C / R</span><output id="sensor-distance"></output></div>
         <div class="metric"><span>Goal progress</span><output id="goal-progress"></output></div>
         <div class="metric"><span>Collision state</span><output id="collision-state"></output></div>
