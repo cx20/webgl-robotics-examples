@@ -33,16 +33,18 @@ const BUMPER_TICKS = 30;
 const POINT_SIZE = 0.035;
 const MAX_BEAMS = 40;
 const SCENARIOS = [
-    { key: 'normal', name: 'Normal lap', friction: 0.95, correction: true, lidar: true,
+    { key: 'normal', name: 'Normal lap', friction: 0.95, correction: true, matching: false, lidar: true,
         label: 'Stage 1: normal. The robot maps the hall on one lap and drives around the pillar.' },
-    { key: 'moved-crate', name: 'Moved crate', friction: 0.95, correction: true, lidar: true,
+    { key: 'moved-crate', name: 'Moved crate', friction: 0.95, correction: true, matching: false, lidar: true,
         label: 'Stage 2: moved crate. A push slides the crate onto the route. The map follows, and so does the robot.' },
-    { key: 'no-correction', name: 'No motion correction', friction: 0.95, correction: false, lidar: true,
+    { key: 'no-correction', name: 'No motion correction', friction: 0.95, correction: false, matching: false, lidar: true,
         label: 'Stage 3: no motion correction. A whole scan is drawn from one pose, and the walls smear in the turns.' },
-    { key: 'low-friction', name: 'Low friction', friction: 0.12, correction: true, lidar: true,
+    { key: 'low-friction', name: 'Low friction', friction: 0.12, correction: true, matching: false, lidar: true,
         label: 'Stage 4: low friction. The wheels slip, the odometry drifts and the map drifts with it.' },
-    { key: 'sensor-off', name: 'LiDAR off', friction: 0.95, correction: true, lidar: false,
-        label: 'Stage 5: LiDAR off. There is no map, and the robot drives into the pillar.' }
+    { key: 'scan-matching', name: 'Low friction, scan matching', friction: 0.12, correction: true, matching: true, lidar: true,
+        label: 'Stage 5: low friction with scan matching. The wheels slip as before, but each scan is laid over the map and corrects the pose.' },
+    { key: 'sensor-off', name: 'LiDAR off', friction: 0.95, correction: true, matching: false, lidar: false,
+        label: 'Stage 6: LiDAR off. There is no map, and the robot drives into the pillar.' }
 ];
 
 let canvas = document.getElementById('c');
@@ -79,6 +81,7 @@ let physicsTicks = 0;
 // Sensor and map settings.
 let lidarEnabled = true;
 let motionCorrection = true;
+let scanMatching = false;
 let mapWithTruth = false;
 let avoidanceEnabled = true;
 let rangeNoise = LidarModel.defaults.noise;
@@ -95,7 +98,12 @@ let blocked = false;
 let quality = null;
 let visibleOutline = [];
 let previousSensor = null;
-let previousEstimate = null;
+let previousOdometry = null;
+// What the scan matcher made of the last scan, and the correction that all the
+// scans so far have added up to: it takes a pose of the odometry to the map.
+let matcher;
+let scanMatch = null;
+let poseCorrection = ScanMatcher.identity();
 let bumper;
 let kicked = false;
 // A test can watch every beam here.
@@ -532,10 +540,14 @@ function createScene() {
     const settings = scenarioSettings();
     lidarEnabled = settings.lidar;
     motionCorrection = settings.correction;
+    scanMatching = settings.matching;
     mapWithTruth = false;
     avoidanceEnabled = true;
     lidar = LidarModel.create({ noise: rangeNoise, maxRange: maxRange });
     grid = OccupancyGrid.create(GRID);
+    matcher = ScanMatcher.create();
+    scanMatch = null;
+    poseCorrection = ScanMatcher.identity();
     scan = [];
     lastScan = [];
     scanCount = 0;
@@ -545,7 +557,7 @@ function createScene() {
     blocked = false;
     quality = null;
     previousSensor = null;
-    previousEstimate = null;
+    previousOdometry = null;
     bumper = { name: '', tick: -1000, count: 0, last: '' };
     kicked = false;
     goals = LidarWorld.route.slice();
@@ -590,6 +602,14 @@ function createScene() {
     display.odometryMarker.position.y = 0.012;
     display.odometryMarker.material = unlit('odometry-marker-material', '#10b981', currentScene);
     display.odometryMarker.isPickable = false;
+    // Where the scan matching has the robot. It is hidden while that is the odometry.
+    display.estimateMarker = BABYLON.MeshBuilder.CreateDisc('estimate-marker', {
+        radius: 0.16, tessellation: 32
+    }, currentScene);
+    display.estimateMarker.rotation.x = Math.PI / 2;
+    display.estimateMarker.position.y = 0.014;
+    display.estimateMarker.material = unlit('estimate-marker-material', '#0891b2', currentScene);
+    display.estimateMarker.isPickable = false;
     display.physicalMarker = BABYLON.MeshBuilder.CreateDisc('physical-marker', {
         radius: 0.12, tessellation: 32
     }, currentScene);
@@ -633,14 +653,30 @@ function sensorFrame() {
     };
 }
 
-// Where the robot believes the sensor to be: its odometry pose, and the
-// place of the sensor on the robot.
-function estimatedSensorPose() {
+// Where the robot believes to be: its odometry, corrected by the scans when
+// the scan matching is on. The navigation and the map go by this pose.
+function getEstimatedPose() {
+    return ScanMatcher.apply(poseCorrection, odometry);
+}
+
+// Whether that pose can differ from the odometry. A correction stays when the
+// scan matching is switched off on the way.
+function poseIsCorrected() {
+    return scanMatching || poseCorrection.x !== 0 || poseCorrection.z !== 0 || poseCorrection.yaw !== 0;
+}
+
+// The pose of the sensor on a robot at `pose`.
+function sensorPoseOf(pose) {
     return {
-        x: odometry.x - Math.sin(odometry.yaw) * AXLE_OFFSET,
-        z: odometry.z - Math.cos(odometry.yaw) * AXLE_OFFSET,
-        yaw: odometry.yaw
+        x: pose.x - Math.sin(pose.yaw) * AXLE_OFFSET,
+        z: pose.z - Math.cos(pose.yaw) * AXLE_OFFSET,
+        yaw: pose.yaw
     };
+}
+
+// Where the robot believes the sensor to be.
+function estimatedSensorPose() {
+    return sensorPoseOf(getEstimatedPose());
 }
 
 // The shapes of the hall with the crate where Havok has it.
@@ -675,14 +711,14 @@ function updateOdometry(dt) {
 // between its place one step ago and its place now.
 function scanStep(dt) {
     const now = sensorFrame();
-    const estimate = estimatedSensorPose();
+    const wheels = sensorPoseOf(odometry);
     if (!previousSensor) {
         previousSensor = now;
-        previousEstimate = estimate;
+        previousOdometry = wheels;
     }
     if (!lidarEnabled) {
         previousSensor = now;
-        previousEstimate = estimate;
+        previousOdometry = wheels;
         display.beamCount = 0;
         return;
     }
@@ -712,9 +748,9 @@ function scanStep(dt) {
             truth: truth,
             cosine: cosine,
             // The pose of the sensor when the beam fired, as Havok has it and
-            // as the odometry has it.
+            // as the odometry has it, before any correction.
             pose: { x: origin.x, z: origin.z, yaw: Math.atan2(-direction.x, -direction.z) - beam.angle },
-            estimate: LidarModel.between(previousEstimate, estimate, beam.fraction),
+            odometry: LidarModel.between(previousOdometry, wheels, beam.fraction),
             time: (physicsTicks + beam.fraction) * TIME_STEP
         };
         scan.push(ray);
@@ -733,16 +769,39 @@ function scanStep(dt) {
         }
     }
     previousSensor = now;
-    previousEstimate = estimate;
+    previousOdometry = wheels;
 }
 
-// One turn of the head is complete: it goes into the map, and the avoidance
-// looks at the map.
+// Lays the finished scan over the map as it is so far. What the scan has to be
+// shifted and turned to fit goes into the correction of the pose. A scan that
+// does not fit leaves the correction as it is, and the odometry goes on alone.
+function matchScan(finished) {
+    const end = finished[finished.length - 1];
+    const points = [];
+    for (const ray of finished) {
+        if (ray.range !== null) {
+            const pose = ScanMatcher.apply(poseCorrection, motionCorrection ? ray.odometry : end.odometry);
+            points.push(LidarModel.endpoint(pose, ray.angle, ray.range));
+        }
+    }
+    const guess = ScanMatcher.apply(poseCorrection, end.odometry);
+    scanMatch = matcher.match(grid, points, guess);
+    if (scanMatch.accepted) {
+        poseCorrection = ScanMatcher.correctionBetween(end.odometry,
+            { x: guess.x + scanMatch.x, z: guess.z + scanMatch.z, yaw: guess.yaw + scanMatch.yaw });
+    }
+}
+
+// One turn of the head is complete: it corrects the pose, it goes into the
+// map, and the avoidance looks at the map.
 function completeScan() {
     const finished = scan;
     scan = [];
     if (!finished.length) {
         return;
+    }
+    if (scanMatching) {
+        matchScan(finished);
     }
     const end = finished[finished.length - 1];
     for (const ray of finished) {
@@ -755,7 +814,7 @@ function completeScan() {
         // was when it fired. Without it the whole scan is drawn from where
         // the robot was at its end.
         const source = motionCorrection ? ray : end;
-        const pose = mapWithTruth ? source.pose : source.estimate;
+        const pose = mapWithTruth ? source.pose : ScanMatcher.apply(poseCorrection, source.odometry);
         const point = LidarModel.endpoint(pose, ray.angle, ray.range);
         grid.insertRay(pose.x, pose.z, point.x, point.z, true);
     }
@@ -799,16 +858,17 @@ function currentGoal() {
     return goals[Math.min(goalIndex, goals.length - 1)];
 }
 
-// Asks the avoidance which way to drive, from the map and the odometry.
+// Asks the avoidance which way to drive, from the map and the estimated pose.
 function updatePlan() {
     if (!avoidanceEnabled || goalIndex >= goals.length) {
         plan = null;
         return;
     }
     const goal = currentGoal();
-    const dx = goal.x - odometry.x;
-    const dz = goal.z - odometry.z;
-    plan = ObstacleAvoidance.plan(grid, estimatedSensorPose(), odometry.yaw,
+    const pose = getEstimatedPose();
+    const dx = goal.x - pose.x;
+    const dz = goal.z - pose.z;
+    plan = ObstacleAvoidance.plan(grid, sensorPoseOf(pose), pose.yaw,
         Math.atan2(-dx, -dz), Math.hypot(dx, dz), steering);
     if (plan.direction !== null) {
         steering = plan.direction;
@@ -829,7 +889,7 @@ function kickCrate() {
 }
 
 // Desired forward and turning speed on the lap. The robot knows where it is
-// from its odometry, and what is around it from its map.
+// from its odometry and its scans, and what is around it from its map.
 function navigationCommand() {
     blocked = false;
     if (!task || task.state !== 'DRIVE') {
@@ -840,8 +900,9 @@ function navigationCommand() {
         return { linear: 0, angular: 0 };
     }
     const goal = goals[goalIndex];
-    const dx = goal.x - odometry.x;
-    const dz = goal.z - odometry.z;
+    const pose = getEstimatedPose();
+    const dx = goal.x - pose.x;
+    const dz = goal.z - pose.z;
     const distance = Math.hypot(dx, dz);
     const last = goalIndex === goals.length - 1;
     if (distance < (last ? FINAL_TOLERANCE : GOAL_TOLERANCE)) {
@@ -870,7 +931,7 @@ function navigationCommand() {
         }
         limit = Math.min(limit, brakingSpeed(plan.ahead, LINEAR_ACCELERATION));
     }
-    const headingError = DifferentialDrive.wrapAngle(direction - odometry.yaw);
+    const headingError = DifferentialDrive.wrapAngle(direction - pose.yaw);
     const linear = Math.min(limit, brakingSpeed(remaining, LINEAR_ACCELERATION)) *
         Math.max(0.1, Math.cos(headingError));
     // Close to the goal the bearing is ill-defined, so the turn is faded out.
@@ -987,9 +1048,11 @@ function drawMap() {
     pen.setLineDash([]);
     // The history is in map coordinates and is never passed to the planner.
     const physical = getPhysicalPose();
+    const estimate = getEstimatedPose();
     const path = display.mapPath || (display.mapPath = []);
     const prev = path[path.length - 1];
-    const pair = [...toCell(physical.x, physical.z), ...toCell(odometry.x, odometry.z)];
+    const pair = [...toCell(physical.x, physical.z), ...toCell(odometry.x, odometry.z),
+        ...toCell(estimate.x, estimate.z)];
     if (!prev || pair.some((v, i) => Math.abs(v - prev[i]) >= 0.5)) {
         path.push(pair);
         if (path.length > 4096) path.shift();
@@ -997,8 +1060,8 @@ function drawMap() {
     if (document.getElementById('map-paths').checked) {
         pen.save();
         pen.lineWidth = 2.5 / pen.getTransform().a;
-        for (const offset of [0, 2]) {
-            pen.strokeStyle = offset ? '#10b981' : '#ef4444';
+        for (const offset of poseIsCorrected() ? [0, 2, 4] : [0, 2]) {
+            pen.strokeStyle = ['#ef4444', '#10b981', '#0891b2'][offset / 2];
             if (offset) pen.setLineDash([4, 3]);
             pen.beginPath();
             for (const point of path) pen.lineTo(point[offset], point[offset + 1]);
@@ -1019,6 +1082,9 @@ function drawMap() {
         pen.stroke();
     };
     dot(odometry, 5, '#10b981');
+    if (poseIsCorrected()) {
+        dot(estimate, 5, '#0891b2');
+    }
     dot(physical, 3.5, '#ef4444');
     if (plan && plan.direction !== null && autoDemo && task.state === 'DRIVE') {
         const at = toCell(estimatedSensorPose().x, estimatedSensorPose().z);
@@ -1042,6 +1108,10 @@ function updateReadouts() {
     display.goalMarker.position.z = goal.z;
     display.odometryMarker.position.x = odometry.x;
     display.odometryMarker.position.z = odometry.z;
+    const estimate = getEstimatedPose();
+    display.estimateMarker.position.x = estimate.x;
+    display.estimateMarker.position.z = estimate.z;
+    display.estimateMarker.setEnabled(poseIsCorrected() && document.getElementById('odometry-display').checked);
     display.physicalMarker.position.x = physical.x;
     display.physicalMarker.position.z = physical.z;
     if (!paused) {
@@ -1081,8 +1151,14 @@ function updateReadouts() {
         (physical.yaw / DEG).toFixed(1) + ' deg');
     text('odometry-pose', odometry.x.toFixed(2) + ' / ' + odometry.z.toFixed(2) + ' m, ' +
         (odometry.yaw / DEG).toFixed(1) + ' deg');
-    text('pose-error', millimetres(Math.hypot(physical.x - odometry.x, physical.z - odometry.z)) +
-        ' / ' + (DifferentialDrive.wrapAngle(physical.yaw - odometry.yaw) / DEG).toFixed(1) + ' deg');
+    const poseError = function (pose) {
+        return millimetres(Math.hypot(physical.x - pose.x, physical.z - pose.z)) +
+            ' / ' + (DifferentialDrive.wrapAngle(physical.yaw - pose.yaw) / DEG).toFixed(1) + ' deg';
+    };
+    text('pose-error', poseError(odometry));
+    text('estimate-error', poseIsCorrected() ? poseError(estimate) : '--');
+    text('scan-match', !scanMatching ? 'switched off' : !scanMatch ? '--'
+        : scanMatch.accepted ? (scanMatch.share * 100).toFixed(0) + ' % of the points on walls' : scanMatch.reason);
     text('map-cells', quality ? quality.cells + ' occupied cells, ' + quality.freeArea.toFixed(1) + ' m^2 free' : '--');
     text('map-error', quality && quality.cells
         ? millimetres(quality.meanError) + ' / ' + millimetres(quality.p95Error) : '--');
@@ -1218,6 +1294,7 @@ function syncControls() {
     document.getElementById('scenario').value = scenario;
     document.getElementById('lidar').checked = lidarEnabled;
     document.getElementById('correction').checked = motionCorrection;
+    document.getElementById('matching').checked = scanMatching;
     document.getElementById('truth').checked = mapWithTruth;
     document.getElementById('avoidance').checked = avoidanceEnabled;
     for (const id of ['shapes', 'beams', 'points', 'floor-map', 'odometry-display', 'trail']) {
@@ -1250,6 +1327,13 @@ function setupControls() {
     });
     document.getElementById('correction').addEventListener('change', function (event) {
         motionCorrection = event.target.checked;
+    });
+    // Switched off, the pose keeps the correction that it has, and the odometry
+    // goes on alone from there.
+    document.getElementById('matching').addEventListener('change', function (event) {
+        scanMatching = event.target.checked;
+        scanMatch = null;
+        display.mapDirty = true;
     });
     document.getElementById('truth').addEventListener('change', function (event) {
         mapWithTruth = event.target.checked;

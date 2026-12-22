@@ -30,6 +30,8 @@ const OccupancyGrid = (function () {
         const cell = config.cell;
         const odds = new Float32Array(columns * rows);
         const seen = new Uint8Array(columns * rows);
+        // How many beams ended in each cell, since it was last surely free.
+        const hits = new Uint32Array(columns * rows);
 
         function column(x) {
             return Math.floor((x - config.minX) / cell);
@@ -47,6 +49,11 @@ const OccupancyGrid = (function () {
             const index = r * columns + c;
             odds[index] = Math.min(config.maximum, Math.max(config.minimum, odds[index] + value));
             seen[index] = 1;
+            if (value > 0) {
+                hits[index]++;
+            } else if (odds[index] <= config.minimum) {
+                hits[index] = 0;
+            }
         }
 
         // A beam from (ox, oz) to (ex, ez). The cells that it crosses become
@@ -93,6 +100,9 @@ const OccupancyGrid = (function () {
 
         function oddsAt(c, r) {
             return contains(c, r) ? odds[r * columns + c] : 0;
+        }
+        function hitsAt(c, r) {
+            return contains(c, r) ? hits[r * columns + c] : 0;
         }
         // 'unknown', 'free' or 'occupied'; a cell in between is 'unknown'.
         function stateAt(c, r) {
@@ -151,6 +161,7 @@ const OccupancyGrid = (function () {
         function clear() {
             odds.fill(0);
             seen.fill(0);
+            hits.fill(0);
         }
         // The grid as a picture of columns x rows pixels (RGBA): an unknown
         // cell is clear, a free cell pale and an occupied cell dark.
@@ -175,7 +186,7 @@ const OccupancyGrid = (function () {
         return {
             config: config, columns: columns, rows: rows, cell: cell,
             column: column, row: row, contains: contains, centre: centre,
-            insertRay: insertRay, oddsAt: oddsAt, stateAt: stateAt, stateOf: stateOf,
+            insertRay: insertRay, oddsAt: oddsAt, hitsAt: hitsAt, stateAt: stateAt, stateOf: stateOf,
             occupiedCells: occupiedCells, occupiedNear: occupiedNear, counts: counts,
             clear: clear, paint: paint
         };

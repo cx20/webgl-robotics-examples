@@ -371,7 +371,7 @@ The thirteen newer samples, each with its full suite (headless Chrome, WebGL 2, 
 | SCARA Robot | 15 | PTP and LIN palletising placed the parts within 0.4 mm with 0.19 mm of slip on the cup; ten simulated minutes, 107 placements, no failure |
 | Cartesian Robot | 16 | The gasket was drawn within 0.05 mm of its contour; with feed-forward the circle test lags 0.05 mm; ten simulated minutes, 15 loops, no alarm |
 | Stewart Platform | 17 | The ride stays within 0.11 mm and 0.03 degrees; the ball is led round its circle within 9.8 mm; a free ball rolls with 99.9% of the ideal acceleration on 8 degrees |
-| LiDAR Sensor | 18 | 171 869 beams within 0.004 mm of the shapes; the normal lap took 47.5 s, with the odometry 49 mm off and the map 25 mm off on average |
+| LiDAR Sensor | 22 | 171 869 beams within 0.004 mm of the shapes; the normal lap took 47.5 s, with the odometry 49 mm off and the map 25 mm off on average; with low friction and scan matching the odometry was 6.0 m off and the corrected pose 35 mm at most |
 | Dual Arm Robot | 19 | The handover slipped 4.7 mm at most and the shared carry 11.3 mm (Havok 1.3 mm); one arm alone, a weak grip and letting go too early fail as they should |
 | RRT Motion Planning | 17 | 1500 poses for each scene: the model is never less careful than Rapier; the three planned runs end within 0.8 mm of the goal without a touch |
 | Impedance Control | 20 | A free pendulum swings with 1.2868 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.15 N by a stiff one |
