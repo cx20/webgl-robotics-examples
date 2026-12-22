@@ -8,8 +8,9 @@ import {
     refreshEntities, render, rotateVector, setEntityPose
 } from '../rhodonite-rapier-common.js?v=20261211a';
 import {
-    HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, WalkingTask, legAngles
-} from './walking_task.js?v=20261202b';
+    HIP_TO_ANKLE, LINK_LENGTH, SHIFT_SECONDS, STEP_COUNT, SWING_SECONDS,
+    WalkingTask, legAngles
+} from './walking_task.js?v=20261223b';
 
 const DT = 1 / 240;
 const ANKLE_HEIGHT = 0.045;
@@ -19,6 +20,20 @@ const SOLE_LENGTH = 0.40;
 const JOINT_HUB_DIAMETER = 0.105;
 const JOINT_HUB_LENGTH = 0.18;
 const JOINT_GAIN = 3;
+// Scenarios without the planar guide.
+const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+// The walk without the guide has roll joints in the hips and ankles. A bracket
+// between the two axes joins them; its mass (kg) comes out of the thigh or the
+// shin. Range (rad) and torque (N m) of the roll joints.
+const BRACKET_SIZE = 0.09;
+const BRACKET_MASS = 0.15;
+// The brackets are light compared with what they carry, and the joints yield
+// then. This factor stands in for the reflected inertia of the geared drives.
+const BRACKET_INERTIA_SCALE = 10;
+const ROLL_LIMITS = [-0.5, 0.5];
+const HIP_ROLL_TORQUE = 90;
+const ANKLE_ROLL_TORQUE = 65;
+const MASSES = { torso: 5, hip: BRACKET_MASS, thigh: 0.75, shin: 0.5, ankle: BRACKET_MASS, sole: 0.55 };
 const JOINT_STIFFNESS = 5000;
 const JOINT_DAMPING = 200;
 const CONTACT_OFFSET = 0.004;
@@ -32,6 +47,8 @@ const element = function (id) { return document.getElementById(id); };
 
 let app;
 let stage;
+// A second pass that draws the floor diagnostics over the soles and legs.
+let overlayPass;
 let materials;
 let world;
 let robot;
@@ -41,7 +58,9 @@ let task;
 let loop;
 let manualMode = false;
 let lastFrameTime = 0;
-let scenario = 'normal';
+let scenario = 'free-walk';
+// Balance control of the walk without the guide, null in the other scenarios.
+let balance = null;
 let paused = false;
 let ticks = 0;
 let slip = 0;
@@ -136,9 +155,9 @@ function body(name, size, position, rotation, mass, material, extra = {}) {
 }
 
 function createHinge(parent, child, pivot,
-    minimum, maximum, torque) {
+    minimum, maximum, torque, roll = false) {
     const nativePivot = mirrorPoint(pivot);
-    const axis = mirrorAxis(point(1, 0, 0));
+    const axis = mirrorAxis(roll ? point(0, 0, 1) : point(1, 0, 0));
     const data = RAPIER.JointData.revoluteWithAxes(
         localPoint(parent.body, nativePivot),
         localPoint(child.body, nativePivot),
@@ -183,22 +202,27 @@ function marker(material, radius) {
     });
 }
 
-function createAxis(position, material) {
+function createAxis(position, material, roll = false) {
     return createMesh(app.engine, {
         type: 'cylinder', radius: 0.007, height: 0.28,
         position: mirrorPoint(position),
-        rotation: quaternionFromAxis(point(0, 0, 1), 90),
+        rotation: hubRotation(roll),
         material
     });
 }
 
-function createJointHub(position) {
+function hubRotation(roll) {
+    return roll ? quaternionFromAxis(point(1, 0, 0), 90)
+        : quaternionFromAxis(point(0, 0, 1), 90);
+}
+
+function createJointHub(position, roll = false) {
     return createMesh(app.engine, {
         type: 'cylinder',
         radius: JOINT_HUB_DIAMETER / 2,
         height: JOINT_HUB_LENGTH,
         position: mirrorPoint(position),
-        rotation: quaternionFromAxis(point(0, 0, 1), 90),
+        rotation: hubRotation(roll),
         material: materials.shell
     });
 }
@@ -254,9 +278,11 @@ function createLeg(name, x, legMaterial) {
     const upperEnd = addVector(hipPoint, rotateVector(down, upperRotation));
     const lowerEnd = addVector(upperEnd, rotateVector(down, lowerRotation));
     const thigh = linkBody(
-        name + '-thigh', hipPoint, upperRotation, 0.115, 0.9, legMaterial);
+        name + '-thigh', hipPoint, upperRotation, 0.115,
+        balance ? MASSES.thigh : 0.9, legMaterial);
     const shin = linkBody(
-        name + '-shin', upperEnd, lowerRotation, 0.095, 0.65, legMaterial);
+        name + '-shin', upperEnd, lowerRotation, 0.095,
+        balance ? MASSES.shin : 0.65, legMaterial);
     const sole = body(name + '-sole',
         point(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH),
         lowerEnd, IDENTITY, 0.55, legMaterial, {
@@ -265,31 +291,60 @@ function createLeg(name, x, legMaterial) {
             group: GROUP_FOOT, mask: GROUP_GROUND
         });
     const lowTorque = scenario === 'low-torque';
-    const hip = createHinge(torso, thigh, hipPoint,
+    function bracket(part, position) {
+        const record = body(name + part,
+            point(BRACKET_SIZE, BRACKET_SIZE, BRACKET_SIZE),
+            position, IDENTITY, BRACKET_MASS, legMaterial, {
+                group: GROUP_LEG, mask: 0
+            });
+        // Rapier adds this inertia to that of the box; it ignores a mass of 0.
+        const moment = (BRACKET_INERTIA_SCALE - 1) * BRACKET_MASS * BRACKET_SIZE ** 2 / 6;
+        record.body.setAdditionalMassProperties(1e-6, point(0, 0, 0),
+            point(moment, moment, moment), IDENTITY, true);
+        return record;
+    }
+    const hipBracket = balance ? bracket('-hip-bracket', hipPoint) : null;
+    const ankleBracket = balance ? bracket('-ankle-bracket', lowerEnd) : null;
+    const hip = createHinge(hipBracket || torso, thigh, hipPoint,
         -1.55, 0.8, lowTorque ? 1 : 90);
     const knee = createHinge(thigh, shin, upperEnd,
         0, 2.5, lowTorque ? 1 : 80);
-    const ankle = createHinge(shin, sole, lowerEnd,
+    const ankle = createHinge(shin, ankleBracket || sole, lowerEnd,
         -1.55, 1.2, lowTorque ? 1 : 65);
     const pivots = [hipPoint, upperEnd, lowerEnd];
-    const children = [thigh, shin, sole];
+    const children = [thigh, shin, ankleBracket || sole];
     const joints = [hip, knee, ankle].map(function (joint, index) {
         return {
             joint,
             home: home[index],
             previous: home[index],
             torque: lowTorque ? 1 : [90, 80, 65][index],
-            type: ['hip', 'knee', 'ankle'][index],
+            kind: ['hip', 'knee', 'ankle'][index],
             child: children[index],
-            parent: [torso, thigh, shin][index],
+            parent: [hipBracket || torso, thigh, shin][index],
             pivotLocal: localPoint(
                 children[index].body, mirrorPoint(pivots[index]))
         };
     });
-    const axisEntities = pivots.map(function (pivot) {
-        return createAxis(pivot, materials.axis);
+    if (balance) {
+        const rolls = [['hipRoll', torso, hipBracket, hipPoint, HIP_ROLL_TORQUE],
+            ['ankleRoll', ankleBracket, sole, lowerEnd, ANKLE_ROLL_TORQUE]];
+        for (const [kind, parent, child, pivot, torque] of rolls) {
+            joints.push({
+                joint: createHinge(parent, child, pivot,
+                    ROLL_LIMITS[0], ROLL_LIMITS[1], torque, true),
+                home: 0, previous: 0, torque, kind, child, parent, roll: true,
+                pivotLocal: localPoint(child.body, mirrorPoint(pivot))
+            });
+            pivots.push(pivot);
+        }
+    }
+    const axisEntities = pivots.map(function (pivot, index) {
+        return createAxis(pivot, materials.axis, joints[index].roll);
     });
-    const hubEntities = pivots.map(createJointHub);
+    const hubEntities = pivots.map(function (pivot, index) {
+        return createJointHub(pivot, joints[index].roll);
+    });
     const leg = {
         name, foot: sole, thigh, shin,
         material: legMaterial,
@@ -297,17 +352,26 @@ function createLeg(name, x, legMaterial) {
         joints, axes: axisEntities, hubs: hubEntities
     };
     robot.bodies.push(
-        { record: thigh, mass: 0.9 },
-        { record: shin, mass: 0.65 },
+        { record: thigh, mass: balance ? MASSES.thigh : 0.9 },
+        { record: shin, mass: balance ? MASSES.shin : 0.65 },
         { record: sole, mass: 0.55 });
+    for (const record of [hipBracket, ankleBracket]) {
+        if (record) {
+            robot.bodies.push({ record, mass: BRACKET_MASS });
+            robot.visualEntities.push(record.mesh);
+        }
+    }
     robot.visualEntities.push(
         thigh.mesh, shin.mesh, sole.mesh,
         ...axisEntities, ...hubEntities);
-    robot.impulseJoints.push(hip, knee, ankle);
+    robot.impulseJoints.push(...joints.map(function (entry) { return entry.joint; }));
     return leg;
 }
 
 function createWorld() {
+    balance = scenario === 'free-walk' ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
     robot = {
         visualEntities: [],
         bodies: [],
@@ -349,7 +413,7 @@ function createWorld() {
         [-0.28, 0.015, 0], materials.trim);
     addCover('right-arm', point(0.105, 0.35, 0.13),
         [0.28, 0.015, 0], materials.trim);
-    if (scenario !== 'free') {
+    if (!UNGUIDED.includes(scenario)) {
         const guide = createPlanarGuide(
             torso, floor, point(0, TORSO_HEIGHT, 0));
         robot.planarGuide = guide;
@@ -383,6 +447,7 @@ function createWorld() {
     speed = 0;
     paused = false;
     task = new WalkingTask(scenario, TORSO_HEIGHT);
+    if (balance) task.leanSeconds = balance.settings.leanSeconds;
     setupBalanceTrial(task, scenario === 'free');
 }
 
@@ -392,8 +457,10 @@ function control(dt) {
         leg.contact = ticks - leg.lastContact <= 3;
         if (leg.contact) {
             const velocity = leg.foot.body.linvel();
-            const speedZ = Math.abs(velocity.z);
-            if (speedZ > 0.035) slip += speedZ * dt;
+            // Only a robot without the guide can slip sideways.
+            const sliding = UNGUIDED.includes(scenario)
+                ? Math.hypot(velocity.x, velocity.z) : Math.abs(velocity.z);
+            if (sliding > 0.035) slip += sliding * dt;
         }
     }
     const velocity = torso.body.linvel();
@@ -406,7 +473,15 @@ function control(dt) {
             torso.body.applyImpulse({ x: impulse, y: 0, z: 0 }, true);
         });
     } else {
+        if (UNGUIDED.includes(scenario)) {
+            task.tilt = HumanoidBalance.attitude(torso.getRotation()).roll;
+        }
         task.update(dt, legs, { position: pose, pitch }, speed, slip);
+    }
+    if (balance) {
+        driveFreeWalk(dt);
+        ticks++;
+        return;
     }
     legs.forEach(function (leg, legIndex) {
         const target = task.targets[legIndex];
@@ -429,6 +504,37 @@ function control(dt) {
         });
     });
     ticks++;
+}
+
+// Angle of a joint from the relative rotation of its two bodies.
+function jointAngle(motor) {
+    const a = motor.parent.getRotation();
+    const b = motor.child.getRotation();
+    const w = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+    const along = motor.roll
+        ? a.w * b.z - a.z * b.w - a.x * b.y + a.y * b.x
+        : a.w * b.x - a.x * b.w - a.y * b.z + a.z * b.y;
+    return 2 * Math.atan2(along, w);
+}
+
+// Joint targets of the walk without the guide.
+function driveFreeWalk(dt) {
+    balance.update(dt, task);
+    const level = balance.level(torso.getRotation(), torso.rigidbody.angularVelocity);
+    legs.forEach(function (leg, legIndex) {
+        const angles = balance.angles(task.targets[legIndex], legAngles);
+        for (const motor of leg.joints) {
+            const angle = angles[motor.kind];
+            const correction = leg.contact && level[motor.kind] || 0;
+            const rate = (angle - motor.previous) / dt +
+                JOINT_GAIN * (angle - jointAngle(motor)) + correction;
+            motor.previous = angle;
+            motor.joint.configureMotor(angle, clamp(rate, -8, 8),
+                JOINT_STIFFNESS, JOINT_DAMPING);
+            motor.joint.setMotorMaxForce(motor.torque);
+            motor.child.body.wakeUp();
+        }
+    });
 }
 
 function stepPhysics(dt) {
@@ -481,14 +587,14 @@ function syncVisuals() {
     });
     robot.supportBar.getSceneGraph().isVisible = front >= back;
     if (front >= back) {
-        setPose(robot.supportBar, point(0, 0.012, (front + back) / 2));
+        setPose(robot.supportBar, point(x / totalMass, 0.012, (front + back) / 2));
         robot.supportBar.scale = Rn.Vector3.fromCopy3(
             1, 1, front - back);
     }
     legs.forEach(function (leg) {
         leg.joints.forEach(function (joint, index) {
             const position = physicalJointPivot(joint);
-            const rotation = quaternionFromAxis(point(0, 0, 1), 90);
+            const rotation = hubRotation(joint.roll);
             setPose(leg.axes[index], position, rotation);
             setPose(leg.hubs[index], position, rotation);
         });
@@ -516,6 +622,9 @@ function updateView() {
     element('travel').textContent = torsoPosition.z.toFixed(2) + ' m';
     element('speed').textContent =
         forwardSpeed().toFixed(2) + ' m/s';
+    const lean = HumanoidBalance.attitude(torso.getRotation());
+    element('roll').textContent = (lean.roll / DEG).toFixed(1) + '°';
+    element('course').textContent = (lean.yaw / DEG).toFixed(1) + '° / ' + (torsoPosition.x * 1000).toFixed(0) + ' mm';
     element('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     element('reason').textContent = task.reason;
     element('renderer-label').textContent = app.renderer;
@@ -523,6 +632,7 @@ function updateView() {
 
 function resetSimulation() {
     app.renderPass.clearEntities();
+    overlayPass.clearEntities();
     disposeEntities(app.engine, robot?.visualEntities || []);
     world?.free();
     world = new RAPIER.World(point(0, GRAVITY, 0));
@@ -530,7 +640,11 @@ function resetSimulation() {
     world.integrationParameters.numSolverIterations = 80;
     world.integrationParameters.numInternalPgsIterations = 4;
     createWorld();
-    refreshEntities(app, robot.visualEntities);
+    const marks = [robot.supportBar, robot.comMarker];
+    refreshEntities(app, robot.visualEntities.filter(function (entity) {
+        return !marks.includes(entity);
+    }));
+    overlayPass.addEntities(marks);
     element('pause').textContent = 'Pause';
     element('scenario').value = scenario;
     element('gravity').checked = true;
@@ -570,6 +684,7 @@ window.sample = {
     get app() { return app; },
     get world() { return world; },
     get task() { return task; },
+    get balance() { return balance; },
     get legs() { return legs; },
     get torso() { return torso; },
     get bodies() {
@@ -652,6 +767,11 @@ async function init() {
     stage = createStage(app, canvas, {
         alpha: 0.34, beta: 1.33, radius: 3.2, target: [0, 0.72, 0.35], nearest: 1.8, farthest: 7
     });
+    overlayPass = new Rn.RenderPass(app.engine);
+    overlayPass.toClearColorBuffer = false;
+    overlayPass.toClearDepthBuffer = true;
+    overlayPass.cameraComponent = app.renderPass.cameraComponent;
+    app.expression.addRenderPasses([overlayPass]);
     createMaterials();
     loop = new FixedStepLoop(DT, stepPhysics);
     resetSimulation();

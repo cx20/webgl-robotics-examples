@@ -1,4 +1,6 @@
 // Run from the Humanoid Robot sample's browser console.
+import { testFreeWalk } from './humanoid-free-walk.js';
+
 export function runHumanoidRobotTests() {
     const results = [];
     function check(ok, message) {
@@ -168,10 +170,20 @@ export function runHumanoidRobotTests() {
                 'The physics viewer draws a collision shape smaller than it is.', [bodies, smallestRatio]);
             results.push({ test: 'Size of the drawn physics shapes', bodies: bodies, smallestRatio: smallestRatio });
         }
+        function pose(mesh) {
+            return { position: mesh.position, rotation: mesh.rotationQuaternion };
+        }
+        results.push(...testFreeWalk({
+            select, step: advance, dt: DT, legAngles, yawLimit: 3.5,
+            task: () => task, legs: () => legs, slip: () => slip,
+            counts: () => [scene.meshes.length, scene.getPhysicsEngine().getBodies().length, constraints.length],
+            torso: () => pose(torso), foot: leg => pose(leg.foot),
+            bodies: () => bodies.filter(body => body.mass).map(body => ({ mass: body.mass, x: body.mesh.position.x }))
+        }));
         console.table(results);
         return results;
     } finally {
-        select('normal');
+        select('free-walk');
         engine.runRenderLoop(() => scene.render());
     }
 }

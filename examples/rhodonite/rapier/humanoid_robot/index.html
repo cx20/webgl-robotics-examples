@@ -13,15 +13,16 @@
     #reason,#error{color:#9a381e}#error{background:#fff1f2;padding:8px}.renderer{font-size:12px;color:#526878;margin-top:4px}@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:52vh auto;height:auto}aside{border:0}}
   </style>
   <script type="importmap">{"imports":{"rhodonite":"https://cdn.jsdelivr.net/npm/rhodonite@0.28.2/dist/esm/index.js","rapier3d":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
-  <script type="module" src="index.js?v=20261216a"></script>
+  <script type="module" src="index.js?v=20261223b"></script>
   <script src="../../../free-balance.js"></script>
+  <script src="../../../humanoid-balance.js?v=20261223b"></script>
 </head>
 <body>
   <main><canvas id="c" tabindex="0" aria-label="Side view of a walking humanoid. Drag to orbit and scroll to zoom."></canvas>
     <div class="legend"><i class="dot"></i> Projected center of mass <i class="bar"></i> Support interval</div></main>
   <aside><h1>Humanoid Robot</h1><small id="status">Loading WebGPU/WebGL 2 and Rapier…</small><p class="renderer">Active renderer: <span id="renderer-label">--</span></p><p id="error" role="alert" hidden></p>
-    <p>Green contact soles take six leave-and-land steps. The torso advances through hinge motors and friction; no pose is teleported.</p>
-    <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="normal">Six-step walk</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
+    <p>Green contact soles take six leave-and-land steps. The robot leans over one foot before it lifts the other. The torso advances through hinge motors and friction; no pose is teleported.</p>
+    <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="free-walk">Six-step walk · no guide</option><option value="normal">Six-step walk · planar guide</option><option value="locked-roll">No guide, roll joints locked</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
       <div id="balance-trial" hidden>
         <p>No planar guide. The robot shifts its weight on both feet, then receives a lateral push at 6 s.</p>
         <output id="balance-readout"></output>
@@ -32,8 +33,9 @@
       <label class="toggle"><input id="axes" type="checkbox" checked> Show Joint Axes</label><label class="toggle"><input id="guide" type="checkbox" checked> Show Balance Overlay</label>
     </fieldset>
     <h2>Walking diagnostics</h2><dl><dt>Phase</dt><dd id="phase"></dd><dt>Feet in contact</dt><dd id="contacts"></dd><dt id="count-label">Steps landed</dt><dd id="count"></dd>
-      <dt>Simulation time</dt><dd id="time"></dd><dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd><dt>Foot slip</dt><dd id="slip"></dd></dl><p id="reason" role="status"></p>
-    <h2>Planar guide · guided trials only</h2><p>A Rapier generic impulse joint constrains lateral motion, roll and yaw. Six hip, knee and ankle hinge motors control height, pitch and travel through floor contact.</p><small>Drag to orbit · Scroll or pinch to zoom · SI units</small>
+      <dt>Simulation time</dt><dd id="time"></dd><dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd><dt>Torso roll</dt><dd id="roll"></dd><dt>Heading / torso X</dt><dd id="course"></dd><dt>Foot slip</dt><dd id="slip"></dd></dl><p id="reason" role="status"></p>
+    <h2>Joints and balance</h2><p>Six motors turn the hips, knees and ankles forward and back. In the walk without the guide every hip and ankle also has a roll motor, ten in all: both legs lean to one side, so that the weight is over the standing foot before the other one leaves the floor. With the roll joints locked the robot tips over on its first step.</p>
+    <h2>Planar guide · guided trials only</h2><p>A Rapier generic impulse joint constrains lateral motion, roll and yaw. The hinge motors control height, pitch and travel through floor contact.</p><small>Drag to orbit · Scroll or pinch to zoom · SI units</small>
   </aside>
 </body>
 </html>

@@ -1,4 +1,6 @@
 // Run from the Rhodonite + Rapier Humanoid Robot sample's browser console.
+import { testFreeWalk } from '../humanoid-free-walk.js';
+
 export function runHumanoidRobotTests() {
     const s = window.sample;
     const results = [];
@@ -314,10 +316,29 @@ export function runHumanoidRobotTests() {
                 largestDifferenceMillimeters: largest * 1000
             });
         }
+        const pose = function (record) {
+            return { position: record.getPosition(), rotation: record.getRotation() };
+        };
+        results.push(...testFreeWalk({
+            select, step() { s.advanceFixed(s.DT); }, dt: s.DT,
+            legAngles: s.legAngles, yawLimit: 1,
+            task() { return s.task; },
+            legs() { return s.legs; },
+            slip() { return s.slip; },
+            counts: s.counts,
+            torso() { return pose(s.torso); },
+            foot(leg) { return pose(leg.foot); },
+            bodies() {
+                return s.bodies.filter(function (entry) { return entry.mass > 0; })
+                    .map(function (entry) {
+                        return { mass: entry.mass, x: entry.body.getPosition().x };
+                    });
+            }
+        }));
         console.table(results);
         return results;
     } finally {
-        select('normal');
+        select('free-walk');
         s.startLoop();
     }
 }

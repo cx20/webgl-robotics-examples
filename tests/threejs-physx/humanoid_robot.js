@@ -1,5 +1,7 @@
 // Run from the three.js + PhysX Humanoid Robot sample's browser console.
 // Ported from the Babylon.js test; `s` is the window.sample API of the page.
+import { testFreeWalk } from '../humanoid-free-walk.js';
+
 export function runHumanoidRobotTests() {
     const s = window.sample;
     const results = [];
@@ -136,10 +138,19 @@ export function runHumanoidRobotTests() {
                 'Reset did not restore the initial scene');
         }
         results.push({ test: 'Twenty resets', passed: true });
+        function pose(view) {
+            return { position: view.position, rotation: view.rotationQuaternion };
+        }
+        results.push(...testFreeWalk({
+            select, step: advance, dt: s.DT, legAngles, yawLimit: 1,
+            task: () => s.task, legs: () => s.legs, slip: () => s.slip, counts: () => s.counts(),
+            torso: () => pose(s.torso), foot: leg => pose(leg.foot),
+            bodies: () => s.bodies.map(body => ({ mass: body.mass, x: body.body.actor.getGlobalPose().p.x }))
+        }));
         console.table(results);
         return results;
     } finally {
-        select('normal');
+        select('free-walk');
         s.startLoop();
 
     }

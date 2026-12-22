@@ -66,7 +66,7 @@ The name of a sample leads to its page, with what it does, how it is built, what
 - **[Delta Robot](docs/samples/delta_robot.md)**: A closed-chain parallel manipulator: three shoulder motors, three upper arms and six lower rods position a moving platform.
 - **[Mobile Robot](docs/samples/mobile_robot.md)**: A differential-drive chassis whose pose comes from the contact of its wheels with the ground.
 - **[Quadruped Robot](docs/samples/quadruped_robot.md)**: Four legs of two links with hip and knee motors. Foot IK turns stance and swing targets into eight joint commands, and the robot balances without a guide.
-- **[Humanoid Robot](docs/samples/humanoid_robot.md)**: Two articulated legs carry a torso along a flat floor, with a planar guide against lateral motion, roll and yaw.
+- **[Humanoid Robot](docs/samples/humanoid_robot.md)**: Two articulated legs carry a torso along a flat floor in six steps, without a guide or on a planar guide for comparison.
 - **[URDF Loader](docs/samples/urdf_loader.md)**: A robot description in URDF text becomes a robot in the physics engine: links become rigid bodies, and joints become constraints with motors.
 - **[Conveyor Belt](docs/samples/conveyor_belt.md)**: A slow infeed belt hands boxes to a faster main belt, with a photo-eye, a station and a chute. The boxes move only through contact friction.
 - **[Fruit Sorting Robot](docs/samples/fruit_sorting_robot.md)**: Fruit travel on a belt past a camera and under a delta robot, which picks each good fruit while it moves and puts it into the bin of its kind.

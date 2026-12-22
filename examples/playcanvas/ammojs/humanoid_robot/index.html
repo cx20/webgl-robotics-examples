@@ -17,21 +17,23 @@
     @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: 52vh auto; height: auto; } aside { border: 0; } }
   </style>
   <script type="importmap">{ "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.3/build/playcanvas.mjs" } }</script>
-  <script type="module" src="index.js?v=20261216a"></script>
+  <script type="module" src="index.js?v=20261223b"></script>
   <script src="../../../free-balance.js"></script>
+  <script src="../../../humanoid-balance.js?v=20261223b"></script>
 </head>
 <body>
   <main><canvas id="c" tabindex="0" aria-label="Side view of a walking humanoid. Drag to orbit and scroll to zoom."></canvas><div class="legend"><i class="dot"></i> Projected center of mass <i class="bar"></i> Support interval</div></main>
   <aside><h1>Humanoid Robot</h1><small id="status" role="status">Loading renderer and Ammo.js…</small><p id="error" role="alert" hidden></p>
-    <p>Green soles show floor contact. The torso advances at 0.2 m/s while the feet take turns; six physical steps count only after leave-and-land contact cycles.</p>
-    <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="normal">Six-step walk</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
+    <p>Green soles show floor contact. The robot leans over one foot before it lifts the other. The torso advances at 0.2 m/s while the feet take turns; six physical steps count only after leave-and-land contact cycles.</p>
+    <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="free-walk">Six-step walk · no guide</option><option value="normal">Six-step walk · planar guide</option><option value="locked-roll">No guide, roll joints locked</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
       <div id="balance-trial" hidden>
         <p>No planar guide. The robot shifts its weight on both feet, then receives a lateral push at 6 s.</p>
         <output id="balance-readout"></output>
         <button type="button" id="push">Push right · 0.8 N·s</button>
       </div><div class="buttons"><button id="pause">Pause</button><button id="step">Step</button><button id="reset">Reset</button></div></fieldset>
-    <h2>Walking diagnostics</h2><dl><dt>Phase</dt><dd id="phase"></dd><dt>Feet in contact</dt><dd id="contacts"></dd><dt id="count-label">Steps landed</dt><dd id="count"></dd><dt>Simulation time</dt><dd id="time"></dd><dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd><dt>Foot slip</dt><dd id="slip"></dd></dl><p id="reason" role="status"></p>
-    <h2>Planar guide · guided trials only</h2><p>An Ammo 6-DOF guide constrains lateral motion, roll and yaw. Six hip, knee and ankle hinge motors control height, pitch and travel through contact.</p><small>Drag to orbit · Scroll or pinch to zoom</small>
+    <h2>Walking diagnostics</h2><dl><dt>Phase</dt><dd id="phase"></dd><dt>Feet in contact</dt><dd id="contacts"></dd><dt id="count-label">Steps landed</dt><dd id="count"></dd><dt>Simulation time</dt><dd id="time"></dd><dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd><dt>Torso roll</dt><dd id="roll"></dd><dt>Heading / torso X</dt><dd id="course"></dd><dt>Foot slip</dt><dd id="slip"></dd></dl><p id="reason" role="status"></p>
+    <h2>Joints and balance</h2><p>Six motors turn the hips, knees and ankles forward and back. In the walk without the guide every hip and ankle also has a roll motor, ten in all: both legs lean to one side, so that the weight is over the standing foot before the other one leaves the floor. With the roll joints locked the robot tips over on its first step.</p>
+    <h2>Planar guide · guided trials only</h2><p>An Ammo 6-DOF guide constrains lateral motion, roll and yaw. The hinge motors control height, pitch and travel through contact.</p><small>Drag to orbit · Scroll or pinch to zoom</small>
   </aside>
 </body>
 </html>
