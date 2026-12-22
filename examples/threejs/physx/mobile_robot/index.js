@@ -11,6 +11,17 @@ const SENSOR_LENGTH = 3;
 // the final goal counts as reached.
 const GOAL_TOLERANCE = 0.22;
 const FINAL_TOLERANCE = 0.04;
+// A trail gets a new point when its marker has moved this far, not on every
+// frame: a robot that stands still does not push the course out of its trail.
+// The longest course is about 10 m.
+const TRAIL_STEP = 0.02;
+const TRAIL_POINTS = 600;
+// A robot that has stopped farther than this from the final goal, or turned
+// this far from the wanted heading, has missed it, whatever its controller
+// believes. Half a metre is about half the track: the goal is no longer under
+// the robot.
+const MISS_DISTANCE = 0.5;
+const MISS_ANGLE = 5 * DEG;
 // The drive axle sits this far behind the chassis centre. Its midpoint is the
 // point that differential-drive kinematics describes, so it is the origin of
 // the robot pose.
@@ -41,6 +52,9 @@ let viewer;
 let task;
 let autoDemo = true;
 let scenario = 'normal';
+// The pose that the waypoint controller steers by: 'physical' is the true pose
+// of the simulator, 'odometry' is what the wheel encoders add up to.
+let poseSource = 'physical';
 let targetLinearSpeed = 0;
 let targetAngularSpeed = 0;
 let commandLinear = 0;
@@ -170,7 +184,7 @@ function createWorld() {
         return ray;
     });
     robot.view = { goalMarker: goalMarker, odometryMarker: odometryMarker, physicalMarker: physicalMarker, sensorRays: sensorRays,
-        chassisTrail: new Trail(group, '#2563eb', 300), odometryTrail: new Trail(group, '#10b981', 300) };
+        chassisTrail: new Trail(group, '#2563eb', TRAIL_POINTS), odometryTrail: new Trail(group, '#10b981', TRAIL_POINTS) };
     initializeGoals();
     task = new MobileTask({ enter: enterTaskState });
     task.reset(scenario);
@@ -252,8 +266,9 @@ function controllerCommand() {
     if (!task || task.state !== 'DRIVE') {
         return { linear: 0, angular: 0 };
     }
+    const pose = getControlPose();
     if (scenario === 'spin') {
-        const error = DifferentialDrive.wrapAngle(SPIN_TARGET_YAW - physicalYaw);
+        const error = DifferentialDrive.wrapAngle(SPIN_TARGET_YAW - pose.yaw);
         if (Math.abs(error) < 0.01 && Math.abs(commandAngular) < 0.03) {
             allGoalsReached = true;
         }
@@ -266,7 +281,6 @@ function controllerCommand() {
         allGoalsReached = true;
         return { linear: 0, angular: 0 };
     }
-    const pose = getPhysicalPose();
     const goal = goals[goalIndex];
     const dx = goal.x - pose.x;
     const dz = goal.z - pose.z;
@@ -281,7 +295,7 @@ function controllerCommand() {
     for (let index = goalIndex; index < goals.length - 1; index++) {
         remaining += LeftHanded.Vector3.Distance(goals[index], goals[index + 1]);
     }
-    const headingError = DifferentialDrive.wrapAngle(Math.atan2(-dx, -dz) - physicalYaw);
+    const headingError = DifferentialDrive.wrapAngle(Math.atan2(-dx, -dz) - pose.yaw);
     let linear = Math.min(MAX_LINEAR_SPEED, brakingSpeed(remaining, LINEAR_ACCELERATION)) * Math.max(0.1, Math.cos(headingError));
     if (scenario === 'obstacle') {
         // Brake so that the robot comes to rest at the stop distance.
@@ -318,7 +332,8 @@ function updatePhysics(dt) {
         task.update(dt, {
             speed: bodyVelocity(robot.chassisBody).length(),
             obstacleStopped: obstacleStopped,
-            allGoalsReached: allGoalsReached
+            allGoalsReached: allGoalsReached,
+            missedGoal: missedGoal()
         });
     }
     physicsTicks++;
@@ -349,6 +364,33 @@ function getPhysicalPose() {
     return { x: (left.x + right.x) / 2, z: (left.z + right.z) / 2, yaw: physicalYaw };
 }
 
+// The pose that the waypoint controller works with.
+function getControlPose() {
+    return poseSource === 'odometry' ? odometry : getPhysicalPose();
+}
+
+// How far a pose is from the end of the course: metres to the last waypoint,
+// or the angle to the wanted heading of the spin.
+function finalGoalError(pose) {
+    if (scenario === 'spin') {
+        const angle = Math.abs(DifferentialDrive.wrapAngle(SPIN_TARGET_YAW - pose.yaw));
+        return { missed: angle > MISS_ANGLE, text: (angle / DEG).toFixed(1) + ' deg' };
+    }
+    const goal = goals[goals.length - 1];
+    const distance = Math.hypot(goal.x - pose.x, goal.z - pose.z);
+    return { missed: distance > MISS_DISTANCE, text: distance.toFixed(2) + ' m' };
+}
+
+// The controller cannot see that it stopped in the wrong place; the simulator
+// can. A stop in front of the obstacle is meant to be short of the goal.
+function missedGoal() {
+    if (obstacleStopped) {
+        return '';
+    }
+    const error = finalGoalError(getPhysicalPose());
+    return error.missed ? 'Stopped ' + error.text + ' from the goal' : '';
+}
+
 function updateReadouts() {
     const physical = getPhysicalPose();
     const target = goalIndex < goals.length ? goals[goalIndex] : goals[goals.length - 1];
@@ -363,6 +405,8 @@ function updateReadouts() {
     document.getElementById('pose-error').textContent =
         (Math.hypot(physical.x - odometry.x, physical.z - odometry.z) * 1000).toFixed(1) + ' mm / ' +
         (DifferentialDrive.wrapAngle(physical.yaw - odometry.yaw) / DEG).toFixed(1) + ' deg';
+    document.getElementById('goal-error').textContent =
+        finalGoalError(getControlPose()).text + ' / ' + finalGoalError(physical).text;
     document.getElementById('left-wheel-speed').textContent =
         actualWheelSpeedLeft.toFixed(2) + ' / ' + robot.wheels[0].targetSpeed.toFixed(2) + ' rad/s';
     document.getElementById('right-wheel-speed').textContent =
@@ -408,14 +452,24 @@ function setPhysicsShapes(visible) {
     }
 }
 
+// Adds the position of a marker to its trail when it has moved far enough.
+function extendTrail(trail, point) {
+    const last = (trail.size - 1) * 3;
+    if (trail.size > 0 && Math.hypot(point.x - trail.positions[last],
+        point.z - trail.positions[last + 2]) < TRAIL_STEP) {
+        return;
+    }
+    trail.add(point);
+}
+
 function draw() {
     for (const entry of robot.meshes) {
         syncObject(entry.body.actor, entry.mesh);
     }
     viewer.update();
     updateReadouts();
-    robot.view.chassisTrail.add(robot.view.physicalMarker.position);
-    robot.view.odometryTrail.add(robot.view.odometryMarker.position);
+    extendTrail(robot.view.chassisTrail, robot.view.physicalMarker.position);
+    extendTrail(robot.view.odometryTrail, robot.view.odometryMarker.position);
     stage.render();
 }
 
@@ -469,6 +523,7 @@ function resetSimulation() {
 
 function syncControls() {
     document.getElementById('scenario').value = scenario;
+    document.getElementById('pose-source').value = poseSource;
     document.getElementById('gravity').checked = true;
     document.getElementById('axes').checked = true;
     document.getElementById('shapes').checked = true;
@@ -543,6 +598,10 @@ function setupControls() {
         scenario = event.target.value;
         resetSimulation();
     });
+    document.getElementById('pose-source').addEventListener('change', function (event) {
+        poseSource = event.target.value;
+        resetSimulation();
+    });
     document.getElementById('start-task').addEventListener('click', function () {
         setDemo(true);
         task.start();
@@ -573,6 +632,10 @@ window.sample = {
     get sensorDistances() { return sensorDistances; },
     get scenario() { return scenario; },
     set scenario(value) { scenario = value; },
+    get poseSource() { return poseSource; },
+    set poseSource(value) { poseSource = value; },
+    getControlPose: getControlPose,
+    finalGoalError: finalGoalError,
     get targetLinearSpeed() { return targetLinearSpeed; },
     set targetLinearSpeed(value) { targetLinearSpeed = value; },
     get targetAngularSpeed() { return targetAngularSpeed; },

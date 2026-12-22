@@ -22,18 +22,19 @@
     @media (max-width: 680px) { body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; } aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; } #caption { left: 12px; top: 10px; } #caption strong { font-size: 17px; } }
   </style>
   <script type="importmap">{ "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.3/build/playcanvas.mjs" } }</script>
-  <script type="module" src="index.js?v=20261204g"></script>
+  <script type="module" src="index.js?v=20261222a"></script>
 </head>
 <body>
   <main><canvas id="c" tabindex="0" aria-label="Interactive differential-drive mobile robot. Drag to orbit, scroll to zoom."></canvas>
     <div id="caption"><strong>Mobile Robot / Differential Drive</strong><span>PlayCanvas + Ammo.js</span><span>Wheel motors · Ground contact · Odometry · Waypoints</span></div>
   </main>
   <aside aria-label="Mobile robot controls"><h1>Mobile robot</h1><p id="status" role="status">Loading renderer and Ammo.js...</p><p id="error" role="alert" hidden></p>
-    <section class="guide"><strong>What this demo shows</strong><ol><li>Two motorized wheels move the chassis through ground friction.</li><li>Encoder odometry is compared with the physical axle pose.</li><li>Low-friction, payload and obstacle modes expose slip and safety.</li></ol>
+    <section class="guide"><strong>What this demo shows</strong><ol><li>Two motorized wheels move the chassis through ground friction.</li><li>Encoder odometry is compared with the physical axle pose.</li><li>Low-friction, payload and obstacle modes expose slip and safety.</li><li>Let the controller steer by wheel odometry on low friction: it believes it has arrived, but the robot stands somewhere else.</li></ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div><div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
     </section>
     <fieldset id="controls" disabled>
       <label for="scenario">Scenario</label><select id="scenario"><option value="normal">Normal waypoint course</option><option value="low-friction">Low-friction wheel slip</option><option value="payload">4 kg payload</option><option value="obstacle">Obstacle safety stop</option><option value="spin">Spin in place</option></select>
+      <label for="pose-source">Controller steers by</label><select id="pose-source"><option value="physical">True pose (simulator)</option><option value="odometry">Wheel odometry (encoders)</option></select>
       <section class="kinematics"><h2>Differential drive</h2>
         <label for="linear-speed">Linear speed <output id="linear-speed-value"></output></label><input id="linear-speed" type="range" min="-1" max="1" step="0.05" value="0">
         <label for="angular-speed">Angular speed <output id="angular-speed-value"></output></label><input id="angular-speed" type="range" min="-1.5" max="1.5" step="0.05" value="0">
@@ -46,6 +47,7 @@
       <section class="kinematics"><h2>Navigation diagnostics</h2>
         <div class="metric"><span>Physical X / Z / yaw</span><output id="physical-pose"></output></div><div class="metric"><span>Odometry X / Z / yaw</span><output id="odometry-pose"></output></div>
         <div class="metric"><span>Position / yaw error</span><output id="pose-error"></output></div><div class="metric"><span>Sensor distance L / C / R</span><output id="sensor-distance"></output></div>
+        <div class="metric"><span>To final goal: controller / true</span><output id="goal-error"></output></div>
         <div class="metric"><span>Goal progress</span><output id="goal-progress"></output></div><div class="metric"><span>Collision state</span><output id="collision-state"></output></div>
       </section>
       <label class="toggle"><input id="gravity" type="checkbox" checked> Gravity ON / OFF</label><label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
