@@ -93,7 +93,7 @@ export function runPayloadAndTorqueTests() {
             return calculatePayloadTorque(joint);
         });
         const ratios = torque5.map(function (value, index) {
-            return torque2[index] > 1e-10 ? value / torque2[index] : 0;
+            return Math.abs(torque2[index]) > 1e-10 ? value / torque2[index] : 0;
         });
         check(torque5.every(function (value, index) {
             return Math.abs(value - torque2[index] * 2.5) < 1e-5;
@@ -133,6 +133,67 @@ export function runPayloadAndTorqueTests() {
             maximumTorqueUse: estimated,
             physicalErrorMeters: robot.ikError.position
         });
+
+        // The arm and the payload together are what a motor has to hold. The
+        // other motors are made strong, and one gets a limit a little above
+        // or below the total that the page shows.
+        // Havok keeps to this with light loads; the page of the sample has more.
+        [
+            { joint: 2, pose: 'home', mass: 2 },
+            { joint: 4, pose: 'home', mass: 2 }
+        ].forEach(function (entry) {
+            const joint = function () { return robot.joints[entry.joint]; };
+            const cap = function (target, torque) {
+                target.torque = torque;
+                target.constraint.setAxisMotorMaxForce(target.motorAxis, target.torque);
+            };
+            const movement = function (factor) {
+                resetForTest();
+                robot.joints.forEach(function (target) { cap(target, 1000); });
+                setPayload(entry.mass, entry.mass > 0);
+                applyPose(entry.pose);
+                advance(6);
+                updateReadouts();
+                const start = getJointAngle(joint());
+                const total = Math.abs(joint().armTorque + joint().payloadTorque);
+                const parts = document.getElementById(joint().spec.name + '-parts').textContent;
+                const load = document.getElementById(joint().spec.name + '-load').textContent;
+                check(parts.split(' / ').length === 2 && load.startsWith(total.toFixed(1) + ' N m / '),
+                    'The panel does not show the parts and the total: ' + parts + ', ' + load);
+                check(Math.abs(robot.joints[0].armTorque + robot.joints[0].payloadTorque) < 0.01,
+                    'The vertical base joint shows a gravity torque.');
+                cap(joint(), factor * total);
+                advance(1.5);
+                return { total: total, arm: joint().armTorque, degrees: Math.abs(getJointAngle(joint()) - start) };
+            };
+            const held = movement(1.1);
+            const lost = movement(0.85);
+            check(held.degrees < 1 && lost.degrees > 1,
+                'The total torque is not what the motor has to hold: ' +
+                JSON.stringify([entry, held, lost]));
+            results.push({
+                test: 'Holding torque ' + joint().spec.name + ' ' + entry.pose + ' ' + entry.mass + ' kg',
+                totalNewtonMeters: held.total,
+                movedAboveDegrees: held.degrees,
+                movedBelowDegrees: lost.degrees
+            });
+        });
+        // In the Ready pose the arm pulls the shoulder against the payload.
+        resetForTest();
+        setPayload(5, true);
+        applyPose('ready');
+        robot.joints.forEach(function (target) { target.torque = 1000; target.constraint.setAxisMotorMaxForce(target.motorAxis, target.torque); });
+        advance(6);
+        updateReadouts();
+        {
+            const shoulder = robot.joints[1];
+            check(shoulder.armTorque < -10 && shoulder.payloadTorque > 30 &&
+                Math.abs(shoulder.torqueUse * 1000 - (shoulder.armTorque + shoulder.payloadTorque)) < 1e-6,
+                'The torques of the arm and the payload were not added with their signs: ' +
+                JSON.stringify([shoulder.armTorque, shoulder.payloadTorque, shoulder.torqueUse]));
+            results.push({ test: 'Arm against payload', armNewtonMeters: shoulder.armTorque,
+                payloadNewtonMeters: shoulder.payloadTorque });
+        }
 
         resetForTest();
         setPayload(0.5, true);

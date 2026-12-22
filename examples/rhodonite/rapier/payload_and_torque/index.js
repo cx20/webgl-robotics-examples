@@ -666,31 +666,37 @@ function setPayload(mass, enabled) {
     document.getElementById('payload-enabled').checked = payloadEnabled;
 }
 
-function calculatePayloadTorque(joint) {
-    if (!payloadEnabled || payloadMass <= 0) return 0;
+// Torque of the weight of some bodies about the axis of a joint (N m). It is
+// positive when the weight turns the joint toward larger angles.
+function weightTorque(joint, bodies) {
     const pivot = addVector(
         joint.parent.body.translation(),
         rotateVector(joint.anchorB, joint.parent.body.rotation()));
     const axis = rotateVector(
         joint.localAxis, joint.parent.body.rotation());
-    const payloadPosition = robot.payload.body.translation();
-    const radius = {
-        x: payloadPosition.x - pivot.x,
-        y: payloadPosition.y - pivot.y,
-        z: payloadPosition.z - pivot.z
-    };
-    const force = {
-        x: world.gravity.x * payloadMass,
-        y: world.gravity.y * payloadMass,
-        z: world.gravity.z * payloadMass
-    };
-    const moment = {
-        x: radius.y * force.z - radius.z * force.y,
-        y: radius.z * force.x - radius.x * force.z,
-        z: radius.x * force.y - radius.y * force.x
-    };
-    return Math.abs(moment.x * axis.x +
-        moment.y * axis.y + moment.z * axis.z);
+    return bodies.reduce(function (sum, entry) {
+        const position = entry.body.translation();
+        // Gravity acts along Y only, so the moment has no Y component.
+        const force = world.gravity.y * entry.body.mass();
+        return sum - (position.z - pivot.z) * force * axis.x +
+            (position.x - pivot.x) * force * axis.z;
+    }, 0);
+}
+
+function calculatePayloadTorque(joint) {
+    return payloadEnabled ? weightTorque(joint, [robot.payload]) : 0;
+}
+
+// Torque of the arm's own weight: the links and the tool beyond the joint.
+function calculateArmTorque(joint) {
+    const beyond = robot.joints.slice(robot.joints.indexOf(joint));
+    return weightTorque(joint, beyond.map(function (entry) { return entry.child; })
+        .concat(robot.tool));
+}
+
+function formatTorque(value) {
+    const text = value.toFixed(1);
+    return Number(text) === 0 ? '0.0' : (value > 0 ? '+' : '') + text;
 }
 
 function syncVisuals() {
@@ -722,13 +728,18 @@ function updateReadouts() {
             document.getElementById(joint.spec.name + '-target').value =
                 joint.target;
         }
+        const armTorque = calculateArmTorque(joint);
         const payloadTorque = calculatePayloadTorque(joint);
-        const torqueUse = joint.torque > 0
-            ? payloadTorque / joint.torque : Infinity;
+        // The two can pull against each other, so they are added with their signs.
+        const gravityTorque = Math.abs(armTorque + payloadTorque);
+        const torqueUse = joint.torque > 0 ? gravityTorque / joint.torque : Infinity;
+        joint.armTorque = armTorque;
         joint.payloadTorque = payloadTorque;
         joint.torqueUse = torqueUse;
+        document.getElementById(joint.spec.name + '-parts').textContent =
+            formatTorque(armTorque) + ' / ' + formatTorque(payloadTorque) + ' N m';
         document.getElementById(joint.spec.name + '-load').textContent =
-            payloadTorque.toFixed(1) + ' N m / ' +
+            gravityTorque.toFixed(1) + ' N m / ' +
             (Number.isFinite(torqueUse)
                 ? (torqueUse * 100).toFixed(0) + '%'
                 : 'infinite');
@@ -981,7 +992,9 @@ function setupControls() {
             spec.min + '" max="' + spec.max + '" step="1" disabled>' +
             '<div class="reading">Current angle <output id="' + spec.name +
             '-current"></output></div>' +
-            '<div class="reading">Payload torque / capacity <output id="' +
+            '<div class="reading">Arm / payload torque <output id="' +
+            spec.name + '-parts"></output></div>' +
+            '<div class="reading">Total / capacity <output id="' +
             spec.name + '-load"></output></div>' +
             '<label for="' + spec.name + '-torque">' + spec.name +
             ' max torque <output id="' + spec.name +
@@ -1094,6 +1107,7 @@ window.sample = {
     applyPose,
     setPayload,
     calculatePayloadTorque,
+    calculateArmTorque,
     commandAngles,
     solveTarget,
     setTargetFromAngles,

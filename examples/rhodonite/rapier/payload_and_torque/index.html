@@ -60,7 +60,7 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261211a"></script>
+  <script type="module" src="index.js?v=20261222a"></script>
 </head>
 <body>
   <main>
@@ -79,8 +79,8 @@
       <strong>What this demo shows</strong>
       <ol>
         <li>The arm follows the same path while the physical payload mass changes.</li>
-        <li>Compare <strong>Load state</strong> and each joint's <strong>Payload torque / capacity</strong>.</li>
-        <li>Above 100%, the motor cannot support the payload. Sagging or collapse is expected.</li>
+        <li>Each motor carries the payload and the arm beyond it. Compare <strong>Load state</strong> and each joint's <strong>Total / capacity</strong>.</li>
+        <li>At more than 100%, the motor cannot hold the weight. Sagging, limit overshoot or collapse is expected. A moving joint also needs torque to speed up, so it can give way a little below 100%.</li>
       </ol>
       <div class="metric"><span>Auto Demo stage</span><output id="demo-stage" class="stage"></output></div>
     </section>
@@ -137,8 +137,9 @@
     <p class="help">SI units: m, kg, s, N, N&middot;m. Position control runs at 240 Hz.
       The DLS solver uses a numerical 6x6 Jacobian, joint limits and bounded steps.
       Unreachable targets retain a finite best solution and are never written as
-      direct mesh transforms. Joint load is an axis-projected payload gravity-torque
-      estimate: |axis &middot; (r &times; m g)|.</p>
+      direct mesh transforms. The torque of a weight about a joint is axis &middot; (r &times; m g), summed over the
+      links beyond the joint and over the payload; + turns the joint toward larger angles.
+      It is calculated from the poses and masses of the bodies, not read from the Rapier motor.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>

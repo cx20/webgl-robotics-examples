@@ -51,6 +51,67 @@ export function runPayloadAndTorqueTests() {
             return Math.abs(s.getJointAngle(joint) - joint.target);
         }));
 
+        // The arm and the payload together are what a motor has to hold. The
+        // other motors are made strong, and one gets a limit a little above
+        // or below the total that the page shows.
+        [
+            { joint: 1, pose: 'ready', mass: 5 },
+            { joint: 2, pose: 'lift', mass: 5 },
+            { joint: 4, pose: 'home', mass: 2 }
+        ].forEach(function (entry) {
+            const joint = function () { return s.robot.joints[entry.joint]; };
+            const cap = function (target, torque) {
+                target.torque = torque;
+                target.entity.joint.maxMotorForce = target.torque;
+            };
+            const movement = function (factor) {
+                resetManual();
+                s.robot.joints.forEach(function (target) { cap(target, 1000); });
+                s.setPayload(entry.mass, entry.mass > 0);
+                s.applyPose(entry.pose);
+                s.advanceFixed(6);
+                s.updateReadouts();
+                const start = s.getJointAngle(joint());
+                const total = Math.abs(joint().armTorque + joint().payloadTorque);
+                const parts = document.getElementById(joint().spec.name + '-parts').textContent;
+                const load = document.getElementById(joint().spec.name + '-load').textContent;
+                check(parts.split(' / ').length === 2 && load.startsWith(total.toFixed(1) + ' N m / '),
+                    'The panel does not show the parts and the total: ' + parts + ', ' + load);
+                check(Math.abs(s.robot.joints[0].armTorque + s.robot.joints[0].payloadTorque) < 0.01,
+                    'The vertical base joint shows a gravity torque.');
+                cap(joint(), factor * total);
+                s.advanceFixed(1.5);
+                return { total: total, arm: joint().armTorque, degrees: Math.abs(s.getJointAngle(joint()) - start) };
+            };
+            const held = movement(1.05);
+            const lost = movement(0.93);
+            check(held.degrees < 1 && lost.degrees > 1,
+                'The total torque is not what the motor has to hold: ' +
+                JSON.stringify([entry, held, lost]));
+            results.push({
+                test: 'Holding torque ' + joint().spec.name + ' ' + entry.pose + ' ' + entry.mass + ' kg',
+                totalNewtonMeters: held.total,
+                movedAboveDegrees: held.degrees,
+                movedBelowDegrees: lost.degrees
+            });
+        });
+        // In the Ready pose the arm pulls the shoulder against the payload.
+        resetManual();
+        s.setPayload(5, true);
+        s.applyPose('ready');
+        s.robot.joints.forEach(function (target) { target.torque = 1000; target.entity.joint.maxMotorForce = target.torque; });
+        s.advanceFixed(6);
+        s.updateReadouts();
+        {
+            const shoulder = s.robot.joints[1];
+            check(shoulder.armTorque < -10 && shoulder.payloadTorque > 30 &&
+                Math.abs(shoulder.torqueUse * 1000 - (shoulder.armTorque + shoulder.payloadTorque)) < 1e-6,
+                'The torques of the arm and the payload were not added with their signs: ' +
+                JSON.stringify([shoulder.armTorque, shoulder.payloadTorque, shoulder.torqueUse]));
+            results.push({ test: 'Arm against payload', armNewtonMeters: shoulder.armTorque,
+                payloadNewtonMeters: shoulder.payloadTorque });
+        }
+
         resetManual();
         s.setPayload(0.5, true);
         s.applyPose('home');
