@@ -76,6 +76,7 @@ export class QuadrupedTask {
         this.elapsed += dt;
         this.stateElapsed += dt;
         if (!context.finite) this.fail('Non-finite physics state');
+        else if (context.tipped) this.fail('Body tipped over');
         switch (this.state) {
         case 'STAND':
             if (context.collapsed) {
