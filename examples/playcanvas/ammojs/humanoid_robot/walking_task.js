@@ -7,6 +7,8 @@ export const WALK_SPEED = STEP_LENGTH / (SWING_SECONDS + SHIFT_SECONDS);
 export const STEP_LIFT = 0.08;
 export const SWING_CLEARANCE = 0.1;
 export const STEP_COUNT = 6;
+// Roll of the torso (rad) at which a robot without the guide has tipped over.
+const TILT_LIMIT = 0.35;
 export const TOUCHDOWN_AHEAD = WALK_SPEED * (SWING_SECONDS / 2 + SHIFT_SECONDS);
 
 export function legAngles(z, lift) {
@@ -42,6 +44,10 @@ export class WalkingTask {
         this.stableTime = 0;
         this.speed = 0;
         this.reason = '';
+        // Without the guide the robot leans over the first stance foot before
+        // it lifts the other one, and it can tip over sideways (rad).
+        this.leanSeconds = 0;
+        this.tilt = 0;
         this.targets = [{ z: 0, lift: 0 }, { z: 0, lift: 0 }];
     }
 
@@ -109,15 +115,25 @@ export class WalkingTask {
             torso.position.y < this.torsoHeight - 0.19 ||
             Math.abs(torso.pitch) > 0.48) {
             this.fail('Torso lost its upright posture');
+        } else if (Math.abs(this.tilt) > TILT_LIMIT) {
+            this.fail('Robot tipped over sideways');
         } else if (slip > 0.16) {
             this.fail('Support feet slipped');
         } else if (this.phase === 'Stand') {
             this.stableTime = both && speed < 0.05 ?
                 this.stableTime + dt : 0;
             if (this.stableTime >= (this.balance ? 5 : 0.45)) {
-                this.startSwing(legs);
+                if (this.leanSeconds) {
+                    this.enter('Lean');
+                } else {
+                    this.startSwing(legs);
+                }
             } else if (this.phaseTime > 7) {
                 this.fail('Two-foot stance did not settle');
+            }
+        } else if (this.phase === 'Lean') {
+            if (this.phaseTime >= this.leanSeconds) {
+                this.startSwing(legs);
             }
         } else if (this.phase === 'Swing') {
             const foot = legs[this.swing];

@@ -4,8 +4,9 @@ import {
     createApp, destroyEntity, destroyMaterial, loadAmmo, material
 } from '../ammo-common.js?v=20261201w';
 import {
-    HIP_TO_ANKLE, LINK_LENGTH, STEP_COUNT, STEP_LIFT, WalkingTask, legAngles
-} from './walking_task.js?v=20261202a';
+    HIP_TO_ANKLE, LINK_LENGTH, SHIFT_SECONDS, STEP_COUNT, SWING_SECONDS,
+    WalkingTask, legAngles
+} from './walking_task.js?v=20261223b';
 
 const DT = 1 / 240;
 const DEG = Math.PI / 180;
@@ -15,8 +16,24 @@ const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 const SOLE_LENGTH = 0.40;
 const JOINT_HUB_DIAMETER = 0.105;
 const JOINT_HUB_LENGTH = 0.18;
-const SOLE_INERTIA_SCALE = 10;
 const JOINT_GAIN = 3;
+// Scenarios without the planar guide.
+const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+// The walk without the guide has roll joints in the hips and ankles. A bracket
+// between the two axes joins them; its mass (kg) comes out of the thigh or the
+// shin. Range (rad) and torque (N m) of the roll joints.
+const BRACKET_SIZE = 0.09;
+const BRACKET_MASS = 0.15;
+// The brackets are light compared with what they carry, and the joints of
+// Bullet yield then. This factor stands in for the reflected inertia of the
+// geared drives, and the walk without the guide takes more solver iterations.
+const BRACKET_INERTIA_SCALE = 40;
+const SOLVER_ITERATIONS = 48;
+const FREE_WALK_ITERATIONS = 200;
+const ROLL_LIMITS = [-0.5, 0.5];
+const HIP_ROLL_TORQUE = 90;
+const ANKLE_ROLL_TORQUE = 65;
+const MASSES = { torso: 5, hip: BRACKET_MASS, thigh: 0.75, shin: 0.5, ankle: BRACKET_MASS, sole: 0.55 };
 const GRAVITY = -9.81;
 const CONTACT_OFFSET = 0.002;
 const GROUP_TORSO = 1;
@@ -27,6 +44,8 @@ const GROUP_GROUND = 8;
 // Babylon.js sample mirrored, so joint angles keep the signs of that sample.
 const HINGE_AXIS = new pc.Vec3(-1, 0, 0);
 const HINGE_FRAME = new pc.Quat().setFromEulerAngles(0, 180, 0);
+// The roll joints turn about +Z, which is the same turn in both frames.
+const ROLL_FRAME = new pc.Quat().setFromEulerAngles(0, -90, 0);
 // The Babylon.js ArcRotateCamera (alpha 0.34, beta 1.33), mirrored.
 const CAMERA_YAW = 90 + 0.34 / DEG;
 const CAMERA_ELEVATION = 90 - 1.33 / DEG;
@@ -44,7 +63,9 @@ let task;
 let loop;
 let manualMode = false;
 let resizeObserver;
-let scenario = 'normal';
+let scenario = 'free-walk';
+// Balance control of the walk without the guide, null in the other scenarios.
+let balance = null;
 let paused = false;
 let ticks = 0;
 let slip = 0;
@@ -75,6 +96,11 @@ function scenePoint(point) {
 
 function leftPoint(point) {
     return new pc.Vec3(point.x, point.y, -point.z);
+}
+
+// Mirrored, a turn about X or Y changes sign.
+function leftRotation(rotation) {
+    return { x: -rotation.x, y: -rotation.y, z: rotation.z, w: rotation.w };
 }
 
 function addBody(root, options) {
@@ -145,6 +171,13 @@ function createMaterials() {
     materials.support = material(device, '#27836f');
     materials.com = material(device, '#ac287b');
     materials.interval = material(device, '#167856');
+    // Keep the floor diagnostics visible through the soles and legs: they are
+    // drawn after the opaque meshes and without a depth test.
+    for (const mark of [materials.interval, materials.com]) {
+        mark.depthTest = false;
+        mark.blendType = pc.BLEND_NORMAL;
+        mark.update();
+    }
     materials.grid = material(device, '#a3b1c2');
 }
 
@@ -222,21 +255,12 @@ function createStage() {
     orbitCamera = createOrbitCamera(new pc.Vec3(0, 0.72, -0.35), 3.2);
 }
 
-function scaleSoleInertia(sole) {
-    const native = sole.rigidbody._body?.nativeBody;
-    if (!native || !native.getInvInertiaDiagLocal ||
-        !native.setMassProps || typeof Ammo === 'undefined') {
-        return;
-    }
-    const inverse = native.getInvInertiaDiagLocal();
-    const axis = function (value) {
-        return Math.abs(value()) > 0 ? 1 / value() : 0;
-    };
-    const inertia = new Ammo.btVector3(
-        axis(inverse.x) * SOLE_INERTIA_SCALE,
-        axis(inverse.y) * SOLE_INERTIA_SCALE,
-        axis(inverse.z) * SOLE_INERTIA_SCALE);
-    native.setMassProps(native.getMass(), inertia);
+// Gives a bracket the inertia of its box times BRACKET_INERTIA_SCALE.
+function scaleBracketInertia(bracket) {
+    const moment = BRACKET_INERTIA_SCALE * BRACKET_MASS * BRACKET_SIZE ** 2 / 6;
+    const inertia = new Ammo.btVector3(moment, moment, moment);
+    const native = bracket.rigidbody.body;
+    native.setMassProps(BRACKET_MASS, inertia);
     native.updateInertiaTensor();
     Ammo.destroy(inertia);
 }
@@ -253,7 +277,7 @@ function createCover(root, name, size, offset, mat, source) {
     });
 }
 
-function createJointHub(root, name, parent, pivot) {
+function createJointHub(root, name, parent, pivot, roll) {
     const entity = new pc.Entity(name);
     entity.addComponent('render', {
         type: 'cylinder',
@@ -261,7 +285,7 @@ function createJointHub(root, name, parent, pivot) {
     });
     entity.setLocalScale(
         JOINT_HUB_DIAMETER, JOINT_HUB_LENGTH, JOINT_HUB_DIAMETER);
-    entity.setLocalEulerAngles(0, 0, 90);
+    entity.setLocalEulerAngles(roll ? 90 : 0, 0, roll ? 0 : 90);
     root.addChild(entity);
     return {
         entity: entity,
@@ -293,13 +317,26 @@ function createLeg(root, name, x, legMaterial) {
         return { entity: entity, end: top.clone().add(offset) };
     }
 
-    function joint(child, parent, pivot, homeAngle, limits, torque) {
+    function bracket(part, position) {
+        const entity = boxBody(root, name + part,
+            new pc.Vec3(BRACKET_SIZE, BRACKET_SIZE, BRACKET_SIZE),
+            position.clone(), new pc.Quat(), BRACKET_MASS, legMaterial, {
+                friction: 0.9,
+                group: GROUP_LEG,
+                mask: 0
+            });
+        scaleBracketInertia(entity);
+        robot.bodies.push({ entity: entity, mass: BRACKET_MASS });
+        return { entity: entity };
+    }
+
+    function joint(kind, child, parent, pivot, homeAngle, limits, torque, roll = false) {
         const minimum = (limits[0] - homeAngle) / DEG;
         const maximum = (limits[1] - homeAngle) / DEG;
         const entity = createJoint(
             root, child.entity.name + '-joint', pivot,
             child.entity, parent, {
-                rotation: HINGE_FRAME,
+                rotation: roll ? ROLL_FRAME : HINGE_FRAME,
                 properties: {
                     enableLimits: true,
                     limits: new pc.Vec2(
@@ -311,8 +348,10 @@ function createLeg(root, name, x, legMaterial) {
             });
         const hub = createJointHub(
             root, child.entity.name + '-joint-hub',
-            child.entity, pivot);
+            child.entity, pivot, roll);
         joints.push({
+            kind: kind,
+            torque: scenario === 'low-torque' ? 1 : torque,
             entity: entity,
             home: homeAngle,
             previous: homeAngle,
@@ -321,11 +360,19 @@ function createLeg(root, name, x, legMaterial) {
         });
     }
 
-    const thigh = link(' thigh', torso, hip, home[0], 0.115, 0.9);
-    joint(thigh, torso, hip, home[0], [-1.55, 0.8], 90);
+    let hipParent = torso;
+    if (balance) {
+        const hipBracket = bracket(' hip bracket', hip);
+        joint('hipRoll', hipBracket, torso, hip, 0, ROLL_LIMITS, HIP_ROLL_TORQUE, true);
+        hipParent = hipBracket.entity;
+    }
+    const thigh = link(' thigh', hipParent, hip, home[0], 0.115,
+        balance ? MASSES.thigh : 0.9);
+    joint('hip', thigh, hipParent, hip, home[0], [-1.55, 0.8], 90);
     const shin = link(
-        ' shin', thigh.entity, thigh.end, home[0] + home[1], 0.095, 0.65);
-    joint(shin, thigh.entity, thigh.end, home[1], [0, 2.5], 80);
+        ' shin', thigh.entity, thigh.end, home[0] + home[1], 0.095,
+        balance ? MASSES.shin : 0.65);
+    joint('knee', shin, thigh.entity, thigh.end, home[1], [0, 2.5], 80);
     const sole = boxBody(root, name + ' sole',
         new pc.Vec3(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH),
         shin.end, new pc.Quat(), 0.55, legMaterial, {
@@ -333,10 +380,17 @@ function createLeg(root, name, x, legMaterial) {
             group: GROUP_FOOT,
             mask: GROUP_GROUND
         });
-    scaleSoleInertia(sole);
     robot.bodies.push({ entity: sole, mass: 0.55 });
-    joint({ entity: sole }, shin.entity, shin.end,
-        home[2], [-1.55, 1.2], 65);
+    if (balance) {
+        const ankleBracket = bracket(' ankle bracket', shin.end);
+        joint('ankle', ankleBracket, shin.entity, shin.end,
+            home[2], [-1.55, 1.2], 65);
+        joint('ankleRoll', { entity: sole }, ankleBracket.entity, shin.end,
+            0, ROLL_LIMITS, ANKLE_ROLL_TORQUE, true);
+    } else {
+        joint('ankle', { entity: sole }, shin.entity, shin.end,
+            home[2], [-1.55, 1.2], 65);
+    }
     const result = {
         name: name,
         foot: sole,
@@ -354,6 +408,11 @@ function createLeg(root, name, x, legMaterial) {
 }
 
 function createWorld() {
+    balance = scenario === 'free-walk' ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
+    const solver = app.systems.rigidbody.dynamicsWorld.getSolverInfo();
+    solver?.set_m_numIterations?.(balance ? FREE_WALK_ITERATIONS : SOLVER_ITERATIONS);
     const root = new pc.Entity('humanoid-world');
     app.root.addChild(root);
     robot = {
@@ -404,7 +463,7 @@ function createWorld() {
         [-0.28, 0.015, 0], materials.trim, robot.covers);
     createCover(root, 'right-arm', new pc.Vec3(0.105, 0.35, 0.13),
         [0.28, 0.015, 0], materials.trim, robot.covers);
-    if (scenario !== 'free') {
+    if (!UNGUIDED.includes(scenario)) {
         createJoint(root, 'sagittal-guide',
             new pc.Vec3(0, TORSO_HEIGHT, 0), torso, floor, {
                 type: pc.JOINTTYPE_6DOF,
@@ -442,6 +501,9 @@ function createWorld() {
     speed = 0;
     paused = false;
     task = new WalkingTask(scenario, TORSO_HEIGHT);
+    if (balance) {
+        task.leanSeconds = balance.settings.leanSeconds;
+    }
     setupBalanceTrial(task, scenario === 'free');
 }
 
@@ -449,9 +511,12 @@ function control(dt) {
     for (const leg of legs) {
         leg.contact = ticks - leg.lastContact <= 3;
         if (leg.contact) {
-            const speedZ = Math.abs(leg.foot.rigidbody.linearVelocity.z);
-            if (speedZ > 0.035) {
-                slip += speedZ * dt;
+            const velocity = leg.foot.rigidbody.linearVelocity;
+            // Only a robot without the guide can slip sideways.
+            const sliding = UNGUIDED.includes(scenario)
+                ? Math.hypot(velocity.x, velocity.z) : Math.abs(velocity.z);
+            if (sliding > 0.035) {
+                slip += sliding * dt;
             }
         }
     }
@@ -466,7 +531,15 @@ function control(dt) {
             torso.rigidbody.applyImpulse(impulse, 0, 0);
         });
     } else {
+        if (UNGUIDED.includes(scenario)) {
+            task.tilt = HumanoidBalance.attitude(leftRotation(torso.getRotation())).roll;
+        }
         task.update(dt, legs, { position: pose, pitch: pitch }, speed, slip);
+    }
+    if (balance) {
+        driveFreeWalk(dt);
+        ticks++;
+        return;
     }
     const pitchRate = -torso.rigidbody.angularVelocity.x;
     legs.forEach(function (leg, legIndex) {
@@ -491,6 +564,30 @@ function control(dt) {
         });
     });
     ticks++;
+}
+
+// Joint speeds of the walk without the guide.
+function driveFreeWalk(dt) {
+    balance.update(dt, task);
+    const spin = torso.rigidbody.angularVelocity;
+    const level = balance.level(leftRotation(torso.getRotation()),
+        { x: -spin.x, y: -spin.y, z: spin.z });
+    legs.forEach(function (leg, legIndex) {
+        const angles = balance.angles(task.targets[legIndex], legAngles);
+        leg.joints.forEach(function (motor) {
+            const angle = angles[motor.kind];
+            const constraint = motor.entity.joint.constraint;
+            const measured = constraint
+                ? motor.home + constraint.getHingeAngle()
+                : motor.home;
+            const correction = leg.contact && level[motor.kind] || 0;
+            const rate = (angle - motor.previous) / dt +
+                JOINT_GAIN * (angle - measured) + correction;
+            motor.previous = angle;
+            motor.entity.joint.motorSpeed = clamp(rate, -8, 8) / DEG;
+            motor.entity.joint.maxMotorForce = motor.torque;
+        });
+    });
 }
 
 function stepPhysics(dt) {
@@ -543,7 +640,7 @@ function syncVisuals() {
     });
     robot.supportBar.enabled = front >= back;
     if (front >= back) {
-        robot.supportBar.setPosition(0, 0.012, (front + back) / 2);
+        robot.supportBar.setPosition(x / mass, 0.012, (front + back) / 2);
         robot.supportBar.setLocalScale(
             0.032, 0.012, front - back);
     }
@@ -566,6 +663,9 @@ function updateView() {
     element('travel').textContent = torsoPosition.z.toFixed(2) + ' m';
     element('speed').textContent =
         forwardSpeed().toFixed(2) + ' m/s';
+    const lean = HumanoidBalance.attitude(leftRotation(torso.getRotation()));
+    element('roll').textContent = (lean.roll / DEG).toFixed(1) + '°';
+    element('course').textContent = (lean.yaw / DEG).toFixed(1) + '° / ' + (torsoPosition.x * 1000).toFixed(0) + ' mm';
     element('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     element('reason').textContent = task.reason;
 }
@@ -622,6 +722,7 @@ window.sample = {
         };
     },
     get task() { return task; },
+    get balance() { return balance; },
     get legs() { return legs; },
     get torso() { return torso; },
     get bodies() {
@@ -688,8 +789,6 @@ async function init() {
     device = graphics.device;
     app.start();
     configurePhysics(app, DT);
-    const solver = app.systems.rigidbody.dynamicsWorld.getSolverInfo();
-    solver?.set_m_numIterations?.(48);
     createMaterials();
     createStage();
     createWorld();

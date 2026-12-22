@@ -1,4 +1,6 @@
 // Run from the PlayCanvas + Ammo.js Humanoid Robot sample's browser console.
+import { testFreeWalk } from '../humanoid-free-walk.js';
+
 export function runHumanoidRobotTests() {
     const s = window.sample;
     const results = [];
@@ -188,10 +190,32 @@ export function runHumanoidRobotTests() {
             s.device.isWebGPU ? 'WebGPU' : 'WebGL 2'),
         'Humanoid graphics status is incorrect.');
         results.push({ test: 'Reset and renderer', counts: JSON.parse(counts) });
+        // The scene is right-handed: Z and the turns about X and Y are mirrored.
+        const pose = function (entity) {
+            const p = entity.getPosition();
+            const q = entity.getRotation();
+            return { position: { x: p.x, y: p.y, z: -p.z },
+                rotation: { x: -q.x, y: -q.y, z: q.z, w: q.w } };
+        };
+        results.push(...testFreeWalk({
+            select: select, step: function () { s.world.step(); }, dt: s.DT,
+            legAngles: s.legAngles, yawLimit: 1,
+            task: function () { return s.task; },
+            legs: function () { return s.legs; },
+            slip: function () { return s.slip; },
+            counts: s.counts,
+            torso: function () { return pose(s.torso); },
+            foot: function (leg) { return pose(leg.foot); },
+            bodies: function () {
+                return s.bodies.map(function (body) {
+                    return { mass: body.mass, x: body.body.getPosition().x };
+                });
+            }
+        }));
         console.table(results);
         return results;
     } finally {
-        select('normal');
+        select('free-walk');
         s.startLoop();
     }
 }

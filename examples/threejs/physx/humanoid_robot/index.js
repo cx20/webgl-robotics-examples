@@ -16,6 +16,17 @@ const SOLE_INERTIA_SCALE = 10;
 // Joint position gain (1/s). The commanded joint rate does the tracking; a
 // stiff position loop makes the legs fight each other while both feet are down.
 const JOINT_GAIN = 3;
+// Scenarios without the planar guide.
+const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+// The walk without the guide has roll joints in the hips and ankles. A bracket
+// between the two axes joins them; its mass (kg) comes out of the thigh or the
+// shin. Range (rad) and torque (N m) of the roll joints.
+const BRACKET_SIZE = 0.09;
+const BRACKET_MASS = 0.15;
+const ROLL_LIMITS = [-0.5, 0.5];
+const HIP_ROLL_TORQUE = 90;
+const ANKLE_ROLL_TORQUE = 65;
+const MASSES = { torso: 5, hip: BRACKET_MASS, thigh: 0.75, shin: 0.5, ankle: BRACKET_MASS, sole: 0.55 };
 // Contact offset (m) of the soles and the floor: a touch is reported within
 // the sum of two offsets, so a lifted sole does not count as standing.
 const CONTACT_OFFSET = 0.002;
@@ -27,7 +38,9 @@ const el = id => document.getElementById(id);
 const canvas = el('c');
 let stage, world, group, torso, torsoBody, legs, task, comMarker, supportBar, supportMaterial;
 let bodies, ticks, slip, speed, paused;
-let scenario = 'normal';
+let scenario = 'free-walk';
+// Balance control of the walk without the guide, null in the other scenarios.
+let balance = null;
 let running = false;
 let lastFrame = null;
 
@@ -76,9 +89,10 @@ function createRobot() {
     }
     legs = [createLeg(articulation, 'Left', -0.135, '#327ca0', shell), createLeg(articulation, 'Right', 0.135, '#dc8550', shell)];
     articulation.finish();
-    // The sole is light; its inertia is scaled after PhysX computed it.
-    for (const leg of legs) {
-        const actor = leg.footBody.actor;
+    // The soles and brackets are light; their inertia is scaled after PhysX
+    // computed it.
+    for (const light of legs.flatMap(leg => leg.lightBodies)) {
+        const actor = light.actor;
         const moments = actor.getMassSpaceInertiaTensor();
         const scaled = new world.PhysX.PxVec3(moments.x * SOLE_INERTIA_SCALE, moments.y * SOLE_INERTIA_SCALE,
             moments.z * SOLE_INERTIA_SCALE);
@@ -96,17 +110,20 @@ function createLeg(articulation, name, x, color, hubMaterial) {
     const lowFriction = scenario === 'low-friction';
     // A turn about +X of the left-handed frame is a turn about -X here.
     const axis = axisFromLeftHanded(LeftHanded.Axis.X);
+    const rollAxis = axisFromLeftHanded(new LeftHanded.Vector3(0, 0, 1));
     const joints = [];
-    function joint(child, pivot, homeAngle, limits, torque) {
-        const record = articulation.revoluteFromBuild(child.body, pointFromLeftHanded(pivot), axis, {
+    const lightBodies = [];
+    function joint(kind, child, pivot, homeAngle, limits, torque, roll = false) {
+        const record = articulation.revoluteFromBuild(child.body, pointFromLeftHanded(pivot), roll ? rollAxis : axis, {
             min: (limits[0] - homeAngle) / DEG, max: (limits[1] - homeAngle) / DEG,
             torque: scenario === 'low-torque' ? 1 : torque
         });
         const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.0525, 0.0525, 0.18, 24), hubMaterial);
         hub.position.copy(pointFromLeftHanded(pivot)).sub(child.body.position).applyQuaternion(child.body.rotation.clone().invert());
-        hub.rotation.z = Math.PI / 2;
+        if (roll) hub.rotation.x = Math.PI / 2;
+        else hub.rotation.z = Math.PI / 2;
         child.mesh.add(hub);
-        joints.push({ record: record, home: homeAngle, previous: homeAngle });
+        joints.push({ kind: kind, record: record, home: homeAngle, previous: homeAngle });
     }
     function link(part, parent, top, angle, width, mass) {
         const rotation = LeftHanded.Quaternion.RotationAxis(LeftHanded.Axis.X, angle);
@@ -119,22 +136,48 @@ function createLeg(articulation, name, x, color, hubMaterial) {
         bodies.push({ body: body, mesh: mesh, mass: mass });
         return { body: body, mesh: mesh, end: top.add(offset) };
     }
-    const thigh = link(' thigh', torsoBody, hip, home[0], 0.115, 0.9);
-    joint(thigh, hip, home[0], [-1.55, 0.8], 90);
-    const shin = link(' shin', thigh.body, thigh.end, home[0] + home[1], 0.095, 0.65);
-    joint(shin, thigh.end, home[1], [0, 2.5], 80);
-    const footBody = articulation.addLink(name + ' sole', shin.body, pointFromLeftHanded(shin.end), new THREE.Quaternion(), 0.55,
+    function bracket(part, parent, position) {
+        const body = articulation.addLink(name + part, parent, pointFromLeftHanded(position), new THREE.Quaternion(),
+            BRACKET_MASS, [{ type: 'box', size: [BRACKET_SIZE, BRACKET_SIZE, BRACKET_SIZE], friction: 0.9, group: 2, mask: 0 }], [0, 0]);
+        const mesh = boxMesh(BRACKET_SIZE, BRACKET_SIZE, BRACKET_SIZE, mat);
+        group.add(mesh);
+        bodies.push({ body: body, mesh: mesh, mass: BRACKET_MASS });
+        lightBodies.push(body);
+        return { body: body, mesh: mesh };
+    }
+    let hipParent = torsoBody;
+    if (balance) {
+        const hipBracket = bracket(' hip bracket', torsoBody, hip);
+        joint('hipRoll', hipBracket, hip, 0, ROLL_LIMITS, HIP_ROLL_TORQUE, true);
+        hipParent = hipBracket.body;
+    }
+    const thigh = link(' thigh', hipParent, hip, home[0], 0.115, balance ? MASSES.thigh : 0.9);
+    joint('hip', thigh, hip, home[0], [-1.55, 0.8], 90);
+    const shin = link(' shin', thigh.body, thigh.end, home[0] + home[1], 0.095, balance ? MASSES.shin : 0.65);
+    joint('knee', shin, thigh.end, home[1], [0, 2.5], 80);
+    let ankleBracket = null;
+    if (balance) {
+        ankleBracket = bracket(' ankle bracket', shin.body, shin.end);
+        joint('ankle', ankleBracket, shin.end, home[2], [-1.55, 1.2], 65);
+    }
+    const footBody = articulation.addLink(name + ' sole', ankleBracket ? ankleBracket.body : shin.body, pointFromLeftHanded(shin.end), new THREE.Quaternion(), 0.55,
         [{ type: 'box', size: [0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH], friction: lowFriction ? 0.003 : 0.95, group: 4, mask: 8,
             report: true, contactOffset: CONTACT_OFFSET }], [0, 0]);
     const footMesh = boxMesh(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH, mat);
     group.add(footMesh);
     bodies.push({ body: footBody, mesh: footMesh, mass: 0.55 });
-    joint({ body: footBody, mesh: footMesh }, shin.end, home[2], [-1.55, 1.2], 65);
+    lightBodies.push(footBody);
+    const sole = { body: footBody, mesh: footMesh };
+    if (balance) joint('ankleRoll', sole, shin.end, 0, ROLL_LIMITS, ANKLE_ROLL_TORQUE, true);
+    else joint('ankle', sole, shin.end, home[2], [-1.55, 1.2], 65);
     return { name: name, footBody: footBody, foot: leftHandedView(footBody), footMesh: footMesh, mat: mat, contact: false,
-        lastContact: -100, joints: joints };
+        lastContact: -100, joints: joints, lightBodies: lightBodies };
 }
 
 function createWorld() {
+    balance = scenario === 'free-walk' ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
     world = new PhysicsWorld(GRAVITY, DT);
     group = new THREE.Group();
     stage.scene.add(group);
@@ -143,7 +186,7 @@ function createWorld() {
     const floor = world.addStatic('Floor', new THREE.Vector3(0, -0.1, 0), new THREE.Quaternion(),
         [{ type: 'box', size: [8, 0.2, 10], friction: floorFriction, group: 8, mask: 1 | 4, contactOffset: CONTACT_OFFSET }]);
     const articulation = createRobot();
-    if (scenario !== 'free') {
+    if (!UNGUIDED.includes(scenario)) {
         // The planar guide: a joint to the world keeps the torso in the
         // sagittal plane (no sideways drift, yaw or roll).
         world.addD6Joint(null, torsoBody, new THREE.Vector3(0, TORSO_HEIGHT, 0), new THREE.Quaternion(), ['eY', 'eZ', 'eTWIST']);
@@ -171,6 +214,7 @@ function createWorld() {
     slip = 0;
     speed = 0;
     task = new WalkingTask(scenario);
+    if (balance) task.leanSeconds = balance.settings.leanSeconds;
     setupBalanceTrial(task, scenario === 'free');
     world.robot = articulation;
     world.before.push(control);
@@ -180,8 +224,10 @@ function control() {
     for (const leg of legs) {
         leg.contact = ticks - leg.lastContact <= 3;
         if (leg.contact) {
-            const vz = Math.abs(bodyVelocity(leg.footBody).z);
-            if (vz > 0.035) slip += vz * DT;
+            const velocity = bodyVelocity(leg.footBody);
+            // Only a robot without the guide can slip sideways.
+            const sliding = UNGUIDED.includes(scenario) ? Math.hypot(velocity.x, velocity.z) : Math.abs(velocity.z);
+            if (sliding > 0.035) slip += sliding * DT;
         }
     }
     speed = bodyVelocity(torsoBody).length();
@@ -193,7 +239,13 @@ function control() {
             px.destroy(force);
         });
     } else {
+        if (UNGUIDED.includes(scenario)) task.tilt = HumanoidBalance.attitude(torso.rotationQuaternion).roll;
         task.update(DT, legs, torso, speed, slip);
+    }
+    if (balance) {
+        driveFreeWalk();
+        ticks++;
+        return;
     }
     const pitch = torso.rotationQuaternion.toEulerAngles().x;
     const pitchRate = pitchRateOf(torsoBody);
@@ -210,6 +262,25 @@ function control() {
         });
     });
     ticks++;
+}
+
+// Joint speeds of the walk without the guide.
+function driveFreeWalk() {
+    balance.update(DT, task);
+    // Mirrored, a turn about X or Y changes sign.
+    const spin = torsoBody.actor.getAngularVelocity();
+    const level = balance.level(torso.rotationQuaternion, { x: -spin.x, y: -spin.y, z: spin.z });
+    legs.forEach((leg, i) => {
+        const angles = balance.angles(task.targets[i], legAngles);
+        for (const motor of leg.joints) {
+            const angle = angles[motor.kind];
+            const measured = motor.home + Articulation.angle(motor.record) * DEG;
+            const correction = leg.contact && level[motor.kind] || 0;
+            const rate = (angle - motor.previous) / DT + JOINT_GAIN * (angle - measured) + correction;
+            motor.previous = angle;
+            Articulation.setVelocity(motor.record, Math.min(Math.max(rate, -8), 8));
+        }
+    });
 }
 
 function updateView() {
@@ -240,7 +311,7 @@ function updateView() {
     }
     supportBar.visible = front >= back;
     if (front >= back) {
-        supportBar.position.set(0, 0.012, -(front + back) / 2);
+        supportBar.position.set(comMarker.position.x, 0.012, -(front + back) / 2);
         supportBar.scale.z = front - back;
     }
     const torsoPosition = torso.position;
@@ -251,6 +322,9 @@ function updateView() {
     el('time').textContent = task.time.toFixed(2) + ' s';
     el('travel').textContent = torsoPosition.z.toFixed(2) + ' m';
     el('speed').textContent = forwardSpeed().toFixed(2) + ' m/s';
+    const lean = HumanoidBalance.attitude(torso.rotationQuaternion);
+    el('roll').textContent = (lean.roll / DEG).toFixed(1) + '°';
+    el('course').textContent = (lean.yaw / DEG).toFixed(1) + '° / ' + (torsoPosition.x * 1000).toFixed(0) + ' mm';
     el('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     el('reason').textContent = task.reason;
 }
@@ -319,6 +393,7 @@ window.sample = {
     el: el,
     get world() { return world; },
     get task() { return task; },
+    get balance() { return balance; },
     get legs() { return legs; },
     get torso() { return torso; },
     get bodies() { return bodies; },

@@ -10,13 +10,23 @@ const SOLE_INERTIA_SCALE = 10;
 // Joint position gain (1/s). The commanded joint rate does the tracking; a
 // stiff position loop makes the legs fight each other while both feet are down.
 const JOINT_GAIN = 3;
+// Scenarios without the planar guide.
+const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+const MASSES = { torso: 5, thigh: 0.9, shin: 0.65, sole: 0.55 };
+// Range (rad) and torque (N m) of the roll axis that the hips and the ankles
+// have in the walk without the guide.
+const ROLL_LIMIT = 0.5;
+const HIP_ROLL_TORQUE = 90;
+const ANKLE_ROLL_TORQUE = 65;
 const A = BABYLON.PhysicsConstraintAxis;
 const V = BABYLON.Vector3;
 const el = id => document.getElementById(id);
 let canvas = el('c');
 let engine, havok, scene, camera, torso, legs, task, comMarker, supportBar, supportMaterial;
 let bodies, constraints, ticks, slip, speed, paused;
-let scenario = 'normal';
+let scenario = 'free-walk';
+// Balance control of the walk without the guide, null in the other scenarios.
+let balance = null;
 
 async function createEngine() {
     const requested = new URLSearchParams(location.search).get('renderer') || 'auto';
@@ -133,19 +143,34 @@ function local(mesh, direction) {
     return rotate(direction, mesh.rotationQuaternion.conjugate());
 }
 
-function joint(parent, child, pivot, home, limits, torque) {
+// A motor joint about the X axis. With a roll torque it also has a motor about
+// the Z axis; otherwise that axis is locked. The roll axis of a hip belongs to
+// the torso and that of an ankle to the sole, so the torso or the sole is the
+// first body of such a joint. With the shin first the feet slipped four times
+// as far. The motors of the ankle then turn the other way (`sense`).
+function joint(parent, child, pivot, home, limits, torque, rollTorque = 0) {
+    const roll = balance && rollTorque > 0;
     const locked = [A.LINEAR_X, A.LINEAR_Y, A.LINEAR_Z, A.ANGULAR_Y, A.ANGULAR_Z]
         .map(axis => ({ axis, minLimit: 0, maxLimit: 0 }));
+    if (roll) locked[4] = { axis: A.ANGULAR_Z, minLimit: -ROLL_LIMIT, maxLimit: ROLL_LIMIT };
+    const reversed = roll && parent !== torso;
+    const first = reversed ? child : parent;
+    const second = reversed ? parent : child;
+    const range = reversed ? [home - limits[1], home - limits[0]] : [limits[0] - home, limits[1] - home];
     const constraint = new BABYLON.Physics6DoFConstraint({
-        pivotA: local(parent, pivot.subtract(parent.position)),
-        pivotB: local(child, pivot.subtract(child.position)),
-        axisA: local(parent, BABYLON.Axis.X), axisB: local(child, BABYLON.Axis.X),
-        perpAxisA: local(parent, BABYLON.Axis.Y), perpAxisB: local(child, BABYLON.Axis.Y),
+        pivotA: local(first, pivot.subtract(first.position)),
+        pivotB: local(second, pivot.subtract(second.position)),
+        axisA: local(first, BABYLON.Axis.X), axisB: local(second, BABYLON.Axis.X),
+        perpAxisA: local(first, BABYLON.Axis.Y), perpAxisB: local(second, BABYLON.Axis.Y),
         collision: false
-    }, locked.concat({ axis: A.ANGULAR_X, minLimit: limits[0] - home, maxLimit: limits[1] - home }), scene);
-    parent.physicsBody.addConstraint(child.physicsBody, constraint);
+    }, locked.concat({ axis: A.ANGULAR_X, minLimit: range[0], maxLimit: range[1] }), scene);
+    first.physicsBody.addConstraint(second.physicsBody, constraint);
     constraint.setAxisMotorType(A.ANGULAR_X, BABYLON.PhysicsConstraintMotorType.VELOCITY);
     constraint.setAxisMotorMaxForce(A.ANGULAR_X, scenario === 'low-torque' ? 1 : torque);
+    if (roll) {
+        constraint.setAxisMotorType(A.ANGULAR_Z, BABYLON.PhysicsConstraintMotorType.VELOCITY);
+        constraint.setAxisMotorMaxForce(A.ANGULAR_Z, rollTorque);
+    }
     constraints.push(constraint);
     const hub = BABYLON.MeshBuilder.CreateCylinder(child.name + ' pivot', {
         diameter: 0.105, height: 0.18, tessellation: 24
@@ -154,7 +179,11 @@ function joint(parent, child, pivot, home, limits, torque) {
     hub.position.copyFrom(local(child, pivot.subtract(child.position)));
     hub.rotation.z = Math.PI / 2;
     hub.material = torso.material;
-    return { parent, child, constraint, previous: home };
+    if (roll) {
+        const rollHub = hub.clone(child.name + ' roll pivot');
+        rollHub.rotation.set(Math.PI / 2, 0, 0);
+    }
+    return { parent, child, constraint, previous: home, roll, previousRoll: 0, sense: reversed ? -1 : 1 };
 }
 
 function createLeg(name, x, mat, floor) {
@@ -182,9 +211,9 @@ function createLeg(name, x, mat, floor) {
         inertiaOrientation: properties.inertiaOrientation
     });
     const leg = { name, foot, mat, contact: false, lastContact: -100, joints: [
-        joint(torso, thigh.mesh, hip, home[0], [-1.55, 0.8], 90),
+        joint(torso, thigh.mesh, hip, home[0], [-1.55, 0.8], 90, HIP_ROLL_TORQUE),
         joint(thigh.mesh, shin.mesh, thigh.end, home[1], [0, 2.5], 80),
-        joint(shin.mesh, foot, shin.end, home[2], [-1.55, 1.2], 65)
+        joint(shin.mesh, foot, shin.end, home[2], [-1.55, 1.2], 65, ANKLE_ROLL_TORQUE)
     ] };
     body.setCollisionCallbackEnabled(true);
     body.getCollisionObservable().add(event => {
@@ -194,6 +223,9 @@ function createLeg(name, x, mat, floor) {
 }
 
 function createScene() {
+    balance = scenario === 'free-walk' ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
     scene = new BABYLON.Scene(engine);
     scene.clearColor = BABYLON.Color4.FromHexString('#edf2f6ff');
     scene.enablePhysics(new V(0, -9.81, 0), new BABYLON.HavokPlugin(false, havok));
@@ -243,7 +275,7 @@ function createScene() {
     for (const side of [-1, 1]) {
         cover('Arm cover', [0.105, 0.35, 0.13], [side * 0.28, 0.015, 0], trim);
     }
-    if (scenario !== 'free') {
+    if (!UNGUIDED.includes(scenario)) {
         // Use the static floor as the reference frame for the planar guide.
         const guide = new BABYLON.Physics6DoFConstraint({
             pivotA: torso.position.subtract(ground.position), pivotB: V.Zero(),
@@ -270,6 +302,7 @@ function createScene() {
     slip = 0;
     speed = 0;
     task = new WalkingTask(scenario);
+    if (balance) task.leanSeconds = balance.settings.leanSeconds;
     setupBalanceTrial(task, scenario === 'free');
     scene.onBeforePhysicsObservable.add(control);
     scene.onBeforeRenderObservable.add(updateView);
@@ -279,8 +312,10 @@ function control() {
     for (const leg of legs) {
         leg.contact = ticks - leg.lastContact <= 3;
         if (leg.contact) {
-            const vz = Math.abs(leg.foot.physicsBody.getLinearVelocity().z);
-            if (vz > 0.035) slip += vz * DT;
+            const velocity = leg.foot.physicsBody.getLinearVelocity();
+            // Only a robot without the guide can slip sideways.
+            const sliding = UNGUIDED.includes(scenario) ? Math.hypot(velocity.x, velocity.z) : Math.abs(velocity.z);
+            if (sliding > 0.035) slip += sliding * DT;
         }
     }
     speed = torso.physicsBody.getLinearVelocity().length();
@@ -289,7 +324,13 @@ function control() {
             torso.physicsBody.applyImpulse(new V(impulse, 0, 0), torso.position);
         });
     } else {
+        if (UNGUIDED.includes(scenario)) task.tilt = HumanoidBalance.attitude(torso.rotationQuaternion).roll;
         task.update(DT, legs, torso, speed, slip);
+    }
+    if (balance) {
+        driveFreeWalk();
+        ticks++;
+        return;
     }
     const pitch = torso.rotationQuaternion.toEulerAngles().x;
     const pitchRate = torso.physicsBody.getAngularVelocity().x;
@@ -307,6 +348,34 @@ function control() {
         });
     });
     ticks++;
+}
+
+// Joint speeds of the walk without the guide. The joint angles come from the
+// relative rotation of the two bodies, because the Euler angles of a body mix
+// pitch, roll and yaw.
+function driveFreeWalk() {
+    balance.update(DT, task);
+    const level = balance.level(torso.rotationQuaternion, torso.physicsBody.getAngularVelocity());
+    function speedTo(angle, previous, measured, correction) {
+        return BABYLON.Scalar.Clamp((angle - previous) / DT + JOINT_GAIN * (angle - measured) + correction, -8, 8);
+    }
+    legs.forEach((leg, i) => {
+        const angles = balance.angles(task.targets[i], legAngles);
+        leg.joints.forEach((motor, j) => {
+            const angle = angles[['hip', 'knee', 'ankle'][j]];
+            const rollAngle = j === 0 ? angles.hipRoll : angles.ankleRoll;
+            const levels = j === 2 && leg.contact;
+            const turn = motor.parent.rotationQuaternion.conjugate().multiply(motor.child.rotationQuaternion);
+            motor.constraint.setAxisMotorTarget(A.ANGULAR_X, motor.sense * speedTo(angle, motor.previous,
+                2 * Math.atan2(turn.x, turn.w), levels ? level.ankle : 0));
+            motor.previous = angle;
+            if (motor.roll) {
+                motor.constraint.setAxisMotorTarget(A.ANGULAR_Z, motor.sense * speedTo(rollAngle, motor.previousRoll,
+                    2 * Math.atan2(turn.z, turn.w), levels ? level.ankleRoll : 0));
+                motor.previousRoll = rollAngle;
+            }
+        });
+    });
 }
 
 function updateView() {
@@ -331,7 +400,7 @@ function updateView() {
     }
     supportBar.setEnabled(front >= back);
     if (front >= back) {
-        supportBar.position.set(0, 0.012, (front + back) / 2);
+        supportBar.position.set(comMarker.position.x, 0.012, (front + back) / 2);
         supportBar.scaling.z = front - back;
     }
     el('phase').textContent = paused ? task.phase + ' (paused)' : task.phase;
@@ -341,6 +410,10 @@ function updateView() {
     el('time').textContent = task.time.toFixed(2) + ' s';
     el('travel').textContent = torso.position.z.toFixed(2) + ' m';
     el('speed').textContent = torso.physicsBody.getLinearVelocity().z.toFixed(2) + ' m/s';
+    const attitude = HumanoidBalance.attitude(torso.rotationQuaternion);
+    el('roll').textContent = (attitude.roll * 180 / Math.PI).toFixed(1) + '°';
+    el('course').textContent = (attitude.yaw * 180 / Math.PI).toFixed(1) + '° / ' +
+        (torso.position.x * 1000).toFixed(0) + ' mm';
     el('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     el('reason').textContent = task.reason;
 }

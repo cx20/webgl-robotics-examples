@@ -59,7 +59,7 @@ export function runInteractiveTests() {
         }
     } finally {
         if (terrain) select('terrain', 'flat');
-        if (isBalance) select('scenario', 'normal');
+        if (isBalance) select('scenario', 'free-walk');
         if (pad) byId('pick-centre').click();
     }
     return results;

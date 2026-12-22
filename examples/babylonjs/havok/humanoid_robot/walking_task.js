@@ -11,6 +11,8 @@ const STEP_LIFT = 0.08;
 // end of it. It travels forward in between, clear of the floor.
 const SWING_CLEARANCE = 0.1;
 const STEP_COUNT = 6;
+// Roll of the torso (rad) at which a robot without the guide has tipped over.
+const TILT_LIMIT = 0.35;
 // A foot lands this far ahead of the hip, so that the hip passes over the
 // ankle in the middle of the following single support.
 const TOUCHDOWN_AHEAD = WALK_SPEED * (SWING_SECONDS / 2 + SHIFT_SECONDS);
@@ -43,6 +45,10 @@ class WalkingTask {
         this.stableTime = 0;
         this.speed = 0;
         this.reason = '';
+        // Without the guide the robot leans over the first stance foot before
+        // it lifts the other one, and it can tip over sideways (rad).
+        this.leanSeconds = 0;
+        this.tilt = 0;
         // Ankle targets relative to the hips: z forward, lift above the floor.
         this.targets = [{ z: 0, lift: 0 }, { z: 0, lift: 0 }];
     }
@@ -111,12 +117,18 @@ class WalkingTask {
         if (!Number.isFinite(torso.position.z) || torso.position.y < TORSO_HEIGHT - 0.19 ||
             Math.abs(torso.rotationQuaternion.toEulerAngles().x) > 0.48) {
             this.fail('Torso lost its upright posture');
+        } else if (Math.abs(this.tilt) > TILT_LIMIT) {
+            this.fail('Robot tipped over sideways');
         } else if (slip > 0.16) {
             this.fail('Support feet slipped');
         } else if (this.phase === 'Stand') {
             this.stableTime = both && speed < 0.05 ? this.stableTime + dt : 0;
-            if (this.stableTime >= (this.balance ? 5 : 0.45)) this.startSwing(legs);
-            else if (this.phaseTime > 7) this.fail('Two-foot stance did not settle');
+            if (this.stableTime >= (this.balance ? 5 : 0.45)) {
+                if (this.leanSeconds) this.enter('Lean');
+                else this.startSwing(legs);
+            } else if (this.phaseTime > 7) this.fail('Two-foot stance did not settle');
+        } else if (this.phase === 'Lean') {
+            if (this.phaseTime >= this.leanSeconds) this.startSwing(legs);
         } else if (this.phase === 'Swing') {
             const foot = legs[this.swing];
             const other = 1 - this.swing;
