@@ -383,7 +383,7 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | Quadruped | Stand and walk | Four feet down with the body still (0.002 m/s); on the guide 2.76 m walked in 29.0 s for 2.71 m commanded, with 72 mm of stance-foot slip and pitch within 0.17 deg (Havok: 2.91 m, 49 mm, 0.2 deg); without a guide 2.54 m for 2.51 m commanded, with 0.34 m of slip and tilt within 1.3 deg (Havok: 2.73 m, 0.74 m, 1.5 deg) |
 | | Failures | The low-friction floor fails the crawl after 0.58 m of slip; the low torque cannot stand |
 | Humanoid | Six-step walk | 1.03 m in six alternating steps, stopped after 7.11 s, with 0.4 mm of foot slip; torso speed between -0.001 and 0.22 m/s and pitch within 0.12 deg (Havok: 1 mm, -0.02 to 0.25 m/s, 0.3 deg) |
-| Humanoid | Six-step walk without a guide | 1.03 m in six steps, stopped after 9.02 s, with 3 mm of foot slip; torso roll within 0.3 deg, heading within 0.03 deg (Havok: 6 mm, 0.6 deg, 2.3 deg) |
+| Humanoid | Six-step walk without a guide | 1.04 m in six steps, stopped after 9.03 s, with 4 mm of foot slip; torso roll within 0.3 deg, heading within 0.03 deg (Havok: 8 mm, 0.7 deg, 2.3 deg). Of 144 pushes of 2 to 4 N s it completed the walk after 136 (Havok: 132) |
 | | Balance and failures | A 5 s stand on both feet, then 1.35 s on each foot with pitch within 0.07 deg; low friction slipped 160 mm after 1.44 s; low torque lost the posture after 0.25 s; a sole that passes through the floor does not count a step |
 | All four | Reset | 20 repeats; the same number of PhysX shapes and three.js meshes |
 | | Responsive layout | No horizontal overflow in a 390 px wide viewport |
