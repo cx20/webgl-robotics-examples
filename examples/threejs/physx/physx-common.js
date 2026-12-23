@@ -111,16 +111,23 @@ export function setFriction(materialObject, friction) {
 // cooking merges sides that lie within 0.7 mm of one plane, so a small hull
 // of many sides keeps fewer of them; `exact` keeps every side.
 function cylinderGeometry(radius, height, segments, exact) {
-    const points = new PhysX.PxArray_PxVec3();
-    const point = new PhysX.PxVec3(0, 0, 0);
+    const corners = [];
     for (let i = 0; i < segments; i++) {
         const angle = 2 * Math.PI * i / segments;
         for (const y of [-height / 2, height / 2]) {
-            point.x = radius * Math.cos(angle);
-            point.y = y;
-            point.z = radius * Math.sin(angle);
-            points.pushBack(point);
+            corners.push([radius * Math.cos(angle), y, radius * Math.sin(angle)]);
         }
+    }
+    return hullGeometry(corners, exact);
+}
+
+// The convex hull of points [x, y, z].
+function hullGeometry(corners, exact) {
+    const points = new PhysX.PxArray_PxVec3();
+    const point = new PhysX.PxVec3(0, 0, 0);
+    for (const corner of corners) {
+        [point.x, point.y, point.z] = corner;
+        points.pushBack(point);
     }
     const description = new PhysX.PxConvexMeshDesc();
     description.points.count = points.size();
@@ -133,7 +140,7 @@ function cylinderGeometry(radius, height, segments, exact) {
     PhysX.destroy(points);
     PhysX.destroy(point);
     if (!mesh) {
-        throw new Error('PhysX could not cook a cylinder of radius ' + radius + ' m.');
+        throw new Error('PhysX could not cook a hull of ' + corners.length + ' points.');
     }
     return { geometry: new PhysX.PxConvexMeshGeometry(mesh), mesh: mesh };
 }
@@ -198,8 +205,10 @@ export class PhysicsWorld {
     }
 
     // Adds a shape to an actor. spec: { type: 'box', size: [x, y, z] },
-    // { type: 'cylinder', radius, height, segments, exact } or { type: 'capsule',
-    // radius, height } (axis Y, height without the caps), with an optional
+    // { type: 'cylinder', radius, height, segments, exact }, { type: 'sphere',
+    // radius }, { type: 'hull', points: [[x, y, z], ...], faces } (corners of each
+    // face in order, for the wireframe) or { type: 'capsule', radius, height }
+    // (axis Y, height without the caps), with an optional
     // offset (THREE.Vector3) and rotation (THREE.Quaternion), friction or
     // material, collision group and mask (bits; see ALL_GROUPS) and report
     // (true for contact events). Returns a record that the wireframes use.
@@ -212,6 +221,10 @@ export class PhysicsWorld {
             const cylinder = cylinderGeometry(spec.radius, spec.height, spec.segments || 32, spec.exact);
             geometry = cylinder.geometry;
             mesh = cylinder.mesh;
+        } else if (spec.type === 'hull') {
+            const hull = hullGeometry(spec.points, true);
+            geometry = hull.geometry;
+            mesh = hull.mesh;
         } else if (spec.type === 'capsule') {
             geometry = new PhysX.PxCapsuleGeometry(spec.radius, spec.height / 2);
         } else if (spec.type === 'sphere') {
@@ -949,6 +962,15 @@ export function createStage(canvas, view) {
 
 // Wireframes of the collision shapes of bodies, drawn in white over the
 // meshes like the PhysicsViewer of Babylon.js.
+function hullWireGeometry(spec) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(spec.points.flat(), 3));
+    geometry.setIndex(spec.faces.flatMap(function (face) {
+        return face.slice(2).flatMap(function (corner, index) { return [face[0], face[index + 1], corner]; });
+    }));
+    return geometry;
+}
+
 export class ShapeViewer {
     constructor(scene) {
         this.scene = scene;
@@ -967,6 +989,7 @@ export class ShapeViewer {
                 ? new THREE.BoxGeometry(spec.size[0], spec.size[1], spec.size[2])
                 : spec.type === 'capsule' ? new THREE.CapsuleGeometry(spec.radius, spec.height, 4, 16)
                     : spec.type === 'sphere' ? new THREE.SphereGeometry(spec.radius, 16, 12)
+                    : spec.type === 'hull' ? hullWireGeometry(spec)
                     // A hull of many sides may be drawn with fewer (wireSegments),
                     // so that its wireframe does not hide the mesh.
                     : new THREE.CylinderGeometry(spec.radius, spec.radius, spec.height,

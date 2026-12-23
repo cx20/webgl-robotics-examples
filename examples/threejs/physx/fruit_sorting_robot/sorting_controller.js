@@ -1,6 +1,6 @@
-// Sorting logic of the cell: fruit feed, classification, suction model and the
-// pick-and-place cycle of the robot with conveyor tracking.
-// Lengths are in metres, speeds in m/s, masses in kg and forces in N.
+// Sorting logic of the cell: fruit feed, classification and the pick-and-place
+// cycle of the robot with conveyor tracking.
+// Lengths are in metres, speeds in m/s and masses in kg.
 // Positions are plain { x, y, z } objects; the belt runs along +x.
 const Sorting = (function () {
     const KINDS = [
@@ -21,17 +21,13 @@ const Sorting = (function () {
         { key: 'no-tracking', name: 'No conveyor tracking', beltSpeed: 0.15, tracking: false, vacuum: 20 },
         { key: 'weak-vacuum', name: 'Weak vacuum', beltSpeed: 0.15, tracking: true, vacuum: 5 }
     ];
-    // Suction cup: lip diameter, share of the vacuum that the seal keeps, and
-    // the friction that carries a load across the cup axis.
-    const CUP_DIAMETER = 0.03;
-    const CUP_SEAL = 0.9;
-    const CUP_FRICTION = 0.8;
     // Timing of the pick-and-place cycle.
     const MOVE_MIN_SECONDS = 0.18;
     // A new move takes this long to run out the speed of the move before it.
     const BLEND_SECONDS = 0.15;
     const DESCEND_SECONDS = 0.25;
-    const SEAL_SECONDS = 0.12;
+    // The vacuum has this long to draw the fruit up and to hold it.
+    const SEAL_SECONDS = 0.2;
     const RELEASE_SECONDS = 0.12;
     // A fruit is only started on if it can be gripped this far before the
     // end of the pick window.
@@ -65,20 +61,6 @@ const Sorting = (function () {
         return { kind: kindKey, accept: diameter >= ACCEPT_DIAMETER * kind(kindKey).diameter };
     }
 
-    // Largest force the cup can hold at a vacuum level in kPa.
-    function suctionCapacity(vacuum) {
-        return vacuum * 1000 * CUP_SEAL * Math.PI * CUP_DIAMETER * CUP_DIAMETER / 4;
-    }
-
-    // Holding force that a fruit needs under the acceleration of the tool:
-    // its weight and vertical inertia along the cup axis, and its horizontal
-    // inertia carried by friction at the cup lip.
-    function holdingForce(mass, acceleration, gravity) {
-        const axial = Math.max(0, mass * (gravity + acceleration.y));
-        const shear = mass * Math.hypot(acceleration.x, acceleration.z);
-        return axial + shear / CUP_FRICTION;
-    }
-
     function smootherstep(t) {
         const x = Math.min(Math.max(t, 0), 1);
         return x * x * x * (x * (6 * x - 15) + 10);
@@ -95,7 +77,7 @@ const Sorting = (function () {
     //   cameraX          where the camera sees a fruit
     //   hover            height above the grasp point before the descent
     //   travelHeight     height of the moves between belt and bins
-    //   graspHeight(d)   platform height that puts the cup on a fruit of diameter d
+    //   graspHeight(d)   platform height that puts the cup just above a fruit of diameter d
     //   bins             { kind: { x, z } } drop points
     class Controller {
         constructor(layout, start) {
@@ -212,7 +194,7 @@ const Sorting = (function () {
 
         // Advances the cycle by one step.
         //   belt      { travel, speed }
-        //   sealed    the cup has gripped the target fruit
+        //   sealed    the cup holds a fruit
         //   lost      the held fruit came off the cup
         // Returns an event name or null:
         //   'failed'    the cup found no fruit under it
@@ -329,12 +311,9 @@ const Sorting = (function () {
     return {
         KINDS: KINDS,
         SCENARIOS: SCENARIOS,
-        CUP_DIAMETER: CUP_DIAMETER,
         kind: kind,
         createFeed: createFeed,
         classify: classify,
-        suctionCapacity: suctionCapacity,
-        holdingForce: holdingForce,
         smootherstep: smootherstep,
         Controller: Controller
     };

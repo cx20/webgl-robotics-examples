@@ -4,7 +4,7 @@ import {
     DEG, GRAVITY, RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL, FixedStepLoop,
     addVector, createApp, createMaterial, createMesh, createStage, disposeEntities,
     loadRapier, mirrorAxis, mirrorPoint, normalizeVector, quaternionFromAxis, quaternionInverse,
-    quaternionMultiply, refreshEntities, render, rotateVector, setEntityPose,
+    refreshEntities, render, rotateVector, setEntityPose,
     subtractVector
 } from '../rhodonite-rapier-common.js?v=20261211a';
 
@@ -41,7 +41,7 @@ const LAYOUT = {
     hover: 0.10,
     travelHeight: 1.42,
     graspHeight(diameter) {
-        return BELT.top + diameter + TOOL_LENGTH;
+        return BELT.top + FruitGrip.graspHeight(diameter) + TOOL_LENGTH;
     },
     bins: {
         apple: { x: -0.20, z: 0.40 },
@@ -49,11 +49,15 @@ const LAYOUT = {
         lime: { x: 0, z: -0.40 }
     }
 };
-const SEAL = { lateral: 0.015, above: 0.008, below: 0.012 };
-const FRUIT_INERTIA_PER_MASS = 1;
+// A fruit has two colliders: a ball with flat faces (GROUP_OBJECT) that touches
+// the belt and the bins, and the sphere inside it (GROUP_CORE) that touches the
+// cup and the other fruit. The links of the robot touch nothing.
 const GROUP_WORLD = 1;
 const GROUP_ROBOT = 2;
 const GROUP_OBJECT = 4;
+const GROUP_CORE = 8;
+// The smaller friction of a contact counts; a fruit has 1.
+const CUP_FRICTION = 0.8;
 const DEFAULTS = {
     scenario: 'normal', pitch: 0.4, robotSpeed: 1.2, seed: 20261201
 };
@@ -93,7 +97,7 @@ let controller;
 let feed;
 let fruits;
 let bins;
-let held;
+let suction;
 let stats;
 let charts;
 let nextFruitId = 0;
@@ -350,15 +354,6 @@ function cylinderBetween(start, end, radius, options) {
     });
 }
 
-function createJointDataFixed(bodyA, bodyB, anchorWorld) {
-    const rotation = bodyA.rotation();
-    return RAPIER.JointData.fixed(
-        localPoint(bodyA, anchorWorld),
-        quaternionMultiply(quaternionInverse(bodyA.rotation()), rotation),
-        localPoint(bodyB, anchorWorld),
-        quaternionMultiply(quaternionInverse(bodyB.rotation()), rotation));
-}
-
 function addSpherical(bodyA, bodyB, anchorWorld, name) {
     const joint = world.createImpulseJoint(
         RAPIER.JointData.spherical(
@@ -466,6 +461,9 @@ function createDeltaRobot() {
             });
         }
     }
+    // The stem and the neck of the suction cup are drawn only. The lip, a ring
+    // of small balls that a fruit seats in, is a part of the platform.
+    const lip = FruitGrip.LIP;
     const attachments = [
         {
             entity: addMesh('cylinder', {
@@ -479,18 +477,50 @@ function createDeltaRobot() {
         },
         {
             entity: addMesh('cylinder', {
-                radius: 0.025, height: 0.02,
+                radius: 0.011, height: 0.02 - lip.tube,
                 material: materials.cup,
-                position: point(0, -TOOL_LENGTH + 0.01, 0)
+                position: point(0, -TOOL_LENGTH + (0.02 + lip.tube) / 2, 0)
             }),
-            local: point(0, -TOOL_LENGTH + 0.01, 0)
+            local: point(0, -TOOL_LENGTH + (0.02 + lip.tube) / 2, 0)
+        },
+        {
+            entity: addMesh('cylinder', {
+                radius: lip.radius + lip.tube, height: 2 * lip.tube,
+                material: materials.cup,
+                position: point(0, -TOOL_LENGTH + lip.tube, 0)
+            }),
+            local: point(0, -TOOL_LENGTH + lip.tube, 0)
         }
     ];
+    addLipColliders(platform.body, -TOOL_LENGTH);
+    for (const ball of FruitGrip.lipBalls) {
+        const local = point(ball.x, ball.y - TOOL_LENGTH, ball.z);
+        const wire = addMesh('sphere', {
+            radius: lip.tube, material: materials.shape, position: local
+        });
+        setVisible(wire, shapesVisible);
+        overlays.push(wire);
+        attachments.push({ entity: wire, local });
+    }
     robot = {
         base, platform, joints, rods, bodies, jointRecords,
         rodJoints, attachments,
         collisionBodies: bodies
     };
+}
+
+// The balls of the lip as colliders without mass. `bottom` is the height of the
+// lowest point of the lip in the body.
+function addLipColliders(body, bottom) {
+    for (const ball of FruitGrip.lipBalls) {
+        world.createCollider(RAPIER.ColliderDesc.ball(FruitGrip.LIP.tube)
+            .setTranslation(ball.x, ball.y + bottom, ball.z)
+            .setDensity(0)
+            .setFriction(CUP_FRICTION)
+            .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+            .setRestitution(0)
+            .setCollisionGroups(packGroups(GROUP_ROBOT, GROUP_CORE)), body);
+    }
 }
 
 function createBelt() {
@@ -634,7 +664,7 @@ function createWorld() {
     vacuum = settings.vacuum;
     feed = Sorting.createFeed(DEFAULTS.seed);
     fruits = [];
-    held = null;
+    suction = new FruitGrip.Suction();
     nextFruitId = 0;
     sinceFeed = 0;
     previousAngles = HOME_ANGLES.slice();
@@ -673,42 +703,86 @@ function constraintError() {
     return maximum;
 }
 
+// The ball with flat faces of a fruit, as a collider without mass.
+function addFruitHull(body, radius) {
+    const points = FruitGrip.shape.points.flat().map(function (value) {
+        return value * radius;
+    });
+    return world.createCollider(
+        RAPIER.ColliderDesc.convexHull(new Float32Array(points))
+            .setDensity(0)
+            .setFriction(1)
+            .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+            .setRestitution(0)
+            .setCollisionGroups(packGroups(GROUP_OBJECT, GROUP_WORLD)), body);
+}
+
+// The edges of that ball, drawn 1 mm outside it like the other wireframes.
+function addHullWireframe(radius) {
+    const lines = [];
+    for (const face of FruitGrip.shape.faces) {
+        face.forEach(function (corner, index) {
+            const next = face[(index + 1) % face.length];
+            // Every edge belongs to two faces.
+            if (corner < next) {
+                for (const end of [corner, next]) {
+                    lines.push(...FruitGrip.shape.points[end].map(
+                        function (value) { return value * (radius + 0.001); }));
+                }
+            }
+        });
+    }
+    const primitive = Rn.Primitive.createPrimitive(app.engine, {
+        attributes: [new Float32Array(lines)],
+        attributeSemantics: [Rn.VertexAttribute.Position.XYZ],
+        primitiveMode: Rn.PrimitiveMode.Lines,
+        material: materials.shape
+    });
+    const entity = Rn.MeshHelper.createShape(app.engine, primitive);
+    entities.push(entity);
+    setVisible(entity, shapesVisible);
+    overlays.push(entity);
+    return entity;
+}
+
+// Mass and moment of inertia of a solid sphere.
+function setSphereMass(collider, mass, diameter) {
+    const inertia = FruitGrip.inertia(mass, diameter);
+    collider.setMassProperties(mass, point(0, 0, 0),
+        point(inertia, inertia, inertia), { x: 0, y: 0, z: 0, w: 1 });
+}
+
 function feedFruit(x) {
     const spec = feed();
     const radius = spec.diameter / 2;
     const record = bodyRecord('sphere', { radius },
-        point(x, BELT.top + radius + 0.002, -spec.lateral), {
+        point(x, BELT.top + radius + 0.0005, -spec.lateral), {
             name: 'fruit-' + nextFruitId,
             material: materials.fruit[spec.kind],
             bodyType: 'dynamic', mass: spec.mass,
             friction: 1, restitution: 0,
-            group: GROUP_OBJECT, mask: GROUP_WORLD | GROUP_OBJECT,
-            linearDamping: 0.02, angularDamping: 0.05
+            group: GROUP_CORE, mask: GROUP_ROBOT | GROUP_CORE,
+            linearDamping: 0.02, angularDamping: 0
         });
-    record.collider.setMassProperties(
-        spec.mass,
-        point(0, 0, 0),
-        point(spec.mass * FRUIT_INERTIA_PER_MASS,
-            spec.mass * FRUIT_INERTIA_PER_MASS,
-            spec.mass * FRUIT_INERTIA_PER_MASS),
-        { x: 0, y: 0, z: 0, w: 1 });
+    setSphereMass(record.collider, spec.mass, spec.diameter);
+    addFruitHull(record.body, radius);
     record.body.setLinvel({ x: belt.speed, y: 0, z: 0 }, true);
     fruits.push({
         id: nextFruitId++, kind: spec.kind,
         diameter: spec.diameter, mass: spec.mass,
         accept: Sorting.classify(spec.kind, spec.diameter).accept,
-        ...record, seen: false, gripped: false, bin: null
+        ...record, hullOverlay: addHullWireframe(radius), seen: false, gripped: false, bin: null
     });
     stats.fed++;
     refreshEntities(app, staticEntities.concat(entities));
 }
 
 function removeFruit(fruit) {
-    if (held?.fruit === fruit) letGo();
-    const removed = [fruit.entity];
-    if (fruit.overlay) removed.push(fruit.overlay);
+    if (suction.fruit === fruit) suction.release();
+    const removed = [fruit.entity, fruit.overlay, fruit.hullOverlay];
     world.removeRigidBody(fruit.body);
-    disposeEntities(app.engine, removed);
+    // disposeEntities() empties the list that it gets.
+    disposeEntities(app.engine, removed.slice());
     entities = entities.filter(function (entity) {
         return !removed.includes(entity);
     });
@@ -724,41 +798,31 @@ function cupLip() {
     return point(position.x, position.y - TOOL_LENGTH, position.z);
 }
 
-function fruitUnderCup() {
+// The vacuum pulls the fruit up against the lip, and the robot down with the
+// same force along the same line. Only the contact with the lip holds the fruit.
+// Returns whether a fruit has come off the cup.
+function updateSuction(dt) {
     const lip = cupLip();
-    let best = null;
-    let bestOffset = SEAL.lateral;
-    for (const fruit of fruits) {
-        if (fruit.bin || fruit.gripped) continue;
-        const position = fruit.body.translation();
-        const offset = Math.hypot(position.x - lip.x, position.z - lip.z);
-        const gap = lip.y - (position.y + fruit.diameter / 2);
-        if (offset < bestOffset && gap < SEAL.above &&
-            gap > -SEAL.below) {
-            best = fruit;
-            bestOffset = offset;
-        }
+    const platform = robot.platform.body;
+    // Rapier keeps the force and the torque of a body until they are taken off.
+    platform.resetForces(true);
+    platform.resetTorques(true);
+    suction.fruit?.body.resetForces(true);
+    const loose = fruits.filter(function (fruit) { return !fruit.bin; });
+    const event = suction.update(dt, lip, vacuum, controller.vacuum, loose,
+        function (fruit) { return fruit.body.translation(); });
+    if (event === 'seated') {
+        const centre = suction.fruit.body.translation();
+        suction.fruit.gripped = true;
+        stats.picks++;
+        stats.graspErrors.push(Math.hypot(centre.x - lip.x, centre.z - lip.z));
     }
-    return best ? { fruit: best, offset: bestOffset } : null;
-}
-
-function grip(fruit) {
-    const anchor = cupLip();
-    const joint = world.createImpulseJoint(
-        createJointDataFixed(
-            fruit.body, robot.platform.body, anchor),
-        fruit.body, robot.platform.body, true);
-    joint.setContactsEnabled(false);
-    fruit.gripped = true;
-    held = { fruit, joint };
-    stats.picks++;
-}
-
-function letGo() {
-    if (!held) return;
-    world.removeImpulseJoint(held.joint, true);
-    held.fruit.gripped = false;
-    held = null;
+    if (suction.force > 0) {
+        const centre = suction.fruit.body.translation();
+        suction.fruit.body.addForce(point(0, suction.force, 0), true);
+        platform.addForceAtPoint(point(0, -suction.force, 0), centre, true);
+    }
+    return event === 'broken';
 }
 
 function setBeltSpeed(value) {
@@ -810,24 +874,8 @@ function control(dt) {
         feedFruit(FEED_X);
     }
 
-    let lost = false;
-    if (held) {
-        if (!controller.vacuum) {
-            letGo();
-        } else if (Sorting.holdingForce(
-            held.fruit.mass, controller.acceleration, -GRAVITY) >
-            Sorting.suctionCapacity(vacuum)) {
-            letGo();
-            lost = true;
-        }
-    } else if (controller.vacuum && controller.phase === 'SEAL') {
-        const under = fruitUnderCup();
-        if (under) {
-            grip(under.fruit);
-            stats.graspErrors.push(under.offset);
-        }
-    }
-    const event = controller.update(dt, belt, Boolean(held), lost);
+    const lost = updateSuction(dt);
+    const event = controller.update(dt, belt, suction.holding, lost);
     if (event === 'failed') stats.failed++;
     else if (event === 'dropped') stats.lost++;
     else if (event === 'released') {
@@ -860,7 +908,7 @@ function restoreBeltBody() {
 function measure() {
     physicsTicks++;
     for (const fruit of fruits.slice()) {
-        if (held?.fruit === fruit) continue;
+        if (suction.seated && suction.fruit === fruit) continue;
         if (fruit.bin) continue;
         const position = mirrorPoint(fruit.body.translation());
         if (!fruit.seen && position.x >= CAMERA_X) {
@@ -897,9 +945,10 @@ function measure() {
             speed: [belt.speed, controller.velocity.x, platform.x],
             force: [
                 null, null, null,
-                held ? Sorting.holdingForce(
-                    held.fruit.mass, controller.acceleration, -GRAVITY) : 0,
-                Sorting.suctionCapacity(vacuum)
+                suction.seated ? FruitGrip.needed(
+                    suction.fruit.mass, suction.fruit.diameter,
+                    controller.acceleration, -GRAVITY) : 0,
+                suction.force
             ]
         });
     }
@@ -920,7 +969,8 @@ function syncVisuals() {
     }
     for (const fruit of fruits) {
         setEntityPose(fruit.entity, fruit.body);
-        if (fruit.overlay) setEntityPose(fruit.overlay, fruit.body);
+        setEntityPose(fruit.overlay, fruit.body);
+        setEntityPose(fruit.hullOverlay, fruit.body);
     }
     for (let index = 0; index < belt.marks.length; index++) {
         const offset = (index * MARK_PITCH + belt.travel) % BELT.length;
@@ -965,11 +1015,11 @@ function updateReadouts() {
     text('grasp-error', grasps.length
         ? (grasps[grasps.length - 1] * 1000).toFixed(1) + ' mm'
         : 'no grip yet');
-    text('suction', Sorting.suctionCapacity(vacuum).toFixed(1) + ' N');
-    text('holding', held
-        ? Sorting.holdingForce(
-            held.fruit.mass, controller.acceleration, -GRAVITY)
-            .toFixed(1) + ' N'
+    text('suction', suction.force.toFixed(1) + ' / ' +
+        FruitGrip.capacity(vacuum).toFixed(1) + ' N');
+    text('holding', suction.seated
+        ? FruitGrip.needed(suction.fruit.mass, suction.fruit.diameter,
+            controller.acceleration, -GRAVITY).toFixed(1) + ' N'
         : 'no fruit');
     for (const kind of Sorting.KINDS) {
         const count = stats.byKind[kind.key];
@@ -978,11 +1028,11 @@ function updateReadouts() {
     text('rejected', String(stats.rejected));
     text('missed', String(stats.missed));
     text('failed', String(stats.failed));
-    text('dropped', String(stats.lost + stats.dropped));
+    text('dropped', String(stats.lost));
     text('time', now.toFixed(2) + ' s' +
         (paused ? ' (paused)' : ''));
     const target = controller.target;
-    const showRing = Boolean(target) && !held &&
+    const showRing = Boolean(target) && !suction.seated &&
         document.getElementById('ring').checked;
     setVisible(ring, showRing);
     if (showRing) {
@@ -1151,7 +1201,9 @@ function counts() {
 
 window.sample = {
     TIME_STEP, GRAVITY, LAYOUT, BELT_END, BELT_SPEED_MIN,
-    FRUIT_INERTIA_PER_MASS, DEFAULTS, DEMO_STAGES,
+    BELT, BELT_ACCELERATION,
+    GROUP_WORLD, GROUP_ROBOT, GROUP_OBJECT, GROUP_CORE,
+    DEFAULTS, DEMO_STAGES,
     CHART_SECONDS, CHART_TICKS,
     RHODONITE_VERSION, RAPIER_VERSION, RAPIER_URL,
     DeltaKinematics,
@@ -1162,7 +1214,7 @@ window.sample = {
     get controller() { return controller; },
     get fruits() { return fruits; },
     get stats() { return stats; },
-    get held() { return held; },
+    get suction() { return suction; },
     get commandReachable() { return commandReachable; },
     get demoStage() { return demoStage; },
     get physicsTicks() { return physicsTicks; },
@@ -1179,6 +1231,12 @@ window.sample = {
     bodyPosition(record) { return record.body.translation(); },
     constraintError,
     getJointAngle,
+    packGroups,
+    addLipColliders,
+    addFruitHull,
+    setSphereMass,
+    removeFruit,
+    restoreBeltBody,
     setDemo,
     setPhysicsShapes,
     resetSimulation,
@@ -1228,8 +1286,8 @@ async function init() {
             { label: 'Belt', name: 'Belt speed', color: '#666666' },
             { label: 'Cmd', name: 'Command X speed', color: '#257de0' },
             { label: 'Tool', name: 'Platform X speed', color: '#7c3aed' },
-            { label: 'Need', name: 'Required holding force', color: '#e23b3b' },
-            { label: 'Cup', name: 'Suction capacity', color: '#1f7a4d' }
+            { label: 'Need', name: 'Suction needed (statics)', color: '#e23b3b' },
+            { label: 'Cup', name: 'Suction force', color: '#1f7a4d' }
         ],
         charts: [
             {
@@ -1237,7 +1295,7 @@ async function init() {
                 scales: [0.1, 0.2, 0.5, 1, 2], series: [0, 1, 2]
             },
             {
-                key: 'force', title: 'Suction force margin', unit: 'N',
+                key: 'force', title: 'Suction force', unit: 'N',
                 scales: [1, 2, 5, 10, 20], series: [3, 4]
             }
         ]

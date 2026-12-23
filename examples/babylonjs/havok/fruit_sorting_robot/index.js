@@ -21,8 +21,7 @@ const HOME_ANGLES = [
 const BELT = { start: -1.9, length: 3.2, top: 1.02, width: 0.5, thickness: 0.06 };
 const BELT_END = BELT.start + BELT.length;
 const BELT_ACCELERATION = 0.3;
-// Slowest belt speed on offer. Below about 0.11 m/s a body on the belt lags
-// it by a few mm/s in Havok, which a prediction from the belt travel cannot see.
+// Slowest belt speed on offer.
 const BELT_SPEED_MIN = 0.12;
 // Distance between the transverse marks on the belt.
 const MARK_PITCH = 0.2;
@@ -43,18 +42,14 @@ const LAYOUT = {
     cameraX: CAMERA_X,
     hover: 0.10,
     travelHeight: 1.42,
-    graspHeight: function (diameter) { return BELT.top + diameter + TOOL_LENGTH; },
+    graspHeight: function (diameter) { return BELT.top + FruitGrip.graspHeight(diameter) + TOOL_LENGTH; },
     bins: { apple: { x: -0.20, z: 0.40 }, orange: { x: 0.20, z: 0.40 }, lime: { x: 0, z: -0.40 } }
 };
-// The cup seals on a fruit when its lip is this close to the top of the fruit.
-const SEAL = { lateral: 0.015, above: 0.008, below: 0.012 };
-// Fruit do not roll: a soft fruit settles on a flat spot. A sphere that is
-// free to spin would turn on the spot when the belt speed changes, instead
-// of travelling with the belt. Havok takes the moment of inertia for a mass
-// of 1. With 1 m^2 a fruit has the inertia of its mass at a radius of 1 m:
-// 0.04 to 0.2 kg m^2, more than 1000 times its own, so friction moves it
-// like a box.
-const FRUIT_INERTIA_PER_MASS = 1;
+// `fruit` is the ball with flat faces, which touches the belt and the bins, and
+// `core` the sphere inside it, which touches the cup and the other fruit. The
+// links of the robot touch nothing.
+const GROUP = { robot: 1, fruit: 2, cell: 4, core: 8 };
+const CUP_FRICTION = 0.8;
 const DEFAULTS = { scenario: 'normal', pitch: 0.4, robotSpeed: 1.2, seed: 20261129 };
 const DEMO_STAGES = [
     { scenario: 'normal', seconds: 24,
@@ -82,7 +77,7 @@ let controller;
 let feed;
 let fruits;
 let bins;
-let held;
+let suction;
 let nextFruitId;
 let stats;
 let physicsTicks = 0;
@@ -239,15 +234,16 @@ function fixture(name, dimensions, position, friction, look, currentScene) {
     shadow.addShadowCaster(mesh);
     aggregates.push(hullAggregate(mesh, BABYLON.PhysicsShapeType.BOX,
         { mass: 0, friction: friction, restitution: 0 }, currentScene));
+    aggregates[aggregates.length - 1].shape.filterMembershipMask = GROUP.cell;
+    aggregates[aggregates.length - 1].shape.filterCollideMask = GROUP.fruit;
     return mesh;
 }
 
-// Robot links collide with nothing: the cup reaches the fruit without
-// touching it, and the grip is the suction constraint.
+// Robot links collide with nothing; the platform gets the lip of the cup later.
 function robotLink(mesh, shape, mass, currentScene) {
     const aggregate = hullAggregate(mesh, shape,
         { mass: mass, friction: 0.5, restitution: 0 }, currentScene);
-    aggregate.shape.filterMembershipMask = 1;
+    aggregate.shape.filterMembershipMask = GROUP.robot;
     aggregate.shape.filterCollideMask = 0;
     if (mass > 0) {
         aggregate.body.setLinearDamping(0.08);
@@ -364,19 +360,59 @@ function createDeltaRobot(currentScene) {
     base.physicsBody.addConstraint(platform.physicsBody, guide);
     constraints.push(guide);
 
-    // Suction cup: a stem and a cup below the platform, drawn only.
+    // Suction cup: a stem and a cup below the platform are drawn only, the lip
+    // is the ring that touches the fruit.
+    const lipShapes = addCupLip(platformAggregate, currentScene);
+    const lip = FruitGrip.LIP;
     const stem = BABYLON.MeshBuilder.CreateCylinder('cup-stem',
         { diameter: 0.03, height: TOOL_LENGTH - 0.06, tessellation: 16 }, currentScene);
     stem.parent = platform;
     stem.position.y = -0.04 - (TOOL_LENGTH - 0.06) / 2;
     stem.material = materials.frame;
     const cup = BABYLON.MeshBuilder.CreateCylinder('cup',
-        { diameterTop: 0.03, diameterBottom: 0.05, height: 0.02, tessellation: 24 }, currentScene);
+        { diameterTop: 0.02, diameterBottom: 2 * lip.radius, height: 0.02 - lip.tube, tessellation: 24 }, currentScene);
     cup.parent = platform;
-    cup.position.y = -TOOL_LENGTH + 0.01;
+    cup.position.y = -TOOL_LENGTH + (0.02 + lip.tube) / 2;
     cup.material = materials.cup;
+    const ringMesh = BABYLON.MeshBuilder.CreateTorus('cup-lip',
+        { diameter: 2 * lip.radius, thickness: 2 * lip.tube, tessellation: 32 }, currentScene);
+    ringMesh.parent = platform;
+    ringMesh.position.y = -TOOL_LENGTH + lip.tube;
+    ringMesh.material = materials.cup;
     return { base: base, platform: platform, platformAggregate: platformAggregate,
-        links: links, constraints: constraints, joints: joints, rods: rods };
+        lipShapes: lipShapes, links: links, constraints: constraints, joints: joints, rods: rods };
+}
+
+// The lip of the suction cup is a part of the platform: a ring of small balls
+// that a fruit seats in. Returns the shapes to dispose of, because a container
+// does not dispose of its children.
+function addCupLip(aggregate, currentScene) {
+    const shapes = createLipShapes(-TOOL_LENGTH, currentScene);
+    const plate = aggregate.shape;
+    shapes[0].addChild(plate);
+    const mass = aggregate.body.getMassProperties();
+    aggregate.shape = shapes[0];
+    aggregate.body.shape = shapes[0];
+    aggregate.body.setMassProperties(mass);
+    return shapes.slice(1).concat(plate);
+}
+
+// The container of the lip balls, and the balls. `bottom` is the height of the
+// lowest point of the lip in the body.
+function createLipShapes(bottom, currentScene) {
+    const container = new BABYLON.PhysicsShapeContainer(currentScene);
+    const balls = FruitGrip.lipBalls.map(function (ball) {
+        const shape = new BABYLON.PhysicsShapeSphere(
+            new BABYLON.Vector3(ball.x, ball.y + bottom, ball.z), FruitGrip.LIP.tube, currentScene);
+        shape.material = { friction: CUP_FRICTION, staticFriction: CUP_FRICTION, restitution: 0 };
+        shape.filterMembershipMask = GROUP.robot;
+        shape.filterCollideMask = GROUP.core;
+        container.addChild(shape);
+        return shape;
+    });
+    container.filterMembershipMask = GROUP.robot;
+    container.filterCollideMask = GROUP.core;
+    return [container].concat(balls);
 }
 
 // The belt is one body that stays in place and carries the belt speed as
@@ -392,6 +428,8 @@ function createBelt(currentScene) {
     aggregate.body.setMotionType(BABYLON.PhysicsMotionType.ANIMATED);
     aggregate.body.setPrestepType(BABYLON.PhysicsPrestepType.TELEPORT);
     aggregate.body.disableSync = true;
+    aggregate.shape.filterMembershipMask = GROUP.cell;
+    aggregate.shape.filterCollideMask = GROUP.fruit;
     aggregates.push(aggregate);
     const texture = new BABYLON.DynamicTexture('belt-marks', { width: 128, height: 32 }, currentScene, true);
     const context = texture.getContext();
@@ -576,7 +614,7 @@ function createScene() {
     vacuum = settings.vacuum;
     feed = Sorting.createFeed(DEFAULTS.seed);
     fruits = [];
-    held = null;
+    suction = new FruitGrip.Suction();
     nextFruitId = 0;
     sinceFeed = 0;
     previousAngles = HOME_ANGLES.slice();
@@ -632,39 +670,80 @@ function constraintError() {
     return maximum;
 }
 
+// The two shapes of a fruit (see GROUP). Returns their container and the parts,
+// which the container does not dispose of.
+function createFruitShapes(radius, currentScene) {
+    const source = new BABYLON.Mesh('hull-source', currentScene);
+    const data = new BABYLON.VertexData();
+    data.positions = FruitGrip.shape.points.flatMap(function (point) {
+        return point.map(function (value) { return value * radius; });
+    });
+    data.indices = FruitGrip.shape.faces.flatMap(function (face) {
+        return face.slice(2).flatMap(function (corner, index) { return [face[0], face[index + 1], corner]; });
+    });
+    data.applyToMesh(source);
+    const hull = new BABYLON.PhysicsShapeConvexHull(source, currentScene);
+    source.dispose();
+    hull.filterMembershipMask = GROUP.fruit;
+    hull.filterCollideMask = GROUP.cell;
+    const core = new BABYLON.PhysicsShapeSphere(BABYLON.Vector3.Zero(), radius, currentScene);
+    core.filterMembershipMask = GROUP.core;
+    core.filterCollideMask = GROUP.robot | GROUP.core;
+    const container = new BABYLON.PhysicsShapeContainer(currentScene);
+    for (const part of [hull, core]) {
+        part.material = { friction: 0.6, restitution: 0 };
+        container.addChild(part);
+    }
+    container.filterMembershipMask = GROUP.fruit | GROUP.core;
+    container.filterCollideMask = GROUP.robot | GROUP.cell | GROUP.core;
+    return [container, hull, core];
+}
+
 // Places a new fruit on the belt, moving with it.
 function feedFruit(currentScene, x) {
     const spec = feed();
     const mesh = BABYLON.MeshBuilder.CreateSphere('fruit-' + nextFruitId,
         { diameter: spec.diameter, segments: 16 }, currentScene);
-    mesh.position.set(x, BELT.top + spec.diameter / 2 + 0.002, spec.lateral);
+    mesh.position.set(x, BELT.top + spec.diameter / 2 + 0.0005, spec.lateral);
     mesh.rotationQuaternion = BABYLON.Quaternion.Identity();
     mesh.material = materials.fruit[spec.kind];
     shadow.addShadowCaster(mesh);
-    const aggregate = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.SPHERE,
-        { mass: spec.mass, friction: 0.6, restitution: 0 }, currentScene);
-    aggregate.body.setMassProperties({
+    const body = new BABYLON.PhysicsBody(mesh, BABYLON.PhysicsMotionType.DYNAMIC, false, currentScene);
+    const shapes = createFruitShapes(spec.diameter / 2, currentScene);
+    body.shape = shapes[0];
+    // Havok takes the moment of inertia for a mass of 1.
+    const inertia = FruitGrip.inertia(1, spec.diameter);
+    body.setMassProperties({
         mass: spec.mass,
         centerOfMass: BABYLON.Vector3.Zero(),
-        inertia: new BABYLON.Vector3(FRUIT_INERTIA_PER_MASS, FRUIT_INERTIA_PER_MASS, FRUIT_INERTIA_PER_MASS),
+        inertia: new BABYLON.Vector3(inertia, inertia, inertia),
         inertiaOrientation: BABYLON.Quaternion.Identity()
     });
-    aggregate.body.setLinearDamping(0.02);
-    aggregate.body.setLinearVelocity(new BABYLON.Vector3(belt.speed, 0, 0));
+    body.setLinearDamping(0.02);
+    body.setAngularDamping(0);
+    body.setLinearVelocity(new BABYLON.Vector3(belt.speed, 0, 0));
     currentScene.getPhysicsEngine().getPhysicsPlugin().setActivationControl(
-        aggregate.body, BABYLON.PhysicsActivationControl.ALWAYS_ACTIVE);
+        body, BABYLON.PhysicsActivationControl.ALWAYS_ACTIVE);
     if (shapesVisible) {
-        physicsViewer.showBody(aggregate.body);
+        physicsViewer.showBody(body);
     }
     fruits.push({ id: nextFruitId++, kind: spec.kind, diameter: spec.diameter, mass: spec.mass,
         accept: Sorting.classify(spec.kind, spec.diameter).accept,
-        mesh: mesh, aggregate: aggregate, seen: false, gripped: false, bin: null });
+        mesh: mesh, body: body, shapes: shapes, seen: false, gripped: false, bin: null });
     stats.fed++;
 }
 
+function disposeFruitBody(fruit) {
+    fruit.body.dispose();
+    fruit.shapes.forEach(function (shape) { shape.dispose(); });
+}
+
 function removeFruit(fruit) {
-    physicsViewer.hideBody(fruit.aggregate.body);
-    fruit.aggregate.dispose();
+    if (suction.fruit === fruit) {
+        suction.release();
+    }
+    physicsViewer.hideBody(fruit.body);
+    disposeFruitBody(fruit);
     fruit.mesh.dispose();
     fruits.splice(fruits.indexOf(fruit), 1);
 }
@@ -674,49 +753,27 @@ function cupLip() {
     return robot.platform.position.subtract(new BABYLON.Vector3(0, TOOL_LENGTH, 0));
 }
 
-// The fruit that the cup lip sits on, if any.
-function fruitUnderCup() {
+// The vacuum pulls the fruit up against the lip, and the robot down with the
+// same force along the same line. Only the contact with the lip holds the fruit.
+// Returns whether a fruit has come off the cup.
+function updateSuction(dt) {
     const lip = cupLip();
-    let best = null;
-    let bestOffset = SEAL.lateral;
-    for (const fruit of fruits) {
-        if (fruit.bin) {
-            continue;
-        }
-        const position = fruit.mesh.position;
-        const offset = Math.hypot(position.x - lip.x, position.z - lip.z);
-        const gap = lip.y - (position.y + fruit.diameter / 2);
-        if (offset < bestOffset && gap < SEAL.above && gap > -SEAL.below) {
-            best = fruit;
-            bestOffset = offset;
-        }
+    const loose = fruits.filter(function (fruit) { return !fruit.bin; });
+    const event = suction.update(dt, lip, vacuum, controller.vacuum, loose,
+        function (fruit) { return fruit.mesh.position; });
+    if (event === 'seated') {
+        const centre = suction.fruit.mesh.position;
+        suction.fruit.gripped = true;
+        stats.picks++;
+        stats.graspErrors.push(Math.hypot(centre.x - lip.x, centre.z - lip.z));
     }
-    return best ? { fruit: best, offset: bestOffset } : null;
-}
-
-// Suction holds the fruit with a fixed joint between platform and fruit.
-function grip(fruit, currentScene) {
-    const A = BABYLON.PhysicsConstraintAxis;
-    const pivot = cupLip();
-    const inverse = fruit.mesh.rotationQuaternion.conjugate();
-    const constraint = new BABYLON.Physics6DoFConstraint({
-        pivotA: localPoint(robot.platform, pivot),
-        pivotB: localPoint(fruit.mesh, pivot),
-        axisA: BABYLON.Axis.X, axisB: rotate(BABYLON.Axis.X, inverse),
-        perpAxisA: BABYLON.Axis.Y, perpAxisB: rotate(BABYLON.Axis.Y, inverse),
-        collision: false
-    }, [A.LINEAR_X, A.LINEAR_Y, A.LINEAR_Z, A.ANGULAR_X, A.ANGULAR_Y, A.ANGULAR_Z].map(function (axis) {
-        return { axis: axis, minLimit: 0, maxLimit: 0 };
-    }), currentScene);
-    robot.platform.physicsBody.addConstraint(fruit.mesh.physicsBody, constraint);
-    fruit.gripped = true;
-    held = { fruit: fruit, constraint: constraint };
-    stats.picks++;
-}
-
-function letGo() {
-    held.constraint.dispose();
-    held = null;
+    if (suction.force > 0) {
+        const pull = new BABYLON.Vector3(0, suction.force, 0);
+        const centre = suction.fruit.mesh.position;
+        suction.fruit.body.applyForce(pull, centre);
+        robot.platformAggregate.body.applyForce(pull.scale(-1), centre);
+    }
+    return event === 'broken';
 }
 
 function setBeltSpeed(value) {
@@ -767,25 +824,8 @@ function control(dt, currentScene) {
         feedFruit(currentScene, FEED_X);
     }
 
-    // Suction: grip the fruit under the cup, hold it while the vacuum can
-    // carry the commanded acceleration, and let it go over the bin.
-    let lost = false;
-    if (held) {
-        if (!controller.vacuum) {
-            letGo();
-        } else if (Sorting.holdingForce(held.fruit.mass, controller.acceleration, GRAVITY) >
-            Sorting.suctionCapacity(vacuum)) {
-            letGo();
-            lost = true;
-        }
-    } else if (controller.vacuum && controller.phase === 'SEAL') {
-        const under = fruitUnderCup();
-        if (under) {
-            grip(under.fruit, currentScene);
-            stats.graspErrors.push(under.offset);
-        }
-    }
-    const event = controller.update(dt, belt, Boolean(held), lost);
+    const lost = updateSuction(dt);
+    const event = controller.update(dt, belt, suction.holding, lost);
     if (event === 'failed') {
         stats.failed++;
     } else if (event === 'dropped') {
@@ -818,7 +858,7 @@ function measure() {
     physicsTicks++;
     for (const fruit of fruits.slice()) {
         const position = fruit.mesh.position;
-        if (held && held.fruit === fruit || fruit.bin) {
+        if (suction.seated && suction.fruit === fruit || fruit.bin) {
             continue;
         }
         // The camera reports a fruit when it crosses the camera line.
@@ -876,9 +916,9 @@ function updateReadouts() {
     text('cycle', cycles.length ? cycles[cycles.length - 1].toFixed(2) + ' s' : 'no cycle yet');
     text('rate', (recent * 2) + ' per min');
     text('grasp-error', grasps.length ? (grasps[grasps.length - 1] * 1000).toFixed(1) + ' mm' : 'no grip yet');
-    text('suction', Sorting.suctionCapacity(vacuum).toFixed(1) + ' N');
-    text('holding', held ? Sorting.holdingForce(held.fruit.mass, controller.acceleration, GRAVITY)
-        .toFixed(1) + ' N' : 'no fruit');
+    text('suction', suction.force.toFixed(1) + ' / ' + FruitGrip.capacity(vacuum).toFixed(1) + ' N');
+    text('holding', suction.seated ? FruitGrip.needed(suction.fruit.mass, suction.fruit.diameter,
+        controller.acceleration, GRAVITY).toFixed(1) + ' N' : 'no fruit');
     for (const kind of Sorting.KINDS) {
         const count = stats.byKind[kind.key];
         text('bin-' + kind.key, count.correct + ' / ' + count.wrong);
@@ -890,7 +930,7 @@ function updateReadouts() {
     text('time', now.toFixed(2) + ' s' + (paused ? ' (paused)' : ''));
     belt.texture.uOffset = -(belt.travel / MARK_PITCH) % 1;
     const target = controller.target;
-    ring.setEnabled(Boolean(target) && !held && document.getElementById('ring').checked);
+    ring.setEnabled(Boolean(target) && !suction.seated && document.getElementById('ring').checked);
     if (target) {
         ring.position.set(controller.predict(target, belt.travel), BELT.top + 0.006, target.lateral);
     }
@@ -949,25 +989,21 @@ function stepOnce() {
 
 function setPhysicsShapes(visible) {
     shapesVisible = visible;
-    const bodies = aggregates.concat(robot.links,
-        fruits.map(function (fruit) { return fruit.aggregate; }));
-    for (const aggregate of bodies) {
+    for (const entry of aggregates.concat(robot.links, fruits)) {
         if (visible) {
-            physicsViewer.showBody(aggregate.body);
+            physicsViewer.showBody(entry.body);
         } else {
-            physicsViewer.hideBody(aggregate.body);
+            physicsViewer.hideBody(entry.body);
         }
     }
 }
 
 function resetSimulation() {
     physicsViewer.dispose();
-    if (held) {
-        held.constraint.dispose();
-    }
     robot.constraints.forEach(function (constraint) { constraint.dispose(); });
-    fruits.forEach(function (fruit) { fruit.aggregate.dispose(); });
+    fruits.forEach(disposeFruitBody);
     robot.links.forEach(function (aggregate) { aggregate.dispose(); });
+    robot.lipShapes.forEach(function (shape) { shape.dispose(); });
     aggregates.forEach(function (aggregate) { aggregate.dispose(); });
     scene.dispose();
     physicsTicks = 0;
