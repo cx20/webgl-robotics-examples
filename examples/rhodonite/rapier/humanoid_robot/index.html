@@ -10,19 +10,24 @@
     select,button{font:inherit;border:1px solid #a8bac7;border-radius:5px;padding:7px;color:inherit;background:#f7f9fb}select{width:100%;margin:4px 0 10px}button{cursor:pointer;flex:1}
     .buttons{display:flex;gap:6px}.toggle{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:13px}dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px}dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
     .legend{position:absolute;bottom:14px;left:14px;padding:5px 10px;border-radius:5px;background:#fffffff0;font-size:13px;pointer-events:none}.dot,.bar{display:inline-block;vertical-align:middle;background:#ac287b;width:10px;height:10px;border-radius:50%}.bar{background:#167856;width:17px;height:4px;border-radius:0;margin-left:10px}
-    #reason,#error{color:#9a381e}#error{background:#fff1f2;padding:8px}.renderer{font-size:12px;color:#526878;margin-top:4px}@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:52vh auto;height:auto}aside{border:0}}
+    #push-strength { width: 100%; } #push-trial { margin-bottom: 10px; } #reason,#error{color:#9a381e}#error{background:#fff1f2;padding:8px}.renderer{font-size:12px;color:#526878;margin-top:4px}@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:52vh auto;height:auto}aside{border:0}}
   </style>
   <script type="importmap">{"imports":{"rhodonite":"https://cdn.jsdelivr.net/npm/rhodonite@0.28.2/dist/esm/index.js","rapier3d":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
-  <script type="module" src="index.js?v=20261223b"></script>
+  <script type="module" src="index.js?v=20261223c"></script>
   <script src="../../../free-balance.js"></script>
-  <script src="../../../humanoid-balance.js?v=20261223b"></script>
+  <script src="../../../humanoid-balance.js?v=20261223c"></script>
 </head>
 <body>
   <main><canvas id="c" tabindex="0" aria-label="Side view of a walking humanoid. Drag to orbit and scroll to zoom."></canvas>
-    <div class="legend"><i class="dot"></i> Projected center of mass <i class="bar"></i> Support interval</div></main>
+    <div class="legend"><i class="dot"></i> Projected center of mass <i class="dot" style="background: #f2b500; margin-left: 10px"></i> Capture point <i class="bar"></i> Support interval</div></main>
   <aside><h1>Humanoid Robot</h1><small id="status">Loading WebGPU/WebGL 2 and Rapier…</small><p class="renderer">Active renderer: <span id="renderer-label">--</span></p><p id="error" role="alert" hidden></p>
-    <p>Green contact soles take six leave-and-land steps. The robot leans over one foot before it lifts the other. The torso advances through hinge motors and friction; no pose is teleported.</p>
-    <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="free-walk">Six-step walk · no guide</option><option value="normal">Six-step walk · planar guide</option><option value="locked-roll">No guide, roll joints locked</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
+    <p>Green contact soles take six leave-and-land steps. The robot leans over one foot before it lifts the other. After a push it lands the swing foot where the capture point will be. The torso advances through hinge motors and friction; no pose is teleported.</p>
+    <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="free-walk">Six-step walk · no guide</option><option value="pushed-walk">Six-step walk · no guide, pushed twice</option><option value="normal">Six-step walk · planar guide</option><option value="locked-roll">No guide, roll joints locked</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
+      <div id="push-trial" hidden>
+        <label for="push-strength">Push the torso for 0.1 s · <output id="push-label"></output></label>
+        <input type="range" id="push-strength" min="1" max="5" step="0.5" value="3">
+        <div class="buttons"><button type="button" data-push="-1,0">Left</button><button type="button" data-push="1,0">Right</button><button type="button" data-push="0,1">Forward</button><button type="button" data-push="0,-1">Back</button></div>
+      </div>
       <div id="balance-trial" hidden>
         <p>No planar guide. The robot shifts its weight on both feet, then receives a lateral push at 6 s.</p>
         <output id="balance-readout"></output>
@@ -33,7 +38,7 @@
       <label class="toggle"><input id="axes" type="checkbox" checked> Show Joint Axes</label><label class="toggle"><input id="guide" type="checkbox" checked> Show Balance Overlay</label>
     </fieldset>
     <h2>Walking diagnostics</h2><dl><dt>Phase</dt><dd id="phase"></dd><dt>Feet in contact</dt><dd id="contacts"></dd><dt id="count-label">Steps landed</dt><dd id="count"></dd>
-      <dt>Simulation time</dt><dd id="time"></dd><dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd><dt>Torso roll</dt><dd id="roll"></dd><dt>Heading / torso X</dt><dd id="course"></dd><dt>Foot slip</dt><dd id="slip"></dd></dl><p id="reason" role="status"></p>
+      <dt>Simulation time</dt><dd id="time"></dd><dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd><dt>Torso roll</dt><dd id="roll"></dd><dt>Heading / torso X</dt><dd id="course"></dd><dt>Foot slip</dt><dd id="slip"></dd><dt>Capture point error (X / Z)</dt><dd id="capture"></dd><dt>Footholds changed</dt><dd id="footholds"></dd></dl><p id="reason" role="status"></p>
     <h2>Joints and balance</h2><p>Six motors turn the hips, knees and ankles forward and back. In the walk without the guide every hip and ankle also has a roll motor, ten in all: both legs lean to one side, so that the weight is over the standing foot before the other one leaves the floor. With the roll joints locked the robot tips over on its first step.</p>
     <h2>Planar guide · guided trials only</h2><p>A Rapier generic impulse joint constrains lateral motion, roll and yaw. The hinge motors control height, pitch and travel through floor contact.</p><small>Drag to orbit · Scroll or pinch to zoom · SI units</small>
   </aside>

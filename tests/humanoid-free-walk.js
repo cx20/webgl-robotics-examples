@@ -6,6 +6,7 @@
 //                         task: +Z forward, +X right, +Y up
 //   bodies()            - [{ mass, x }] of the moving bodies
 //   yawLimit            - largest heading error (deg) of the walk
+// The pushes use the buttons of the page.
 const HIP_TO_ANKLE = 0.72;
 const SOLE_HALF_WIDTH = 0.075;
 const DEG = Math.PI / 180;
@@ -36,7 +37,8 @@ function turnZ(angle) {
 // The joint angles, put together again, have to reach the target with a level
 // sole, and the measured lean has to have the sign that the ankles expect.
 function testKinematics(page) {
-    const balance = HumanoidBalance.create({ hipToAnkle: HIP_TO_ANKLE, ankleHeight: 0.045, torsoHeight: 0.985,
+    const balance = HumanoidBalance.create({ hipToAnkle: HIP_TO_ANKLE, link: 0.4, hipSide: 0.135,
+        sole: { x: SOLE_HALF_WIDTH, z: 0.2 }, ankleHeight: 0.045, torsoHeight: 0.985,
         masses: { torso: 5, thigh: 0.9, shin: 0.65, sole: 0.55 } }, { steps: 6, swing: 0.6, shift: 0.4 });
     let largest = 0;
     for (const target of [{ x: 0, z: 0, lift: 0 }, { x: 0.12, z: 0.14, lift: 0 }, { x: -0.12, z: -0.1, lift: 0.08 }]) {
@@ -94,6 +96,81 @@ function walk(page, scenario, seconds) {
         offLineMeters: position.x, slipMeters: page.slip() });
 }
 
+// Distance (m) of the right foot from the left one, across the heading.
+function footSpacing(page) {
+    const yaw = HumanoidBalance.attitude(page.torso().rotation).yaw;
+    const [left, right] = page.legs().map(function (leg) { return page.foot(leg).position; });
+    return (right.x - left.x) * Math.cos(yaw) - (right.z - left.z) * Math.sin(yaw);
+}
+
+// Walks through the scenario with other settings of the balance control, and
+// presses the button of the page once at `at` seconds when `button` is given.
+function pushedWalk(page, scenario, settings, button, strength, at) {
+    const defaults = HumanoidBalance.defaults;
+    const saved = Object.assign({}, defaults);
+    Object.assign(defaults, settings);
+    page.select(scenario);
+    Object.assign(defaults, saved);
+    const result = { phase: '', reason: '', landings: [], narrowestMeters: 1, rollDegrees: 0,
+        airborneSeconds: 0 };
+    let pressed = !button;
+    for (let i = 0; i < 16 / page.dt; i++) {
+        if (!pressed && page.task().time >= at) {
+            pressed = true;
+            document.getElementById('push-strength').value = strength;
+            document.querySelector('[data-push="' + button + '"]').click();
+        }
+        const count = page.task().count;
+        page.step();
+        const task = page.task();
+        const spacing = footSpacing(page);
+        if (task.time > 0.5 && !page.legs().some(function (leg) { return leg.contact; })) result.airborneSeconds += page.dt;
+        result.narrowestMeters = Math.min(result.narrowestMeters, spacing);
+        result.rollDegrees = Math.max(result.rollDegrees,
+            Math.abs(HumanoidBalance.attitude(page.torso().rotation).roll) / DEG);
+        if (task.count !== count) result.landings.push({ seconds: task.time, spacingMeters: spacing });
+        if (task.phase === 'Complete' || task.phase === 'Failed') break;
+    }
+    return Object.assign(result, { phase: page.task().phase, reason: page.task().reason, slipMeters: page.slip() });
+}
+
+function testPushes(page) {
+    const results = [];
+    // Two pushes toward the swing foot: it lands sooner and farther out.
+    const caught = pushedWalk(page, 'pushed-walk', {});
+    const first = caught.landings[0];
+    check(caught.phase === 'Complete' && caught.landings.length === 6, 'The pushed robot did not finish its walk.', caught);
+    check(first.seconds < 2.2 && first.spacingMeters > 0.38 && caught.landings[3].spacingMeters > 0.3 &&
+        Math.abs(caught.landings[5].spacingMeters - 0.27) < 0.02, 'The robot did not step to the side.', caught.landings);
+    // The legs do not collide, so the control has to keep them apart.
+    check(caught.narrowestMeters > 0.2, 'The feet came too close to each other.', caught.narrowestMeters);
+    // A leg that is too long when its foot lands would kick the robot up.
+    check(caught.airborneSeconds < 0.02, 'The robot jumped when it landed.', caught.airborneSeconds);
+    results.push({ test: 'Pushed walk', firstLandingSeconds: first.seconds, firstSpacingMeters: first.spacingMeters,
+        rollDegrees: caught.rollDegrees, slipMeters: caught.slipMeters, airborneSeconds: caught.airborneSeconds });
+
+    // The same pushes without the step, and without any answer.
+    for (const settings of [{ step: false }, { step: false, feedback: false, hipLevel: 0 }]) {
+        const fallen = pushedWalk(page, 'pushed-walk', settings);
+        check(fallen.phase === 'Failed' && fallen.rollDegrees > 10, 'The robot did not need its step.', fallen);
+        results.push(Object.assign({ test: 'Pushed walk without a step' }, settings, { reason: fallen.reason }));
+    }
+
+    // The soles alone answer a push from behind and one from the front.
+    for (const button of ['0,1', '0,-1']) {
+        const walked = pushedWalk(page, 'free-walk', {}, button, 3, 2);
+        check(walked.phase === 'Complete', 'A push along the walk made the robot fall.', walked);
+        results.push({ test: 'Push of 3 N s', direction: button, phase: walked.phase, slipMeters: walked.slipMeters });
+    }
+
+    // A push over the outer edge of the only sole on the floor is too much:
+    // the foot would have to cross to the other side.
+    const lost = pushedWalk(page, 'free-walk', {}, '1,0', 5, 1.85);
+    check(lost.phase === 'Failed' && lost.narrowestMeters > 0.15, 'The robot caught a push that is out of its reach.', lost);
+    results.push({ test: 'Push of 5 N s over the standing foot', phase: lost.phase, reason: lost.reason });
+    return results;
+}
+
 export function testFreeWalk(page) {
     const results = [testKinematics(page)];
     const free = walk(page, 'free-walk', 14);
@@ -111,7 +188,7 @@ export function testFreeWalk(page) {
     for (let i = 0; i < 20 / page.dt; i++) page.step();
     const end = page.torso();
     const moved = Math.hypot(end.position.x - from.x, end.position.z - from.z);
-    check(moved < 0.01 && Math.abs(HumanoidBalance.attitude(end.rotation).roll) / DEG < 0.5 &&
+    check(moved < 0.005 && Math.abs(HumanoidBalance.attitude(end.rotation).roll) / DEG < 0.5 &&
         page.legs().every(function (leg) { return leg.contact; }), 'The robot did not stand still after the walk.', moved);
     results.push({ test: 'Standing for 20 s without the guide', movedMeters: moved });
 
@@ -120,6 +197,8 @@ export function testFreeWalk(page) {
     check(locked.phase === 'Failed' && locked.landings.length === 0 && locked.rollDegrees > 10,
         'The robot walked with locked roll joints.', locked);
     results.push(Object.assign({ test: 'Locked roll joints' }, locked));
+
+    results.push(...testPushes(page));
 
     // Changing between the two robots leaves nothing behind.
     page.select('free-walk');

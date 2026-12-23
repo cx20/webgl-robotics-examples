@@ -48,6 +48,12 @@ export class WalkingTask {
         // it lifts the other one, and it can tip over sideways (rad).
         this.leanSeconds = 0;
         this.tilt = 0;
+        // The balance control sets these after a push: the swing follows
+        // `progress` (0 to 1) instead of the clock, and `hold` keeps both feet
+        // down.
+        this.adjusted = false;
+        this.progress = 0;
+        this.hold = false;
         this.targets = [{ z: 0, lift: 0 }, { z: 0, lift: 0 }];
     }
 
@@ -55,6 +61,7 @@ export class WalkingTask {
         this.phase = phase;
         this.phaseTime = 0;
         this.stableTime = 0;
+        this.shifted = false;
     }
 
     fail(reason) {
@@ -139,7 +146,7 @@ export class WalkingTask {
             const foot = legs[this.swing];
             const other = 1 - this.swing;
             const duration = this.balance ? 1.6 : SWING_SECONDS;
-            const t = Math.min(this.phaseTime / duration, 1);
+            const t = this.adjusted ? this.progress : Math.min(this.phaseTime / duration, 1);
             if (this.balance) {
                 this.holdSwing(t);
             } else {
@@ -156,8 +163,13 @@ export class WalkingTask {
             const advanced = forwardOf(foot.foot) -
                 this.takeoffZ > 0.08;
             if (t === 1 && both && this.leftGround &&
-                (this.balance ? this.longestSupport >= 0.5 : advanced)) {
+                (this.balance ? this.longestSupport >= 0.5 : advanced || this.adjusted)) {
                 this.count++;
+                // After an early landing the plan goes on as if it was on time.
+                if (this.adjusted) {
+                    const early = Math.max(SWING_SECONDS - this.phaseTime, 0);
+                    for (const target of this.targets) target.z -= early * (this.speed + this.endSpeed) / 2;
+                }
                 if (this.count === (this.balance ? 2 : STEP_COUNT)) {
                     this.speed = 0;
                     this.enter('Settle');
@@ -170,10 +182,14 @@ export class WalkingTask {
                 this.fail('Swing foot missed its landing');
             }
         } else if (this.phase === 'Shift') {
-            for (const target of this.targets) {
-                target.z -= this.speed * dt;
+            if (!this.shifted) {
+                for (const target of this.targets) {
+                    target.z -= this.speed * dt;
+                }
             }
-            if (this.phaseTime >= SHIFT_SECONDS) {
+            // While `hold` waits for a safe step, the plan stands still.
+            if (this.phaseTime >= SHIFT_SECONDS) this.shifted = true;
+            if (this.shifted && !this.hold) {
                 this.startSwing(legs);
             }
         } else if (this.phase === 'Settle') {

@@ -6,7 +6,7 @@ import {
 import {
     HIP_TO_ANKLE, LINK_LENGTH, SHIFT_SECONDS, STEP_COUNT, SWING_SECONDS,
     WalkingTask, legAngles
-} from './walking_task.js?v=20261223b';
+} from './walking_task.js?v=20261223c';
 
 const DT = 1 / 240;
 const DEG = Math.PI / 180;
@@ -14,11 +14,14 @@ const ANKLE_HEIGHT = 0.045;
 const HIP_HEIGHT = HIP_TO_ANKLE + ANKLE_HEIGHT;
 const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 const SOLE_LENGTH = 0.40;
+const SOLE_WIDTH = 0.15;
+// Distance of a hip from the middle of the torso.
+const HIP_SIDE = 0.135;
 const JOINT_HUB_DIAMETER = 0.105;
 const JOINT_HUB_LENGTH = 0.18;
 const JOINT_GAIN = 3;
 // Scenarios without the planar guide.
-const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+const UNGUIDED = ['free-walk', 'pushed-walk', 'locked-roll', 'free'];
 // The walk without the guide has roll joints in the hips and ankles. A bracket
 // between the two axes joins them; its mass (kg) comes out of the thigh or the
 // shin. Range (rad) and torque (N m) of the roll joints.
@@ -170,10 +173,11 @@ function createMaterials() {
     materials.right = material(device, '#dc8550');
     materials.support = material(device, '#27836f');
     materials.com = material(device, '#ac287b');
+    materials.capture = material(device, '#f2b500');
     materials.interval = material(device, '#167856');
     // Keep the floor diagnostics visible through the soles and legs: they are
     // drawn after the opaque meshes and without a depth test.
-    for (const mark of [materials.interval, materials.com]) {
+    for (const mark of [materials.interval, materials.com, materials.capture]) {
         mark.depthTest = false;
         mark.blendType = pc.BLEND_NORMAL;
         mark.update();
@@ -374,7 +378,7 @@ function createLeg(root, name, x, legMaterial) {
         balance ? MASSES.shin : 0.65);
     joint('knee', shin, thigh.entity, thigh.end, home[1], [0, 2.5], 80);
     const sole = boxBody(root, name + ' sole',
-        new pc.Vec3(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH),
+        new pc.Vec3(SOLE_WIDTH, 2 * ANKLE_HEIGHT, SOLE_LENGTH),
         shin.end, new pc.Quat(), 0.55, legMaterial, {
             friction: lowFriction ? 0.003 : 1.5,
             group: GROUP_FOOT,
@@ -408,9 +412,12 @@ function createLeg(root, name, x, legMaterial) {
 }
 
 function createWorld() {
-    balance = scenario === 'free-walk' ? HumanoidBalance.create({
-        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
-    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
+    balance = ['free-walk', 'pushed-walk'].includes(scenario) ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, link: LINK_LENGTH, hipSide: HIP_SIDE, sole: { x: SOLE_WIDTH / 2, z: SOLE_LENGTH / 2 },
+        ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS },
+    scenario === 'pushed-walk' ? { pushes: HumanoidBalance.pushedWalk } : {}) : null;
+    HumanoidBalance.setupPushes(balance);
     const solver = app.systems.rigidbody.dynamicsWorld.getSolverInfo();
     solver?.set_m_numIterations?.(balance ? FREE_WALK_ITERATIONS : SOLVER_ITERATIONS);
     const root = new pc.Entity('humanoid-world');
@@ -421,6 +428,7 @@ function createWorld() {
         covers: [],
         floor: null,
         comMarker: null,
+        captureMarker: null,
         supportBar: null
     };
     const floorFriction = scenario === 'low-friction' ? 0.003 : 1.5;
@@ -478,8 +486,8 @@ function createWorld() {
             });
     }
     legs = [
-        createLeg(root, 'Left', -0.135, materials.left),
-        createLeg(root, 'Right', 0.135, materials.right)
+        createLeg(root, 'Left', -HIP_SIDE, materials.left),
+        createLeg(root, 'Right', HIP_SIDE, materials.right)
     ];
     robot.legs = legs;
     robot.comMarker = new pc.Entity('projected-center-of-mass');
@@ -489,6 +497,13 @@ function createWorld() {
     });
     robot.comMarker.setLocalScale(0.058, 0.058, 0.058);
     root.addChild(robot.comMarker);
+    robot.captureMarker = new pc.Entity('capture-point');
+    robot.captureMarker.addComponent('render', {
+        type: 'sphere',
+        material: materials.capture
+    });
+    robot.captureMarker.setLocalScale(0.044, 0.044, 0.044);
+    root.addChild(robot.captureMarker);
     robot.supportBar = new pc.Entity('support-interval');
     robot.supportBar.addComponent('render', {
         type: 'box',
@@ -568,22 +583,34 @@ function control(dt) {
 
 // Joint speeds of the walk without the guide.
 function driveFreeWalk(dt) {
-    balance.update(dt, task);
+    const push = balance.impulse(dt, task);
+    if (push) {
+        torso.rigidbody.applyImpulse(push.x, 0, -push.z);
+    }
     const spin = torso.rigidbody.angularVelocity;
-    const level = balance.level(leftRotation(torso.getRotation()),
-        { x: -spin.x, y: -spin.y, z: spin.z });
+    const levels = balance.update(dt, task, {
+        bodies: robot.bodies.map(function (body) {
+            return {
+                mass: body.mass,
+                position: leftPoint(body.entity.getPosition()),
+                velocity: leftPoint(body.entity.rigidbody.linearVelocity)
+            };
+        }),
+        feet: legs.map(function (leg) {
+            return { position: leftPoint(leg.foot.getPosition()), contact: leg.contact };
+        }),
+        rotation: leftRotation(torso.getRotation()),
+        spin: { x: -spin.x, y: -spin.y, z: spin.z }
+    });
     legs.forEach(function (leg, legIndex) {
-        const angles = balance.angles(task.targets[legIndex], legAngles);
+        const joints = balance.joints(legIndex, dt, levels, leg.contact, legAngles);
         leg.joints.forEach(function (motor) {
-            const angle = angles[motor.kind];
+            const joint = joints[motor.kind];
             const constraint = motor.entity.joint.constraint;
             const measured = constraint
                 ? motor.home + constraint.getHingeAngle()
                 : motor.home;
-            const correction = leg.contact && level[motor.kind] || 0;
-            const rate = (angle - motor.previous) / dt +
-                JOINT_GAIN * (angle - measured) + correction;
-            motor.previous = angle;
+            const rate = joint.speed + JOINT_GAIN * (joint.angle - measured);
             motor.entity.joint.motorSpeed = clamp(rate, -8, 8) / DEG;
             motor.entity.joint.maxMotorForce = motor.torque;
         });
@@ -621,6 +648,10 @@ function syncVisuals() {
         z += body.mass * point.z;
     });
     robot.comMarker.setPosition(x / mass, 0.032, z / mass);
+    robot.captureMarker.enabled = Boolean(balance) && task.phase !== 'Failed';
+    if (balance) {
+        robot.captureMarker.setPosition(balance.state.capture.x, 0.036, -balance.state.capture.z);
+    }
     let back = Infinity;
     let front = -Infinity;
     legs.forEach(function (leg) {
@@ -666,6 +697,7 @@ function updateView() {
     const lean = HumanoidBalance.attitude(leftRotation(torso.getRotation()));
     element('roll').textContent = (lean.roll / DEG).toFixed(1) + '°';
     element('course').textContent = (lean.yaw / DEG).toFixed(1) + '° / ' + (torsoPosition.x * 1000).toFixed(0) + ' mm';
+    HumanoidBalance.showPushes(balance);
     element('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     element('reason').textContent = task.reason;
 }

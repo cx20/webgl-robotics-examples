@@ -22,36 +22,41 @@
     .legend { position: absolute; bottom: 14px; left: 14px; padding: 5px 10px; border-radius: 5px; background: #fffffff0; font-size: 13px; pointer-events: none; }
     .dot, .bar { display: inline-block; vertical-align: middle; background: #ac287b; width: 10px; height: 10px; border-radius: 50%; }
     .bar { background: #167856; width: 17px; height: 4px; border-radius: 0; margin-left: 10px; }
-    #reason { color: #9a381e; }
+    #push-strength { width: 100%; } #push-trial { margin-bottom: 10px; } #reason { color: #9a381e; }
     @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: 52vh auto; height: auto; } aside { border: 0; } }
   </style>
   <script defer src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/HavokPhysics_umd.js"></script>
   <script defer src="../cdn-loader.js?v=20261128"></script>
-  <script defer src="walking_task.js?v=20261223b"></script>
-  <script defer src="index.js?v=20261223b"></script>
+  <script defer src="walking_task.js?v=20261223c"></script>
+  <script defer src="index.js?v=20261223c"></script>
   <script src="../../../free-balance.js"></script>
-  <script src="../../../humanoid-balance.js?v=20261223b"></script>
+  <script src="../../../humanoid-balance.js?v=20261223c"></script>
 </head>
 <body>
   <main>
     <canvas id="c" tabindex="0" aria-label="Side view of a walking humanoid. Drag to orbit and scroll to zoom."></canvas>
-    <div class="legend"><i class="dot"></i> Projected center of mass <i class="bar"></i> Support interval</div>
+    <div class="legend"><i class="dot"></i> Projected center of mass <i class="dot" style="background: #f2b500; margin-left: 10px"></i> Capture point <i class="bar"></i> Support interval</div>
   </main>
   <aside>
     <h1>Humanoid Robot</h1>
     <small id="status" role="status">Loading renderer and Havok…</small>
-    <p>Green soles show floor contact. The robot leans over one foot before it lifts the other. The torso advances at a steady 0.2 m/s while the feet take turns; each of the six steps counts when the swing foot leaves the floor and lands ahead.</p>
+    <p>Green soles show floor contact. The robot leans over one foot before it lifts the other. After a push it lands the swing foot where the capture point will be. The torso advances at a steady 0.2 m/s while the feet take turns; each of the six steps counts when the swing foot leaves the floor and lands ahead.</p>
     <fieldset id="controls" disabled>
       <label for="scenario">Scenario</label>
       <select id="scenario">
-        <option value="free-walk">Six-step walk · no guide</option>
+        <option value="free-walk">Six-step walk · no guide</option><option value="pushed-walk">Six-step walk · no guide, pushed twice</option>
         <option value="normal">Six-step walk · planar guide</option>
         <option value="locked-roll">No guide, roll joints locked</option>
         <option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option>
         <option value="low-friction">Low floor friction</option>
         <option value="low-torque">Low joint torque</option>
       </select>
+      <div id="push-trial" hidden>
+        <label for="push-strength">Push the torso for 0.1 s · <output id="push-label"></output></label>
+        <input type="range" id="push-strength" min="1" max="5" step="0.5" value="3">
+        <div class="buttons"><button type="button" data-push="-1,0">Left</button><button type="button" data-push="1,0">Right</button><button type="button" data-push="0,1">Forward</button><button type="button" data-push="0,-1">Back</button></div>
+      </div>
       <div id="balance-trial" hidden>
         <p>No planar guide. The robot shifts its weight on both feet, then receives a lateral push at 6 s.</p>
         <output id="balance-readout"></output>
@@ -65,7 +70,7 @@
       <dt id="count-label">Steps landed</dt><dd id="count"></dd><dt>Simulation time</dt><dd id="time"></dd>
       <dt>Forward travel</dt><dd id="travel"></dd><dt>Forward speed</dt><dd id="speed"></dd>
       <dt>Torso roll</dt><dd id="roll"></dd><dt>Heading / torso X</dt><dd id="course"></dd>
-      <dt>Foot slip</dt><dd id="slip"></dd>
+      <dt>Foot slip</dt><dd id="slip"></dd><dt>Capture point error (X / Z)</dt><dd id="capture"></dd><dt>Footholds changed</dt><dd id="footholds"></dd>
     </dl>
     <p id="reason" role="status"></p>
     <h2>Joints and balance</h2>

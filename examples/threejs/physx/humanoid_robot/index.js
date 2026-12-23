@@ -9,6 +9,9 @@ const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 // walking_task.js, a classic script, reads this height as a global.
 window.TORSO_HEIGHT = TORSO_HEIGHT;
 const SOLE_LENGTH = 0.40;
+const SOLE_WIDTH = 0.15;
+// Distance of a hip from the middle of the torso.
+const HIP_SIDE = 0.135;
 // The sole is light compared with the body it carries, and the contact solver
 // yields under ankle torque when its rotational inertia is that small. A geared
 // ankle drive adds reflected inertia; this factor stands in for it.
@@ -17,7 +20,7 @@ const SOLE_INERTIA_SCALE = 10;
 // stiff position loop makes the legs fight each other while both feet are down.
 const JOINT_GAIN = 3;
 // Scenarios without the planar guide.
-const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+const UNGUIDED = ['free-walk', 'pushed-walk', 'locked-roll', 'free'];
 // The walk without the guide has roll joints in the hips and ankles. A bracket
 // between the two axes joins them; its mass (kg) comes out of the thigh or the
 // shin. Range (rad) and torque (N m) of the roll joints.
@@ -36,7 +39,7 @@ const GRAVITY = -9.81;
 const DEG = Math.PI / 180;
 const el = id => document.getElementById(id);
 const canvas = el('c');
-let stage, world, group, torso, torsoBody, legs, task, comMarker, supportBar, supportMaterial;
+let stage, world, group, torso, torsoBody, legs, task, comMarker, captureMarker, supportBar, supportMaterial;
 let bodies, ticks, slip, speed, paused;
 let scenario = 'free-walk';
 // Balance control of the walk without the guide, null in the other scenarios.
@@ -87,7 +90,7 @@ function createRobot() {
     for (const side of [-1, 1]) {
         cover([0.105, 0.35, 0.13], [side * 0.28, 0.015, 0], trim);
     }
-    legs = [createLeg(articulation, 'Left', -0.135, '#327ca0', shell), createLeg(articulation, 'Right', 0.135, '#dc8550', shell)];
+    legs = [createLeg(articulation, 'Left', -HIP_SIDE, '#327ca0', shell), createLeg(articulation, 'Right', HIP_SIDE, '#dc8550', shell)];
     articulation.finish();
     // The soles and brackets are light; their inertia is scaled after PhysX
     // computed it.
@@ -161,9 +164,9 @@ function createLeg(articulation, name, x, color, hubMaterial) {
         joint('ankle', ankleBracket, shin.end, home[2], [-1.55, 1.2], 65);
     }
     const footBody = articulation.addLink(name + ' sole', ankleBracket ? ankleBracket.body : shin.body, pointFromLeftHanded(shin.end), new THREE.Quaternion(), 0.55,
-        [{ type: 'box', size: [0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH], friction: lowFriction ? 0.003 : 0.95, group: 4, mask: 8,
+        [{ type: 'box', size: [SOLE_WIDTH, 2 * ANKLE_HEIGHT, SOLE_LENGTH], friction: lowFriction ? 0.003 : 0.95, group: 4, mask: 8,
             report: true, contactOffset: CONTACT_OFFSET }], [0, 0]);
-    const footMesh = boxMesh(0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH, mat);
+    const footMesh = boxMesh(SOLE_WIDTH, 2 * ANKLE_HEIGHT, SOLE_LENGTH, mat);
     group.add(footMesh);
     bodies.push({ body: footBody, mesh: footMesh, mass: 0.55 });
     lightBodies.push(footBody);
@@ -175,9 +178,12 @@ function createLeg(articulation, name, x, color, hubMaterial) {
 }
 
 function createWorld() {
-    balance = scenario === 'free-walk' ? HumanoidBalance.create({
-        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
-    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
+    balance = ['free-walk', 'pushed-walk'].includes(scenario) ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, link: LINK_LENGTH, hipSide: HIP_SIDE, sole: { x: SOLE_WIDTH / 2, z: SOLE_LENGTH / 2 },
+        ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS },
+    scenario === 'pushed-walk' ? { pushes: HumanoidBalance.pushedWalk } : {}) : null;
+    HumanoidBalance.setupPushes(balance);
     world = new PhysicsWorld(GRAVITY, DT);
     group = new THREE.Group();
     stage.scene.add(group);
@@ -203,9 +209,10 @@ function createWorld() {
     });
     supportMaterial = material('#27836f');
     comMarker = new THREE.Mesh(new THREE.SphereGeometry(0.029, 16, 12), material('#ac287b'));
+    captureMarker = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), material('#f2b500'));
     supportBar = boxMesh(0.032, 0.012, 1, material('#167856'));
     // Keep the floor diagnostics visible through the near leg in side view.
-    for (const marker of [comMarker, supportBar]) {
+    for (const marker of [comMarker, captureMarker, supportBar]) {
         marker.renderOrder = 1;
         marker.material.depthTest = false;
         group.add(marker);
@@ -232,12 +239,7 @@ function control() {
     }
     speed = bodyVelocity(torsoBody).length();
     if (scenario === 'free') {
-        balanceStep(task, DT, torso.position, torso.rotationQuaternion.toEulerAngles().z, impulse => {
-            const px = world.PhysX;
-            const force = new px.PxVec3(impulse / DT, 0, 0);
-            torsoBody.actor.addForce(force, px.PxForceModeEnum.eFORCE, true);
-            px.destroy(force);
-        });
+        balanceStep(task, DT, torso.position, torso.rotationQuaternion.toEulerAngles().z, impulse => pushTorso(impulse, 0));
     } else {
         if (UNGUIDED.includes(scenario)) task.tilt = HumanoidBalance.attitude(torso.rotationQuaternion).roll;
         task.update(DT, legs, torso, speed, slip);
@@ -264,20 +266,36 @@ function control() {
     ticks++;
 }
 
+// Impulse (N s) on the centre of the torso, in the frame of the task.
+function pushTorso(x, z) {
+    const px = world.PhysX;
+    const force = new px.PxVec3(x / DT, 0, -z / DT);
+    torsoBody.actor.addForce(force, px.PxForceModeEnum.eFORCE, true);
+    px.destroy(force);
+}
+
 // Joint speeds of the walk without the guide.
 function driveFreeWalk() {
-    balance.update(DT, task);
+    const push = balance.impulse(DT, task);
+    if (push) pushTorso(push.x, push.z);
     // Mirrored, a turn about X or Y changes sign.
     const spin = torsoBody.actor.getAngularVelocity();
-    const level = balance.level(torso.rotationQuaternion, { x: -spin.x, y: -spin.y, z: spin.z });
+    const levels = balance.update(DT, task, {
+        bodies: bodies.map(entry => {
+            const position = bodyPose(entry.body).position;
+            const velocity = bodyVelocity(entry.body);
+            return { mass: entry.mass, position: { x: position.x, z: -position.z }, velocity: { x: velocity.x, z: -velocity.z } };
+        }),
+        feet: legs.map(leg => ({ position: leg.foot.position, contact: leg.contact })),
+        rotation: torso.rotationQuaternion,
+        spin: { x: -spin.x, y: -spin.y, z: spin.z }
+    });
     legs.forEach((leg, i) => {
-        const angles = balance.angles(task.targets[i], legAngles);
+        const joints = balance.joints(i, DT, levels, leg.contact, legAngles);
         for (const motor of leg.joints) {
-            const angle = angles[motor.kind];
+            const joint = joints[motor.kind];
             const measured = motor.home + Articulation.angle(motor.record) * DEG;
-            const correction = leg.contact && level[motor.kind] || 0;
-            const rate = (angle - motor.previous) / DT + JOINT_GAIN * (angle - measured) + correction;
-            motor.previous = angle;
+            const rate = joint.speed + JOINT_GAIN * (joint.angle - measured);
             Articulation.setVelocity(motor.record, Math.min(Math.max(rate, -8), 8));
         }
     });
@@ -297,6 +315,8 @@ function updateView() {
         z += entry.mass * position.z;
     }
     comMarker.position.set(x / mass, 0.032, z / mass);
+    captureMarker.visible = Boolean(balance) && task.phase !== 'Failed';
+    if (balance) captureMarker.position.set(balance.state.capture.x, 0.036, -balance.state.capture.z);
     let back = Infinity, front = -Infinity;
     for (const leg of legs) {
         leg.footMesh.material = leg.contact ? supportMaterial : leg.mat;
@@ -325,6 +345,7 @@ function updateView() {
     const lean = HumanoidBalance.attitude(torso.rotationQuaternion);
     el('roll').textContent = (lean.roll / DEG).toFixed(1) + '°';
     el('course').textContent = (lean.yaw / DEG).toFixed(1) + '° / ' + (torsoPosition.x * 1000).toFixed(0) + ' mm';
+    HumanoidBalance.showPushes(balance);
     el('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     el('reason').textContent = task.reason;
 }

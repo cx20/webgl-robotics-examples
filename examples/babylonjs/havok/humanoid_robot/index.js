@@ -3,6 +3,9 @@ const ANKLE_HEIGHT = 0.045;
 const HIP_HEIGHT = HIP_TO_ANKLE + ANKLE_HEIGHT;
 const TORSO_HEIGHT = HIP_HEIGHT + 0.22;
 const SOLE_LENGTH = 0.40;
+const SOLE_WIDTH = 0.15;
+// Distance of a hip from the middle of the torso.
+const HIP_SIDE = 0.135;
 // The sole is light compared with the body it carries, and the contact solver
 // yields under ankle torque when its rotational inertia is that small. A geared
 // ankle drive adds reflected inertia; this factor stands in for it.
@@ -11,7 +14,7 @@ const SOLE_INERTIA_SCALE = 10;
 // stiff position loop makes the legs fight each other while both feet are down.
 const JOINT_GAIN = 3;
 // Scenarios without the planar guide.
-const UNGUIDED = ['free-walk', 'locked-roll', 'free'];
+const UNGUIDED = ['free-walk', 'pushed-walk', 'locked-roll', 'free'];
 const MASSES = { torso: 5, thigh: 0.9, shin: 0.65, sole: 0.55 };
 // Range (rad) and torque (N m) of the roll axis that the hips and the ankles
 // have in the walk without the guide.
@@ -22,7 +25,7 @@ const A = BABYLON.PhysicsConstraintAxis;
 const V = BABYLON.Vector3;
 const el = id => document.getElementById(id);
 let canvas = el('c');
-let engine, havok, scene, camera, torso, legs, task, comMarker, supportBar, supportMaterial;
+let engine, havok, scene, camera, torso, legs, task, comMarker, captureMarker, supportBar, supportMaterial;
 let bodies, constraints, ticks, slip, speed, paused;
 let scenario = 'free-walk';
 // Balance control of the walk without the guide, null in the other scenarios.
@@ -183,7 +186,7 @@ function joint(parent, child, pivot, home, limits, torque, rollTorque = 0) {
         const rollHub = hub.clone(child.name + ' roll pivot');
         rollHub.rotation.set(Math.PI / 2, 0, 0);
     }
-    return { parent, child, constraint, previous: home, roll, previousRoll: 0, sense: reversed ? -1 : 1 };
+    return { parent, child, constraint, previous: home, roll, sense: reversed ? -1 : 1 };
 }
 
 function createLeg(name, x, mat, floor) {
@@ -199,7 +202,7 @@ function createLeg(name, x, mat, floor) {
     }
     const thigh = link(' thigh', hip, home[0], 0.115, 0.9);
     const shin = link(' shin', thigh.end, home[0] + home[1], 0.095, 0.65);
-    const foot = box(name + ' sole', 0.15, 2 * ANKLE_HEIGHT, SOLE_LENGTH, mat);
+    const foot = box(name + ' sole', SOLE_WIDTH, 2 * ANKLE_HEIGHT, SOLE_LENGTH, mat);
     foot.position.copyFrom(shin.end);
     foot.rotationQuaternion = BABYLON.Quaternion.Identity();
     const body = rigid(foot, 0.55, 4, 8, scenario === 'low-friction' ? 0.003 : 0.95);
@@ -223,9 +226,12 @@ function createLeg(name, x, mat, floor) {
 }
 
 function createScene() {
-    balance = scenario === 'free-walk' ? HumanoidBalance.create({
-        hipToAnkle: HIP_TO_ANKLE, ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
-    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS }) : null;
+    balance = ['free-walk', 'pushed-walk'].includes(scenario) ? HumanoidBalance.create({
+        hipToAnkle: HIP_TO_ANKLE, link: LINK_LENGTH, hipSide: HIP_SIDE, sole: { x: SOLE_WIDTH / 2, z: SOLE_LENGTH / 2 },
+        ankleHeight: ANKLE_HEIGHT, torsoHeight: TORSO_HEIGHT, masses: MASSES
+    }, { steps: STEP_COUNT, swing: SWING_SECONDS, shift: SHIFT_SECONDS },
+    scenario === 'pushed-walk' ? { pushes: HumanoidBalance.pushedWalk } : {}) : null;
+    HumanoidBalance.setupPushes(balance);
     scene = new BABYLON.Scene(engine);
     scene.clearColor = BABYLON.Color4.FromHexString('#edf2f6ff');
     scene.enablePhysics(new V(0, -9.81, 0), new BABYLON.HavokPlugin(false, havok));
@@ -286,14 +292,17 @@ function createScene() {
         floor.addConstraint(torso.physicsBody, guide);
         constraints.push(guide);
     }
-    legs = [createLeg('Left', -0.135, material('Left leg', '#327ca0'), floor),
-        createLeg('Right', 0.135, material('Right leg', '#dc8550'), floor)];
+    legs = [createLeg('Left', -HIP_SIDE, material('Left leg', '#327ca0'), floor),
+        createLeg('Right', HIP_SIDE, material('Right leg', '#dc8550'), floor)];
     for (const body of bodies) {
         if (body.mass) shadow.addShadowCaster(body.mesh);
     }
     supportMaterial = material('Supporting sole', '#27836f');
     comMarker = BABYLON.MeshBuilder.CreateSphere('Projected center of mass', { diameter: 0.058 }, scene);
     comMarker.material = material('Center of mass', '#ac287b');
+    captureMarker = BABYLON.MeshBuilder.CreateSphere('Capture point', { diameter: 0.044 }, scene);
+    captureMarker.material = material('Capture point', '#f2b500');
+    captureMarker.renderingGroupId = 1;
     supportBar = box('Support interval', 0.032, 0.012, 1, material('Support', '#167856'));
     // Keep the floor diagnostics visible through the near leg in side view.
     supportBar.renderingGroupId = 1;
@@ -354,25 +363,28 @@ function control() {
 // relative rotation of the two bodies, because the Euler angles of a body mix
 // pitch, roll and yaw.
 function driveFreeWalk() {
-    balance.update(DT, task);
-    const level = balance.level(torso.rotationQuaternion, torso.physicsBody.getAngularVelocity());
-    function speedTo(angle, previous, measured, correction) {
-        return BABYLON.Scalar.Clamp((angle - previous) / DT + JOINT_GAIN * (angle - measured) + correction, -8, 8);
+    const push = balance.impulse(DT, task);
+    if (push) torso.physicsBody.applyImpulse(new V(push.x, 0, push.z), torso.position);
+    const levels = balance.update(DT, task, {
+        bodies: bodies.filter(body => body.mass).map(body => ({
+            mass: body.mass, position: body.mesh.position, velocity: body.mesh.physicsBody.getLinearVelocity()
+        })),
+        feet: legs.map(leg => ({ position: leg.foot.position, contact: leg.contact })),
+        rotation: torso.rotationQuaternion,
+        spin: torso.physicsBody.getAngularVelocity()
+    });
+    function speedTo(joint, measured) {
+        return BABYLON.Scalar.Clamp(joint.speed + JOINT_GAIN * (joint.angle - measured), -8, 8);
     }
     legs.forEach((leg, i) => {
-        const angles = balance.angles(task.targets[i], legAngles);
+        const joints = balance.joints(i, DT, levels, leg.contact, legAngles);
         leg.joints.forEach((motor, j) => {
-            const angle = angles[['hip', 'knee', 'ankle'][j]];
-            const rollAngle = j === 0 ? angles.hipRoll : angles.ankleRoll;
-            const levels = j === 2 && leg.contact;
             const turn = motor.parent.rotationQuaternion.conjugate().multiply(motor.child.rotationQuaternion);
-            motor.constraint.setAxisMotorTarget(A.ANGULAR_X, motor.sense * speedTo(angle, motor.previous,
-                2 * Math.atan2(turn.x, turn.w), levels ? level.ankle : 0));
-            motor.previous = angle;
+            motor.constraint.setAxisMotorTarget(A.ANGULAR_X, motor.sense *
+                speedTo(joints[['hip', 'knee', 'ankle'][j]], 2 * Math.atan2(turn.x, turn.w)));
             if (motor.roll) {
-                motor.constraint.setAxisMotorTarget(A.ANGULAR_Z, motor.sense * speedTo(rollAngle, motor.previousRoll,
-                    2 * Math.atan2(turn.z, turn.w), levels ? level.ankleRoll : 0));
-                motor.previousRoll = rollAngle;
+                motor.constraint.setAxisMotorTarget(A.ANGULAR_Z, motor.sense *
+                    speedTo(j === 0 ? joints.hipRoll : joints.ankleRoll, 2 * Math.atan2(turn.z, turn.w)));
             }
         });
     });
@@ -388,6 +400,8 @@ function updateView() {
         z += body.mass * body.mesh.position.z;
     }
     comMarker.position.set(x / mass, 0.032, z / mass);
+    captureMarker.setEnabled(Boolean(balance) && task.phase !== 'Failed');
+    if (balance) captureMarker.position.set(balance.state.capture.x, 0.036, balance.state.capture.z);
     let back = Infinity, front = -Infinity;
     for (const leg of legs) {
         leg.foot.material = leg.contact ? supportMaterial : leg.mat;
@@ -414,6 +428,7 @@ function updateView() {
     el('roll').textContent = (attitude.roll * 180 / Math.PI).toFixed(1) + '°';
     el('course').textContent = (attitude.yaw * 180 / Math.PI).toFixed(1) + '° / ' +
         (torso.position.x * 1000).toFixed(0) + ' mm';
+    HumanoidBalance.showPushes(balance);
     el('slip').textContent = (slip * 1000).toFixed(0) + ' mm';
     el('reason').textContent = task.reason;
 }
