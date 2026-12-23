@@ -5,14 +5,21 @@ import {
     addVector, createApp, createMaterial, createMesh, createStage, disposeEntities,
     loadRapier, normalizeVector, quaternionFromAxis, quaternionInverse,
     quaternionMultiply, refreshEntities, render, rotateVector, subtractVector
-} from '../rhodonite-rapier-common.js?v=20261211a';
+} from '../rhodonite-rapier-common.js?v=20261223a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_GAIN = 12;
+// A mimic joint takes over the commanded speed of the joint that it follows,
+// corrected by the measured speed over this time (s).
+const MIMIC_SLIP_SECONDS = 0.1;
 const FOLLOW_RATE = 4;
 const FOLLOW_ACCELERATION = 9;
 const SPIN_ACCELERATION = 4;
 const MOTOR_DAMPING = 180;
+const SLIDER_STIFFNESS = 6000;
+// The motor of a brake holds the speed 0 with this damping (N m s/rad or
+// N s/m) up to its torque limit.
+const BRAKE_DAMPING = 1e5;
 const DEMO_BLEND_SECONDS = 4;
 const DEFAULT_FRICTION = 0.8;
 const FLOOR_CLEARANCE = 0.002;
@@ -36,7 +43,7 @@ const WRITING = {
     parkOffset: [-0.19, 0.27], parkLift: 0.06
 };
 const WRITING_HOLD_SECONDS = 2.5;
-const MODEL_VERSION = '20261204a';
+const MODEL_VERSION = '20261223a';
 const MODELS = [
     {
         key: 'arm', name: '6-axis arm', file: '../../../../assets/models/urdf/arm_6dof.urdf', seconds: 20,
@@ -62,7 +69,20 @@ const MODELS = [
             left_wheel_joint: { steps: [[0, 2.61], [9, 5.17]] },
             right_wheel_joint: { steps: [[0, 5.17], [9, 2.61]] }
         }
-    }
+    },
+    // `view` replaces the camera of the stage: target in the URDF frame,
+    // shortest distance, half the width that the view has to show, and the
+    // angles of the camera around the vertical axis and from the vertical.
+    // One joint is commanded; the others follow it through <mimic>.
+    { key: 'gripper', name: 'Gripper with mimic joints', file: '../../../../assets/models/urdf/gripper.urdf', seconds: 12,
+        stage: 'Gripper: one joint is driven, and four joints follow it through <mimic>',
+        demo: { left_knuckle: { wave: [0.33, 0.5, 4] } },
+        view: { target: [-0.02, 0, 0.57], radius: 0.86, across: 0.30, alpha: 0.5, beta: 1.2 } },
+    // No joint has a motor: the pendulums swing from their start position.
+    { key: 'pendulums', name: 'Pendulums with joint damping and friction', file: '../../../../assets/models/urdf/pendulums.urdf', seconds: 14,
+        stage: 'Pendulums: <dynamics> gives one joint nothing, one damping and one friction',
+        demo: {},
+        view: { target: [0, 0, 0.48], radius: 1.55, across: 0.98, alpha: 0.12, beta: 1.4 } }
 ];
 const DEFAULT_MODEL = 'arm';
 const JOINT_COLORS = {
@@ -318,8 +338,8 @@ function buildWorldBody(bodyModel, poses, base) {
         .setTranslation(
             initialPose.position.x, initialPose.position.y, initialPose.position.z)
         .setRotation(initialPose.rotation)
-        .setLinearDamping(0.02)
-        .setAngularDamping(0.12)
+        .setLinearDamping(0)
+        .setAngularDamping(0)
         .setCanSleep(false);
     const body = world.createRigidBody(description);
     body.setAdditionalSolverIterations(8);
@@ -458,12 +478,14 @@ function localPointAt(body, worldPoint) {
         worldPoint, body.translation()), quaternionInverse(body.rotation()));
 }
 
-function makeImpulseJoint(entry, bodies, poses, base, model) {
+function makeImpulseJoint(entry, bodies, poses, base, model, rest) {
     const spec = entry.joint;
     const parent = bodies[entry.parentBody];
     const child = bodies[entry.childBody];
+    // entry.frame is given in the body of the parent, whose frame is that of
+    // its first link.
     const parentWorld = composePose(
-        sceneTransform(base), sceneTransform(poses[spec.parent]));
+        sceneTransform(base), sceneTransform(poses[parent.model.name]));
     const jointWorld = composePose(
         parentWorld, sceneTransform(entry.frame));
     const axisWorld = rotateVector(
@@ -491,7 +513,6 @@ function makeImpulseJoint(entry, bodies, poses, base, model) {
             anchor1, quaternionAlign(point(1, 0, 0), axisA));
         impulse.setLocalFrame2(
             anchor2, quaternionAlign(point(1, 0, 0), axisB));
-        const rest = UrdfKinematics.restPosition(spec);
         impulse.setLimits(spec.limit.lower - rest, spec.limit.upper - rest);
     } else {
         data = RAPIER.JointData.revoluteWithAxes(
@@ -500,12 +521,29 @@ function makeImpulseJoint(entry, bodies, poses, base, model) {
             localVector(child.body, axisWorld));
         impulse = world.createImpulseJoint(data, parent.body, child.body, true);
         if (spec.type !== 'continuous') {
-            const rest = UrdfKinematics.restPosition(spec);
             impulse.setLimits(spec.limit.lower - rest, spec.limit.upper - rest);
         }
     }
     impulse.setContactsEnabled(false);
-    const rest = UrdfKinematics.restPosition(spec);
+    // Damping and friction act beside the motor of the joint, so they are the
+    // motor of a second joint in the same place. It holds the speed 0 with the
+    // torque that UrdfDynamics calculates.
+    const resistance = UrdfDynamics.create(model.model, entry);
+    let brake = null;
+    if (resistance) {
+        brake = world.createImpulseJoint(data, parent.body, child.body, true);
+        if (spec.type === 'prismatic') {
+            const align = function (body) {
+                return quaternionAlign(point(1, 0, 0), localVector(body, axisWorld));
+            };
+            brake.setLocalFrame1(anchor1, align(parent.body));
+            brake.setLocalFrame2(anchor2, align(child.body));
+        }
+        brake.setContactsEnabled(false);
+        brake.configureMotorModel(RAPIER.MotorModel.ForceBased);
+        brake.configureMotorVelocity(0, BRAKE_DAMPING);
+        brake.setMotorMaxForce(resistance.friction);
+    }
     if (spec.type !== 'fixed') {
         impulse.configureMotorModel(RAPIER.MotorModel.ForceBased);
         impulse.setMotorMaxForce(spec.limit ? spec.limit.effort : 0);
@@ -525,6 +563,11 @@ function makeImpulseJoint(entry, bodies, poses, base, model) {
         type: spec.type,
         spec,
         engine: impulse,
+        brake,
+        resistance,
+        // The joint that this one follows; set in createRobot. A joint without
+        // a motor cannot follow.
+        source: null,
         parent,
         child,
         anchorA: anchor1,
@@ -541,12 +584,15 @@ function makeImpulseJoint(entry, bodies, poses, base, model) {
         position: rest,
         velocity: 0,
         shownSpeed: 0,
+        slip: 0,
         target: spec.type === 'continuous' ? 0 : rest,
         targetRate: 0,
         command: rest,
         commandRate: 0,
         passive: spec.type !== 'fixed' &&
-            !(spec.limit && spec.limit.effort > 0 && spec.limit.velocity > 0)
+            !(spec.limit && spec.limit.effort > 0 && spec.limit.velocity > 0),
+        commanded: !spec.mimic && Boolean(spec.limit &&
+            spec.limit.effort > 0 && spec.limit.velocity > 0)
     };
 }
 
@@ -587,10 +633,7 @@ function createInk(description, model, bodies) {
 
 function createRobot(description) {
     const model = UrdfBodies.build(description, { fixedBase: fixRoot });
-    const rest = {};
-    for (const entry of model.joints) {
-        rest[entry.name] = UrdfKinematics.restPosition(entry.joint);
-    }
+    const rest = UrdfKinematics.restPositions(description);
     const poses = UrdfKinematics.forward(description, rest);
     const bounds = UrdfBodies.bounds(model, poses, false) ||
         { min: [-0.2, -0.2, 0], max: [0.2, 0.2, 0.4] };
@@ -607,8 +650,13 @@ function createRobot(description) {
     const allJoints = model.joints.map(function (entry) {
         return makeImpulseJoint(entry, bodies, poses, base, {
             bounds, model
-        });
+        }, rest[entry.name] ?? 0);
     });
+    for (const joint of allJoints) {
+        if (joint.spec.mimic && !joint.passive) {
+            joint.source = allJoints.find(function (entry) { return entry.name === joint.spec.mimic.joint; });
+        }
+    }
     const movable = allJoints.filter(function (joint) {
         return joint.type !== 'fixed';
     });
@@ -646,7 +694,9 @@ function createPhysicsWorld() {
     world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
     world.timestep = TIME_STEP;
     world.integrationParameters.numSolverIterations = 20;
-    world.integrationParameters.numInternalPgsIterations = 2;
+    // The motor and the resistance of a joint work against each other, and the
+    // solver needs these rounds to find the balance.
+    world.integrationParameters.numInternalPgsIterations = 8;
     floor = world.createRigidBody(
         RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.05, 0));
     world.createCollider(
@@ -738,6 +788,8 @@ function measure(dt) {
         joint.position = value;
         joint.shownSpeed += (joint.velocity - joint.shownSpeed) *
             Math.min(1, dt / 0.1);
+        // How much faster or slower than its command the joint moves, smoothed.
+        joint.slip += (joint.velocity - joint.commandRate - joint.slip) * Math.min(1, dt / MIMIC_SLIP_SECONDS);
     }
     updateInk(dt);
 }
@@ -756,14 +808,45 @@ function followTarget(joint, dt) {
         joint.lower, joint.upper);
 }
 
+// Command of a mimic joint: it follows the measured position of its source,
+// not the command of the source. So it also follows a source that a load
+// holds back, or one that has no motor. The speed is the commanded speed of
+// the source, corrected by its measured speed (see measure).
+function followSource(joint) {
+    const source = joint.source;
+    const mimic = joint.spec.mimic;
+    const rate = source.passive ? source.velocity : source.commandRate + source.slip;
+    joint.command = UrdfKinematics.mimicPosition(joint.spec, source.position);
+    // At a limit of its own range the joint stands.
+    joint.commandRate = joint.command === mimic.multiplier * source.position + mimic.offset ? mimic.multiplier * rate : 0;
+    joint.target = joint.command;
+}
+
 function updateMotors(dt) {
     if (!robot) return;
     for (const joint of robot.joints) {
+        if (joint.brake) {
+            joint.brake.setMotorMaxForce(
+                UrdfDynamics.limit(joint.resistance, joint.velocity, dt));
+        }
         if (joint.passive) {
             joint.engine.setMotorMaxForce(0);
             continue;
         }
-        if (joint.type === 'continuous') {
+        if (joint.source) {
+            followSource(joint);
+            if (joint.type === 'prismatic') {
+                // As a driven slider: a motor for the speed alone sinks by
+                // 1 mm under the weight of the rack.
+                joint.engine.configureMotor(joint.command - joint.rest,
+                    clamp(joint.commandRate, -joint.speed, joint.speed),
+                    SLIDER_STIFFNESS, MOTOR_DAMPING);
+            } else {
+                joint.engine.configureMotorVelocity(clamp(joint.commandRate +
+                    JOINT_GAIN * (joint.command - joint.position),
+                -joint.speed, joint.speed), MOTOR_DAMPING);
+            }
+        } else if (joint.type === 'continuous') {
             joint.target = clamp(joint.target, -joint.speed, joint.speed);
             const change = SPIN_ACCELERATION * joint.speed * dt;
             joint.commandRate += clamp(
@@ -779,7 +862,7 @@ function updateMotors(dt) {
                 followTarget(joint, dt);
             }
             const velocity = clamp(joint.commandRate, -joint.speed, joint.speed);
-            const stiffness = joint.type === 'prismatic' ? 6000 : 1600;
+            const stiffness = joint.type === 'prismatic' ? SLIDER_STIFFNESS : 1600;
             const motorSign = 1;
             joint.engine.configureMotor(
                 motorSign * (joint.command - joint.rest),
@@ -960,7 +1043,11 @@ function updateReadouts() {
                 (joint.type === 'prismatic' ? 1 : DEG);
         }
         document.getElementById('joint-' + index + '-current').textContent =
-            formatPosition(joint, joint.position);
+            joint.type === 'continuous' && !joint.source
+                ? formatSpeed(joint, joint.shownSpeed)
+                : formatPosition(joint, joint.position);
+        const goal = document.getElementById('joint-' + index + '-goal');
+        if (goal) goal.textContent = formatPosition(joint, joint.command);
         const output = document.getElementById(
             'joint-' + index + '-target-value');
         if (output) {
@@ -1001,7 +1088,26 @@ function describeJoint(joint) {
             ? formatNumber(joint.speed) + ' m/s'
             : formatDegrees(joint.speed) + ' deg/s');
     }
-    return parts.join(' · ');
+    // These two keep the units of the URDF.
+    const dynamics = joint.spec.dynamics;
+    if (dynamics.damping > 0) {
+        parts.push('damping ' + formatNumber(dynamics.damping) +
+            (joint.type === 'prismatic' ? ' N s/m' : ' N m s/rad'));
+    }
+    if (dynamics.friction > 0) {
+        parts.push('friction ' + formatNumber(dynamics.friction) +
+            (joint.type === 'prismatic' ? ' N' : ' N m'));
+    }
+    return parts.join(' \u00b7 ');
+}
+
+// The rule of a mimic joint, with the numbers of the URDF: the offset is in
+// rad or m, and so is the multiplier for each rad or m of the other joint.
+function describeMimic(joint) {
+    const mimic = joint.spec.mimic;
+    return 'Follows ' + mimic.joint + ' \u00d7 ' + formatNumber(mimic.multiplier) + (mimic.offset === 0 ? ''
+        : (mimic.offset < 0 ? ' \u2212 ' : ' + ') + formatNumber(Math.abs(mimic.offset)) +
+            (joint.type === 'prismatic' ? ' m' : ' rad'));
 }
 
 function node(tag, properties, children) {
@@ -1015,14 +1121,19 @@ function buildPanel() {
     container.textContent = '';
     robot.joints.forEach(function (joint, index) {
         const id = 'joint-' + index;
-        const continuous = joint.type === 'continuous';
+        const continuous = joint.type === 'continuous' && !joint.source;
         const swatch = node('i');
         swatch.style.background = JOINT_COLORS[joint.type];
         const section = node('section', { className: 'joint' }, [
             node('h3', {}, [swatch, joint.name,
                 node('small', { textContent: joint.type })])
         ]);
-        if (!joint.passive) {
+        if (joint.source) {
+            section.append(
+                node('p', { id: id + '-mimic', className: 'spec', textContent: describeMimic(joint) }),
+                node('div', { className: 'metric' },
+                    [node('span', { textContent: 'Target' }), node('output', { id: id + '-goal' })]));
+        } else if (joint.commanded) {
             const scale = joint.type === 'prismatic' ? 1 : DEG;
             const minimum = (continuous ? -joint.speed : joint.lower) / scale;
             const maximum = (continuous ? joint.speed : joint.upper) / scale;
@@ -1170,6 +1281,22 @@ function showSource(key, text) {
     paintEditor();
 }
 
+// Points the camera at the robot: the view of a built-in model, if it has
+// one, and the view of the stage otherwise.
+function frameCamera() {
+    const view = MODELS.find(function (model) { return model.key === source.key; })?.view;
+    if (!view) {
+        stage.resetCamera();
+        return;
+    }
+    const camera = stage.camera.getCamera();
+    const horizontal = Math.tan(camera.fovy * DEG / 2) * camera.aspect;
+    const radius = Math.max(view.radius, view.across / horizontal);
+    // The stage takes the target in the left-handed frame of Babylon.js.
+    stage.resetCamera({ alpha: view.alpha, beta: view.beta, radius, nearest: radius * 0.4,
+        target: UrdfKinematics.leftHandedYUp.point(view.target) });
+}
+
 function loadSource(key, text, reframe) {
     const result = UrdfParser.parse(text);
     if (!result.robot) {
@@ -1196,7 +1323,7 @@ function loadSource(key, text, reframe) {
             ? ' with ' + result.warnings.length + ' warning(s).' : '.'));
     setControlsForDemo();
     updateReadouts();
-    if (reframe) stage.resetCamera();
+    if (reframe) frameCamera();
     return true;
 }
 
@@ -1314,7 +1441,7 @@ function resetSimulation() {
     setFrames(true);
     setAxes(true);
     setDemo(true);
-    stage.resetCamera();
+    frameCamera();
     updateReadouts();
 }
 

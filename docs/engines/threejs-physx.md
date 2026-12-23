@@ -101,7 +101,11 @@ points:
   joint of the URDF is a joint of the articulation. From the URDF frame to the
   mirrored scene is a proper rotation, (x, y, z) to (x, z, -y), so a joint
   turns and slides in the sense of the URDF about the turned axis, and its
-  joint position is the URDF joint position.
+  joint position is the URDF joint position. Damping and friction of a joint are
+  the friction of the PhysX joint, with a torque that is calculated before every
+  step. PhysX has a viscous friction as well, but it is wrong when it would stop
+  a link within about one step: with 4000 N s/m a block of 2 kg sank at 0.20 m/s
+  instead of 0.0049 m/s.
 - **Cube Solver Hand.** The hand is one articulation of 22 links on its base.
   PhysX has no joint that slides and turns, so a link of 5 g without a shape
   sits between each fingertip and its pad. The hand and the cube use 32
@@ -403,20 +407,19 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | | Robot motion | Platform within 3.9 mm of its command; rod joints at most 0.04 mm apart (Havok: 3.7 mm and below 1 mm) |
 | | Failure scenarios | Fast belt: 16 sorted and 11 passed unsorted. No tracking: 11 grips failed. Weak vacuum: 11 fruit lost, 6 limes sorted and no apple or orange. The same counts as with Havok |
 | | Auto Demo and ten minutes | Four stages in 76 s: 17 sorted, 10 passed, 5 failed grips, 3 lost; in ten simulated minutes 135 sorted, none into a wrong bin, at most 56 bodies |
-| URDF Loader | Mass properties | For all 13 moving bodies, the inertia from the URDF equals the inertia that PhysX calculates from the collision shapes within 0.32%; the difference is the volume of the cylinder hulls |
-| | Shape placement and joints | 20 rays hit the collision shapes within 0.17 mm of the hand-calculated surfaces; 12 joint cases reach the hand-calculated positions within 0.004 mm (Havok: 0.2 mm and 0.03 mm) |
-| | Ranges, effort and velocity | The free joints stop at their limits; 2 N m let the bar sag to 46.5 deg (calculated 47.2 deg); a joint moves at its velocity limit within 0.1% |
+| URDF Loader | Mass properties | For all 21 moving bodies, the inertia from the URDF equals the inertia that PhysX calculates from the collision shapes within 0.32%; the difference is the volume of the cylinder hulls |
+| | Shape placement and joints | 26 rays hit the collision shapes within 0.17 mm of the hand-calculated surfaces; 12 joint cases reach the hand-calculated positions within 0.004 mm (Havok: 0.2 mm and 0.03 mm) |
+| | Ranges, effort and velocity | The free joints stop at their limits; 2 N m let the bar sag to 47.2 deg (calculated 47.2 deg); a joint moves at its velocity limit within 0.1% |
+| | Damping and friction | A block sinks at the calculated 0.4905, 0.0491 and 0.0049 m/s against 40, 400 and 4000 N s/m. The damped pendulum stays within 0.007 rad of the calculation and the one with friction within 0.010 rad; the free one keeps its amplitude |
+| | Mimic joints | They stay within 0.0034 rad and 0.4 mm of their rule (Havok: 0.001 rad and 0.1 mm). The drive of a PhysX joint is a spring, and friction stretches it |
 | | Cart | With 4 rad/s on both wheels it rolls 1.78 m (calculated 1.78 m); with a faster right wheel it turns left at 91% of the calculated yaw rate (Havok: 94%); with the root link fixed it does not move |
 | | Writing | The ink lies within 0.001 mm of the planned strokes and covers them within 0.08 mm; the pen tip is within 0.001 mm of the paper surface while it draws (Havok: 1.3 mm, 1.3 mm, and 1.0 to 2.6 mm below the surface). By hand, a 30 deg turn of the shoulder draws an arc of 30.0 deg at 0.5975 m |
-| | Auto Demo and ten minutes | URDF frames and PhysX links differ by at most 0.002 mm and 0.00003 deg (Havok: 9.9 mm and 0.39 deg on the arm). Joints stay within 0.22 deg of their commands on the arm and within 0.33 deg and 0.65 mm on the SCARA arm; 26 model changes in ten simulated minutes leave no object behind |
+| | Auto Demo and ten minutes | URDF frames and PhysX links differ by at most 0.002 mm and 0.00003 deg (Havok: up to 11.3 mm and 0.47 deg on the arm). Joints stay within 0.22 deg of their commands on the arm and within 0.33 deg and 0.65 mm on the SCARA arm; 31 model changes in ten simulated minutes leave no object behind |
 | All three | Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
 | | Reset | 20 repeats; the same number of PhysX shapes, three.js objects and wireframes |
 | | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 
-Two checks of the URDF Loader test differ from the Babylon.js test. The bar that
-sags under its weight is damped at its centre of mass as well, because PhysX
-damps the turn of a link about its centre of mass only, which hardly slows a
-pendulum about its joint. And the pen is given 2.5 s instead of 1.5 s to come
+One check of the URDF Loader test differs from the Babylon.js test. The pen is given 2.5 s instead of 1.5 s to come
 down onto the paper: its command comes down as a critically damped motion, and
 the PhysX drive follows it without sagging onto the paper as the Havok motor did.
 

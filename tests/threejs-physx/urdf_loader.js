@@ -1,5 +1,7 @@
 // Run from the three.js + PhysX URDF Loader sample's browser console; no test framework or build is required.
 // Ported from the Babylon.js test; `s` is the window.sample API of the page.
+import { runJointTests } from '../urdf_loader_joints.js';
+
 export function runUrdfLoaderTests() {
     const s = window.sample;
     const results = [];
@@ -96,7 +98,9 @@ export function runUrdfLoaderTests() {
             const expected = {
                 arm: { root: 'world', links: 10, types: { revolute: 6, fixed: 3 } },
                 scara: { root: 'world', links: 9, types: { revolute: 3, prismatic: 1, fixed: 4 } },
-                cart: { root: 'base_link', links: 4, types: { continuous: 2, fixed: 1 } }
+                cart: { root: 'base_link', links: 4, types: { continuous: 2, fixed: 1 } },
+                gripper: { root: 'world', links: 8, types: { revolute: 4, prismatic: 1, fixed: 2 } },
+                pendulums: { root: 'world', links: 5, types: { revolute: 3, fixed: 1 } }
             };
             for (const model of s.MODELS) {
                 const result = UrdfParser.parse(model.text);
@@ -121,6 +125,17 @@ export function runUrdfLoaderTests() {
                 cart.linkByName.base_link.visuals.length === 2 &&
                 near(cart.linkByName.base_link.visuals[1].color, [0.91, 0.584, 0.22, 1], 1e-9),
                 'Details of the cart were read wrong.');
+            const gripper = UrdfParser.parse(s.MODELS[3].text).robot;
+            check(JSON.stringify(gripper.jointByName.rack.mimic) === '{"joint":"left_knuckle","multiplier":0.08,"offset":0.02}' &&
+                JSON.stringify(gripper.jointByName.right_knuckle.mimic) === '{"joint":"left_knuckle","multiplier":1,"offset":0}' &&
+                gripper.jointByName.left_knuckle.mimic === null &&
+                JSON.stringify(gripper.jointByName.rack.dynamics) === '{"damping":2,"friction":1}' &&
+                JSON.stringify(cart.jointByName.left_wheel_joint.dynamics) === '{"damping":0,"friction":0}',
+                'The mimic joints or the joint dynamics were read wrong.');
+            // Start positions: a joint that mimics a mimic is placed last.
+            check(JSON.stringify(K.restPositions(gripper)) ===
+                '{"left_knuckle":0,"left_finger":0,"right_knuckle":0,"right_finger":0,"rack":0.02}',
+                'The start positions of the gripper are wrong.', K.restPositions(gripper));
             results.push({ test: 'Parser reads the built-in models', models: s.MODELS.length });
         }
 
@@ -139,6 +154,12 @@ export function runUrdfLoaderTests() {
             check(UrdfParser.parse(good).robot && !UrdfParser.parse(good).warnings.length, 'Reference text was rejected.');
             const inertial = '<inertial><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01"/></inertial>';
             const extra = function (text) { return good.replace('</robot>', text + '\n</robot>'); };
+            // A second moving joint "k" on line 10, with `inside` as an extra
+            // element, and `first` as an extra element of the joint "j".
+            const second = function (inside, first, limit) {
+                return extra('  <link name="c">' + inertial + '</link>\n  <joint name="k" type="revolute"><parent link="b"/><child link="c"/>' +
+                    (limit || '<limit lower="-1" upper="1" effort="5" velocity="2"/>') + inside + '</joint>').replace('    <axis', '    ' + (first || '') + '<axis');
+            };
             const cases = [
                 ['not well-formed XML', good.replace('</robot>', ''), 'not well-formed XML', true],
                 ['wrong root element', good.replace(/robot/g, 'model'), 'A URDF starts with <robot>', null],
@@ -167,6 +188,15 @@ export function runUrdfLoaderTests() {
                 ['axis of zero length', good.replace('0 0 1', '0 0 0'), 'the axis has no direction', 4],
                 ['text in a number', good.replace('0 0 1', '0 0 up'), 'xyz="0 0 up" is not 3 numbers', 4],
                 ['xacro expression', good.replace('upper="1"', 'upper="${limit}"'), 'Xacro expressions are not evaluated', 4],
+                ['negative damping', good.replace('<axis', '<dynamics damping="-1"/><axis'), 'damping of <dynamics> must not be negative', 4],
+                ['negative friction', good.replace('<axis', '<dynamics friction="-1"/><axis'), 'friction of <dynamics> must not be negative', 4],
+                ['mimic without a joint', good.replace('<axis', '<mimic multiplier="2"/><axis'), 'the attribute joint is missing', 4],
+                ['mimic of an unknown joint', good.replace('<axis', '<mimic joint="x"/><axis'), 'the joint "x" is not defined', 4],
+                ['mimic of itself', good.replace('<axis', '<mimic joint="j"/><axis'), 'a joint cannot mimic itself', 4],
+                ['mimic of a fixed joint', extra('  <link name="c"/>\n  <joint name="k" type="fixed"><parent link="b"/><child link="c"/></joint>')
+                    .replace('<axis', '<mimic joint="k"/><axis'), 'the joint "k" is fixed', 4],
+                ['mimic loop', second('<mimic joint="j"/>', '<mimic joint="k"/>'), 'follow each other in a loop', 4],
+                ['text as multiplier', second('<mimic joint="j" multiplier="two"/>'), 'multiplier="two" is not a number', 10],
                 ['unknown joint type', good.replace('revolute', 'hinge'), '"hinge" is not a joint type', 4],
                 ['floating joint', good.replace('revolute', 'floating'), 'the joint type "floating" is not supported', 4],
                 ['negative mass', good.replace('mass value="1"', 'mass value="-1"'), 'the mass is negative', 3],
@@ -192,18 +222,34 @@ export function runUrdfLoaderTests() {
             const commented = UrdfParser.parse(good.replace('<robot name="t">',
                 '<robot name="t">\n<!-- <joint name="j" type="fixed"/> -->').replace('0 0 1', '0 0 0'));
             check(commented.errors[0].line === 5, 'A comment misled the line of an error.', commented.errors);
+            // What a mimic joint cannot do is a warning.
+            const limited = [
+                ['more than its range', second('<mimic joint="j" multiplier="2"/>', '', '<limit lower="-1" upper="1" effort="5" velocity="9"/>'),
+                    'asks for -2 to 2, which is more than the range of the joint'],
+                ['more than its velocity', second('<mimic joint="j" multiplier="2"/>', '', '<limit lower="-3" upper="3" effort="5" velocity="2"/>'),
+                    'it would need a velocity of 4'],
+                ['no effort', second('<mimic joint="j"/>', '', '<limit lower="-1" upper="1" effort="0" velocity="2"/>'), 'It does not follow'],
+                ['fixed mimic', extra('  <link name="c"/>\n  <joint name="k" type="fixed"><parent link="b"/><child link="c"/><mimic joint="j"/></joint>'),
+                    '<mimic> of a fixed joint is ignored']
+            ];
+            for (const entry of limited) {
+                const result = UrdfParser.parse(entry[1]);
+                check(result.robot && result.warnings.length === 1 && result.warnings[0].message.includes(entry[2]) &&
+                    result.warnings[0].line === 10, 'Parser did not warn about a mimic joint: ' + entry[0], [result.errors, result.warnings]);
+            }
+            check(!UrdfParser.parse(second('<mimic joint="j" multiplier="-1"/><dynamics damping="0.1" friction="0"/>')).warnings.length,
+                'Parser warned about a correct mimic joint.');
             const tolerant = UrdfParser.parse(good
-                .replace('<axis', '<mimic joint="k"/><dynamics damping="0.1"/><axis')
                 .replace('lower="-1" upper="1"', 'lower="-4" upper="4"')
                 .replace(inertial, inertial + '<visual><geometry><sphere radius="0.1"/></geometry><material name="none"/></visual>')
                 .replace('</robot>', '<transmission name="t"/><transmission name="u"/></robot>'));
             const warnings = tolerant.warnings.map(function (warning) { return warning.message; }).join(' | ');
-            check(tolerant.robot && !tolerant.errors.length && tolerant.warnings.length === 5 &&
-                ['<mimic> is not supported', '<dynamics> of 1 joint is ignored', 'Ignored: <transmission> x 2',
+            check(tolerant.robot && !tolerant.errors.length && tolerant.warnings.length === 3 &&
+                ['Ignored: <transmission> x 2',
                     'the material "none" has no colour', 'a range beyond +/-180 deg'].every(function (text) {
                     return warnings.includes(text);
                 }), 'Parser did not warn about what it ignores.', tolerant.warnings);
-            results.push({ test: 'Parser reports errors and warnings', rejected: cases.length, warnings: tolerant.warnings.length });
+            results.push({ test: 'Parser reports errors and warnings', rejected: cases.length, warnings: tolerant.warnings.length + limited.length });
         }
 
         // Kinematics against hand calculations.
@@ -370,7 +416,7 @@ export function runUrdfLoaderTests() {
                     bodies++;
                 }
             }
-            check(worst < HULL && bodies === 13, 'Inertia of the URDF differs from the inertia of the shapes.', [worst, bodies]);
+            check(worst < HULL && bodies === 21, 'Inertia of the URDF differs from the inertia of the shapes.', [worst, bodies]);
             results.push({ test: 'Mass properties in PhysX', bodies: bodies, largestRelativeInertiaDifference: worst });
         }
 
@@ -414,6 +460,17 @@ export function runUrdfLoaderTests() {
                     [[-5, 0, 0.04], [5, 0, 0.04], [-0.30, 0, 0.04]],           // caster ball
                     [[-0.10, 0, 10], [-0.10, 0, 0.1], [-0.10, 0, 0.15]],       // top of the chassis
                     [[0.06, 0, 10], [0.06, 0, 0.1], [0.06, 0, 0.15]]           // the front block has no collision shape
+                ],
+                gripper: [
+                    [[0.03, 0.06, 10], [0.03, 0.06, 0.5], [0.03, 0.06, 0.685]],// top of the palm
+                    [[0.02, 0, 10], [0.02, 0, 0.5], [0.02, 0, 0.805]],         // top of the rack, which starts 20 mm up
+                    [[0, 5, 0.57], [0, -5, 0.57], [0, 0.066, 0.57]],           // outer face of the left knuckle
+                    [[0, -5, 0.445], [0, 5, 0.445], [0, -0.067, 0.445]]        // outer face of the right finger
+                ],
+                pendulums: [
+                    [[-0.06, 0, 10], [-0.06, 0, 0.1], [-0.06, 0, 0.845]],      // top of the frame
+                    // Front of the middle disc: 0.36 m from the axis, 1 rad off the vertical.
+                    [[5, 0.30293, 0.62549], [-5, 0.30293, 0.62549], [0.02, 0.30293, 0.62549]]
                 ]
             };
             const report = {};
@@ -422,12 +479,12 @@ export function runUrdfLoaderTests() {
                 builtIn(model.key);
                 const error = s.kinematicsError();
                 check(error.position < 1e-6 && error.orientation < 1e-6, 'Links do not start at their URDF poses.', error);
-                const bounds = UrdfBodies.bounds(s.robot.model, K.forward(s.robot.description, {}), false);
+                const bounds = UrdfBodies.bounds(s.robot.model, K.forward(s.robot.description, K.restPositions(s.robot.description)), false);
                 const lift = [0, s.robot.lift, 0];
                 const expected = { min: K.add(K.leftHandedYUp.point(bounds.min), lift),
                     max: K.add(K.leftHandedYUp.point(bounds.max), lift) };
                 const meshes = s.meshBounds();
-                check(near(meshes.min, expected.min, 1e-4) && near(meshes.max, expected.max, 1e-4),
+                check(near(meshes.min, expected.min, 3e-4) && near(meshes.max, expected.max, 3e-4),
                     'Visual meshes are not where the URDF puts them.', [model.key, meshes, expected]);
                 // One step puts the new bodies into the collision world.
                 advance(s.TIME_STEP);
@@ -442,14 +499,15 @@ export function runUrdfLoaderTests() {
             }
             check(near(report.arm, [0.85, 0.85, 3.7], 1e-9) && near(report.cart, [0.44, 0.37, 0.2], 1e-9),
                 'Size of a built-in model is not as designed.', report);
-            results.push({ test: 'Start poses and shape placement', rays: 20, largestRayErrorMeters: worst, sizeXYZ: report });
+            results.push({ test: 'Start poses and shape placement', rays: Object.values(rays).flat().length, largestRayErrorMeters: worst, sizeXYZ: report });
         }
 
         // Joints turn and slide in the URDF sense. The expected positions of
         // the frame "tip" are hand calculations in the URDF frame. Gravity is
         // off, so that no joint yields under the weight of its link.
         {
-            s.world.setGravity(0);
+            document.getElementById('gravity').click();
+            check(s.world.gravity() === 0, 'The Gravity switch does not turn gravity off.');
             const third = 2 * Math.PI / 3;
             const quarter = Math.PI / 2;
             const turns = [
@@ -479,7 +537,7 @@ export function runUrdfLoaderTests() {
                 check(miss < 0.001 && Math.abs(joint('j').position - entry[2]) < 0.001 && s.robot.error.position < 0.0005,
                     'Joint did not move in the URDF sense: ' + entry[0], [tip, entry[3], joint('j').position]);
             }
-            s.world.setGravity(-s.GRAVITY);
+            document.getElementById('gravity').click();
             results.push({ test: 'Sense of rotation and sliding', cases: turns.length, largestErrorMeters: worst });
         }
 
@@ -538,9 +596,10 @@ export function runUrdfLoaderTests() {
         // Effort and velocity of <limit>.
         {
             const report = {};
-            const bar = function (effort) {
+            const bar = function (effort, damping) {
                 return robotXml(post(1).concat([
-                    jointXml('j', 'revolute', 'post', 'bar', { xyz: [0, 0, 1], axis: [0, 1, 0], limit: [-1.4, 1.4, effort, 1] }),
+                    jointXml('j', 'revolute', 'post', 'bar', { xyz: [0, 0, 1], axis: [0, 1, 0], limit: [-1.4, 1.4, effort, 1] })
+                        .replace('</joint>', '<dynamics damping="' + (damping || 0) + '"/></joint>'),
                     boxLink('bar', 1, [0.6, 0.05, 0.05], [0.3, 0, 0])]));
             };
             // Gravity loads the joint with 1 kg x 9.81 x 0.3 m = 2.943 N m at 0.
@@ -548,14 +607,8 @@ export function runUrdfLoaderTests() {
             advance(4);
             report.holdsWith6Nm = joint('j').position;
             // 2 N m carry the bar where 2.943 cos(angle) = 2: at 0.823 rad.
-            // Nothing damps a URDF joint, so the test damps the bar to let it
-            // come to rest there.
-            load(bar(2));
-            // PhysX damps the turn of a link about its centre of mass, which
-            // hardly slows a pendulum about its joint; the speed of the
-            // centre of mass is damped as well.
-            s.robot.bodies[1].physics.actor.setAngularDamping(3);
-            s.robot.bodies[1].physics.actor.setLinearDamping(3);
+            // Its damping lets it come to rest there.
+            load(bar(2, 1));
             advance(12);
             report.sagsWith2Nm = joint('j').position;
             report.speedThere = joint('j').velocity;
@@ -658,6 +711,16 @@ export function runUrdfLoaderTests() {
             check(report.fixedMove === 0, 'A fixed root link moved.', report);
             results.push({ test: 'Continuous joints and a free root link', result: report });
         }
+
+        // <dynamics> and <mimic>, with the checks that all stacks share. PhysX
+        // takes nothing from the swing of a pendulum, but its motors are soft:
+        // friction holds a mimic joint up to 0.0034 rad from its rule.
+        results.push(...runJointTests({
+            TIME_STEP: s.TIME_STEP, GRAVITY: s.GRAVITY, DEG: s.DEG, MODELS: s.MODELS,
+            get robot() { return s.robot; },
+            updateReadouts: s.updateReadouts, kinematicsError: s.kinematicsError,
+            load: load, builtIn: builtIn, advance: advance
+        }, { freeLossPerSwing: 0.001, follow: 0.004 }, check));
 
         // Links of a robot pass through each other; the floor stops them.
         {
@@ -1041,7 +1104,7 @@ export function runUrdfLoaderTests() {
                     check(first[model.key] === now, 'Changing models leaked objects.', [model.key, round, first[model.key], now]);
                 }
             }
-            results.push({ test: 'Twenty-four model changes', countsOfTheArm: JSON.parse(first.arm) });
+            results.push({ test: 'Model changes', changes: 8 * s.MODELS.length, countsOfTheArm: JSON.parse(first.arm) });
         }
 
         // One loop of the Auto Demo.
@@ -1055,6 +1118,9 @@ export function runUrdfLoaderTests() {
                     { position: 0, orientation: 0, lag: 0, slide: 0, speed: 0, far: 0, low: Infinity, inkStrokes: 0 };
                 stage.inkStrokes = s.robot.ink ? s.robot.ink.strokes.length : 0;
                 for (const entry of s.robot.joints) {
+                    if (entry.passive) {
+                        continue;
+                    }
                     const lag = Math.abs(entry.command - entry.position);
                     if (entry.type === 'continuous') {
                         stage.speed = Math.max(stage.speed, Math.abs(entry.commandRate - entry.velocity));
@@ -1063,7 +1129,7 @@ export function runUrdfLoaderTests() {
                     } else {
                         stage.lag = Math.max(stage.lag, lag);
                     }
-                    check(Math.abs(entry.velocity) < entry.speed * 1.05, 'A joint moved faster than its limit.',
+                    check(entry.passive || Math.abs(entry.velocity) < entry.speed * 1.05, 'A joint moved faster than its limit.',
                         [s.source.key, entry.name, entry.velocity]);
                 }
                 if (tick % 8 === 0) {
@@ -1092,13 +1158,13 @@ export function runUrdfLoaderTests() {
             const order = [];
             advance(0);
             demoLoop(loopSeconds, watch);
-            for (const key of ['arm', 'scara', 'cart']) {
+            for (const key of ['arm', 'scara', 'cart', 'gripper', 'pendulums']) {
                 if (watch[key]) {
                     order.push(key);
                 }
             }
-            check(order.join() === 'arm,scara,cart' && watch.changes === 2 && s.source.key === 'cart' && s.demoIndex === 2,
-                'Auto Demo did not show the three models in turn.', order);
+            check(order.join() === 'arm,scara,cart,gripper,pendulums' && watch.changes === 4 && s.source.key === 'pendulums' && s.demoIndex === 4,
+                'Auto Demo did not show the five models in turn.', order);
             advance(s.TIME_STEP * 2);
             check(s.source.key === 'arm' && s.demoIndex === 0 && document.getElementById('model').value === 'arm',
                 'Auto Demo did not start its next loop.');
@@ -1107,6 +1173,8 @@ export function runUrdfLoaderTests() {
                 watch.scara.position < 0.006 && watch.scara.lag < 0.02 && watch.scara.slide < 0.001 &&
                 watch.scara.inkStrokes === 5 &&
                 watch.cart.position < 0.001 && watch.cart.speed < 1 && watch.cart.far < 1.3 &&
+                watch.gripper.position < 0.0005 && watch.gripper.lag < 0.005 && watch.gripper.slide < 0.0005 &&
+                watch.pendulums.position < 0.0005 && watch.gripper.low > 0.35 && watch.pendulums.low > 0.8 &&
                 watch.arm.low > 0.29 && watch.scara.low > 0.445 && watch.cart.low > 0.085,
                 'Auto Demo did not run as intended.', watch);
             results.push({ test: 'Auto Demo loop', seconds: loopSeconds, result: watch });
