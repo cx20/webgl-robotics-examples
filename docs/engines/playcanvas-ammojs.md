@@ -195,7 +195,22 @@ or task controller.
   (Havok reported one 47.5 mm before a touch).
 - **Dual Arm Robot.** The arms sag 3.2 and 5.5 mm at rest with 200 iterations,
   and the palms part 30 mm when the grippers are pulled 60 mm apart (the test
-  allows 6 mm more than the Babylon.js one).
+  allows 6 mm more than the Babylon.js one). In stages 6 to 8 the fixed joint
+  between the last link and the tool flange is the force sensor of the wrist.
+  Bullet writes the force and the torque of a constraint into its
+  `btJointFeedback`, if it has one, and this build of Ammo does not bind that.
+  `FixedJointSensor` in `ammo-common.js` reserves the 64 bytes and writes their
+  address into the constraint. It checks the words around it first, and at
+  every reading that the address is still there, because PlayCanvas makes a new
+  constraint when a joint is changed. An empty hand of 8.829 N reads 8.829 N on
+  average. Single steps are noisy (by up to 15 N with 8 kg while the arms give
+  way); smoothed over 0.05 s the force stays within 0.9 N. `force_yielding.js`
+  is that of the Babylon.js sample byte for byte, with the same settings, and
+  the weak gravity of that sample is not needed. The contacts hold a bar less
+  well than those of Havok and PhysX: pushed at one end it creeps by 4 to 5 mm a
+  second in the fingers, and the test allows more slip (25 mm in the push
+  program, where the Babylon.js one allows 7 mm). With a virtual inertia of
+  1 kg m^2 instead of 3 a bar of 8 kg turned in the gripper of arm A.
 - **Impedance Control and Peg-in-Hole.** A torque given to a Bullet body
   reaches its joint in full (0.996 to 1.001 of it), and Bullet does not slow
   slow bodies down, so the weak gravity of the Babylon.js samples is not
@@ -455,7 +470,7 @@ The thirteen newer samples, each with its full suite (headless Chrome, WebGL 2, 
 | Cartesian Robot | 16 | The gasket was drawn within 0.07 mm of its contour; with feed-forward the circle test lags 0.03 mm; ten simulated minutes, 15 loops, no alarm |
 | Stewart Platform | 16 | The ride stays within 0.10 mm; the ball is led round its circle within 9.3 mm; a free ball on 8 degrees rolls with 0.972 m/s^2 for 0.975 of a rolling sphere; ten simulated minutes, no failure |
 | LiDAR Sensor | 22 | Beams within 0.003 mm of the walls and 0.11 mm of the pillar; the normal lap took 47.6 s, with the odometry 338 mm off and the map 76 mm off on average; with low friction and scan matching the odometry was 5.7 m off and the corrected pose 33 mm at most |
-| Dual Arm Robot | 19 | The handover slipped 2.2 mm and the shared carry 2.8 mm; one arm alone, a weak grip and the late arm fail as they should |
+| Dual Arm Robot | 24 | The handover slipped 2.2 mm and the shared carry 2.8 mm; giving way cuts the slip of the pull from 14.0 to 2.7 mm and that behind an arm that is 0.3 s late from 42.1 to 27.5 mm, and 20 N on a spring of 200 N/m move the hands by 100.0 mm; one arm alone, a weak grip and the late arm fail as they should |
 | RRT Motion Planning | 17 | 1500 poses for each scene: the model is never less careful than Ammo; the three planned runs end 3 to 5 mm from the goal without a touch |
 | Impedance Control | 20 | A free pendulum swings with 1.2865 s for 1.2862 s; the plate is pressed with 14.57 N by a soft spring and 82.31 N by a stiff one |
 | Peg-in-Hole | 19 | From 6 mm off the peg goes in with 9.95 N at most; the search finds the hole 0.26 mm off; 20 more tries all went in, with 11.1 N at most |

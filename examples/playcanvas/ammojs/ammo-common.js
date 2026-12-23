@@ -157,6 +157,60 @@ export function hasTwoFrictionDirections(app) {
     return (Ammo.HEAP32[(Ammo.getPointer(info) >> 2) + 16] & SOLVER_USE_2_FRICTION_DIRECTIONS) !== 0;
 }
 
+// A fixed joint as a six-axis force sensor. Bullet writes what a constraint
+// passed on in a step into the btJointFeedback of the constraint, if it has
+// one: 4 vectors of 4 words, the force and the torque on body A and those on
+// body B, in world axes, each torque about the centre of its body. This build
+// of Ammo binds neither the structure nor its setter, so a block of the same
+// 64 bytes is reserved with a btTransform, and its address is written into
+// word 11 of the constraint. That these words are where they are expected is
+// checked with what is known of a fixed joint.
+const FIXED_CONSTRAINT = 11;
+const CONSTRAINT_WORDS = { type: 1, bodyA: 7, bodyB: 8, drawSize: 10, feedback: 11 };
+
+export class FixedJointSensor {
+    // The block is kept for as long as the page is open: connect() can be
+    // called again for the joint of a new world.
+    constructor() {
+        this.block = Ammo.getPointer(new Ammo.btTransform());
+        this.joint = null;
+    }
+
+    word() {
+        return Ammo.getPointer(this.joint.constraint) >> 2;
+    }
+
+    connect(entity) {
+        this.joint = entity.joint;
+        const words = this.word();
+        const at = CONSTRAINT_WORDS;
+        const body = function (other) { return Ammo.getPointer(other.rigidbody.body); };
+        if (Ammo.HEAP32[words + at.type] !== FIXED_CONSTRAINT ||
+            Ammo.HEAP32[words + at.bodyA] !== body(this.joint.entityA) ||
+            Ammo.HEAP32[words + at.bodyB] !== body(this.joint.entityB) ||
+            Math.abs(Ammo.HEAPF32[words + at.drawSize] - 0.3) > 1e-6 || Ammo.HEAP32[words + at.feedback] !== 0) {
+            throw new Error('The joints of this build of Ammo are not laid out as the sample expects them.');
+        }
+        Ammo.HEAPF32.fill(0, this.block >> 2, (this.block >> 2) + 16);
+        Ammo.HEAP32[words + at.feedback] = this.block;
+    }
+
+    // What the joint put on its body A in the last step: the force (N) and the
+    // moment about the centre of that body (N m). PlayCanvas makes a new
+    // constraint when a joint is changed, and that one has no sensor.
+    read() {
+        if (Ammo.HEAP32[this.word() + CONSTRAINT_WORDS.feedback] !== this.block) {
+            throw new Error('The force sensor of the joint is not connected.');
+        }
+        const values = Ammo.HEAPF32;
+        const at = this.block >> 2;
+        return {
+            force: new pc.Vec3(values[at], values[at + 1], values[at + 2]),
+            moment: new pc.Vec3(values[at + 4], values[at + 5], values[at + 6])
+        };
+    }
+}
+
 export function createBoxBody(app, root, options) {
     const entity = new pc.Entity(options.name);
     entity.setPosition(options.position);

@@ -74,7 +74,7 @@ The name of a sample leads to its page, with what it does, how it is built, what
 - **[Cartesian Robot](docs/samples/cartesian_robot.md)**: A gantry with three linear axes runs a program in G-code and draws its path on a plate.
 - **[Stewart Platform](docs/samples/stewart_platform.md)**: A plate on six legs that change their length moves in all six freedoms, and leads a ball that rolls on it.
 - **[LiDAR Sensor](docs/samples/lidar_sensor.md)**: A mobile robot with a turning LiDAR draws a map of a hall while it drives, and finds its way around obstacles from that map alone. With scan matching it corrects its own pose, also where the wheels slip.
-- **[Dual Arm Robot](docs/samples/dual_arm_robot.md)**: Two arms hand a baton from one to the other in the air, and carry a bar together.
+- **[Dual Arm Robot](docs/samples/dual_arm_robot.md)**: Two arms hand a baton from one to the other in the air, and carry a bar together. With Havok, PhysX and Ammo.js they also feel forces in their wrists and give way to them.
 - **[RRT Motion Planning](docs/samples/rrt_motion_planning.md)**: The arm brings its hand past a wall, through a window and into a shelf, along a path that RRT-Connect finds in the space of its joint angles.
 - **[Impedance Control](docs/samples/impedance_control.md)**: The arm is driven by joint torques that make its tool behave like a mass on a spring and a damper: it gives way to a push, and it presses on a plate with the force that the spring sets.
 - **[Peg-in-Hole](docs/samples/peg_in_hole.md)**: The arm puts a peg into a hole that leaves 0.5 mm of room, although it is never exactly over it: a chamfer, a virtual spring, a search by touch and a soft wrist get the peg in.

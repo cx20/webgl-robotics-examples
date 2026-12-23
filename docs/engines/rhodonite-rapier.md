@@ -137,6 +137,12 @@ place.
   iterations, 10.53 and 11.26 mm with the current 32 x 12, and 8.6 and 6.7 mm with 24 x 24 (Havok 1.3 mm). The test allows 20
   mm in the shared carry and in the out-of-sync runs, and 6 mm in the handover
   (Babylon.js: 4 mm). The earlier 24 x 12 setting took 1.8 to 2 ms per step.
+  This version has stages 1 to 5 only. Rapier has no function for the force of
+  a joint; it can be read from the serialized joints, but only of the last
+  substep, and that one swings with 32 x 12. In a trial with 8 x 48 a push at
+  one end turned the bar by 0.073 instead of 0.120 rad, and an arm that was
+  0.15 s late cost 42.8 mm of slip with giving way and 24.8 mm without. See
+  [why the Rapier version stops at stage 5](../samples/dual_arm_robot.md#why-the-rapier-version-stops-at-stage-5).
 - **Impedance Control and Peg-in-Hole.** The torques act on the child body of
   each impulse joint and against its parent; Rapier does not slow slow bodies
   down, so the weak gravity of the Babylon.js samples is not needed. With one

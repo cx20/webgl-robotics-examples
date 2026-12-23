@@ -1,6 +1,8 @@
 // Run from the PlayCanvas + Ammo.js Dual Arm Robot sample's browser console; no test framework or build is required.
 // Ported from the Babylon.js test; `s` is the window.sample API of the page. Poses, rotations and all
 // measured values are in the left-handed frame of the Babylon.js sample (LeftHanded math).
+import { runYieldingTests } from '../dual_arm_robot_yielding.js';
+
 export function runDualArmRobotTests() {
     const s = window.sample;
     const results = [];
@@ -557,8 +559,9 @@ export function runDualArmRobotTests() {
             results.push({ test: '30 / 60 / 144 FPS', maxDifference: frameError });
         }
 
-        // One loop of the Auto Demo: its five stages, one after the other.
+        // One loop of the Auto Demo: its eight stages, one after the other.
         {
+            const stages = s.SCENARIOS.filter(function (entry) { return entry.demo !== false; });
             s.scenario = 'handover';
             s.setDemo(true);
             s.resetSimulation();
@@ -568,8 +571,8 @@ export function runDualArmRobotTests() {
             let seconds = 0;
             let nearest = Infinity;
             let touches = 0;
-            for (let stage = 0; stage < s.SCENARIOS.length; stage++) {
-                check(s.scenario === s.SCENARIOS[stage].key && s.autoDemo && s.task.state === 'IDLE',
+            for (let stage = 0; stage < stages.length; stage++) {
+                check(s.scenario === stages[stage].key && s.autoDemo && s.task.state === 'IDLE',
                     'The Auto Demo is not at the stage that it should be at.', [stage, s.scenario, s.task.state]);
                 seconds += advance(120, function () { return s.resetPending; });
                 outcomes.push(s.task.state + (s.task.failure ? ': ' + s.task.failure : ''));
@@ -580,8 +583,8 @@ export function runDualArmRobotTests() {
                 s.setPhysicsShapes(false);
             }
             check(JSON.stringify(outcomes) === JSON.stringify(['DONE', 'DONE',
-                'FAILED: The bar turned in the grip of arm A', 'DONE', 'DONE']) &&
-                s.scenario === 'handover' && s.runs.done === 4 && s.runs.failed === 1 && s.physicsTicks === 0 &&
+                'FAILED: The bar turned in the grip of arm A', 'DONE', 'DONE', 'DONE', 'DONE', 'DONE']) &&
+                s.scenario === 'handover' && s.runs.done === 7 && s.runs.failed === 1 && s.physicsTicks === 0 &&
                 JSON.stringify(counts()) === fresh && touches === 0 && nearest > 0.3,
             'The loop of the Auto Demo did not run as it should.', [outcomes, s.scenario, s.runs, seconds, touches, nearest]);
             results.push({ test: 'Auto Demo loop', outcomes: outcomes, loopSeconds: seconds, nearestArmsMeters: nearest });
@@ -610,15 +613,28 @@ export function runDualArmRobotTests() {
             s.scenario = 'handover';
             s.setGripForce(12);
             s.setBarMass(6);
+            s.setStiffness(900);
+            s.setHandPush(1, -8);
             document.getElementById('reset').click();
             check(s.autoDemo && !s.paused && s.physicsTicks === 0 && s.shapesVisible && s.gripForce === 35 &&
-                s.barMass === 3 && s.lag === 0 && s.task.state === 'IDLE' && s.runs.done === 0 && s.runs.failed === 0 &&
+                s.barMass === 3 && s.lag === 0 &&
+                s.stiffness === 200 && s.yielding.settings.stiffness === 200 && s.handPush.every(function (v) { return v === 0; }) && s.task.state === 'IDLE' && s.runs.done === 0 && s.runs.failed === 0 &&
                 near(mass(s.objects.bar), 3, 1e-6) && s.world.enabled &&
                 document.getElementById('demo').checked && document.getElementById('shapes').checked &&
                 document.getElementById('scenario').value === 'handover' && document.getElementById('grip-force').value === '35',
             'Reset did not restore the initial state.');
             results.push({ test: 'Physics shapes and reset', bodies: bodies, counts: JSON.parse(state) });
         }
+        // The arms that give way to forces. A bar that is pushed at one end creeps in the fingers of
+        // Bullet by 4 to 5 mm a second, in the plane of the finger pads, whether the arms give way or
+        // not, and it creeps when it is turned. Hence more slip than in the other engines: the limits
+        // are those of the measured runs with some room.
+        results.push.apply(results, runYieldingTests({
+            TIME_STEP: s.TIME_STEP, layout: L, motion: M, yieldingLaw: ForceYielding, page: s,
+            resetFor: resetFor, run: run, advance: advance, wrist: s.wristReading,
+            setLag: s.setLag, setStiffness: s.setStiffness, setBarMass: s.setBarMass, setHandPush: s.setHandPush,
+            limits: { hanging: 0.001, push: 0.025, otherStiffness: 0.018, corner: 0.025, late: [0.015, 0.032], lateShare: 0.75 }
+        }, check));
         console.table(results);
         return results;
     } finally {
