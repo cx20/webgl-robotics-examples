@@ -1,9 +1,9 @@
 import * as pc from 'playcanvas';
 import {
     PLAYCANVAS_VERSION, alignFromY, configurePhysics, createApp, createBoxBody, createCylinderBody, createFixed,
-    createHinge, createShapeOverlay, destroyEntity, destroyMaterial, FixedStepLoop, loadAmmo, material,
+    createHinge, createShapeOverlay, destroyEntity, destroyMaterial, FixedJointSensor, FixedStepLoop, loadAmmo, material,
     sliderForceLimit, useTwoFrictionDirections
-} from '../ammo-common.js?v=20261202b';
+} from '../ammo-common.js?v=20261224a';
 
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
@@ -43,6 +43,8 @@ const LOST_SECONDS = 0.2;
 // A thing that has turned between the fingers by more than this (deg) is no
 // longer held as it was grasped.
 const TURN_LIMIT = 8;
+// The bar is weighed for this long (s).
+const WEIGH_SECONDS = 0.5;
 // Joint servo: velocity command = command rate + gain * angle error, executed
 // by the torque-limited motor of the Bullet hinge (deg/s in PlayCanvas).
 const JOINT_GAIN = 6;
@@ -84,6 +86,10 @@ const CONTACT_DISTANCE = 0.002;
 // Bullet does not solve such a chain fully within a step, and the arms hang
 // low by what is left over: at rest in the handover the tools were 61 / 35 mm
 // low with 25 iterations, 13.3 / 7.5 mm with 100, 5.5 / 3.2 mm with 200 and
+// The arrow of a push is this long for every newton (m), and never shorter
+// than `least` (m).
+const ARROW = { scale: 0.02, least: 0.18, head: 0.1 };
+const FACING = new pc.Quat().setFromAxisAngle(pc.Vec3.RIGHT, 90);
 // 3.1 / 1.8 mm with 300 (Havok: 8.9 / 3.5 mm). A step takes about as long with
 // 200 as with 100.
 const SOLVER_ITERATIONS = 200;
@@ -101,7 +107,16 @@ const SCENARIOS = [
     { key: 'out-of-sync', name: 'Out of sync', lag: 0.3,
         label: 'Stage 4: out of sync. Arm B follows the plan 0.3 s late.' },
     { key: 'pull-apart', name: 'Pull apart', lag: 0,
-        label: 'Stage 5: pull apart. The grippers are asked to be 60 mm farther apart than their grasps.' }
+        label: 'Stage 5: pull apart. The grippers are asked to be 60 mm farther apart than their grasps.' },
+    { key: 'pull-yield', name: 'Pull apart, giving way', lag: 0,
+        label: 'Stage 6: pull apart, giving way. The hands feel the pull and give way to it.' },
+    { key: 'late-yield', name: 'Out of sync, giving way', lag: 0.3,
+        label: 'Stage 7: out of sync, giving way. Arm B is 0.3 s late, and the hands give way to each other.' },
+    { key: 'push', name: 'Push the bar', lag: 0,
+        label: 'Stage 8: push the bar. The arms feel the push and give way like a spring.' },
+    // Not in the Auto Demo.
+    { key: 'hand', name: 'Push it yourself', lag: 0, demo: false,
+        label: 'Push it yourself: the arms hold the bar for 60 s and give way to the push of the sliders.' }
 ];
 
 const canvas = document.getElementById('c');
@@ -110,6 +125,7 @@ let device;
 let loop;
 let camera;
 let orbit;
+let overlayLayers;
 let physicsUsed = false;
 // The entity of one world: its bodies, joints and the lines of their shapes.
 let worldRoot = null;
@@ -134,11 +150,25 @@ let runs = { done: 0, failed: 0 };
 let gripForce = 35;
 let barMass = L.bar.mass;
 let lag = 0;
+// Of the spring that the bar as a whole hangs on, when it gives way (N/m).
+let stiffness = 200;
 // The pose that the plan has for the bar, and its move to the next one.
 let barPlan;
 let barMotion;
 let armsTouch;
 let stats;
+// How the arms give way to forces, the push on the bar ({ force, along }: how
+// far from the middle of the bar), and the readings while the bar is weighed.
+let yielding;
+let push = null;
+let programPush = null;
+let weighing;
+// The push that the sliders ask for (N).
+let handPush = [0, 0, 0];
+// The force sensors of the two wrists, and what is drawn of the forces; both
+// stay from world to world.
+const wristSensors = {};
+let display;
 
 function reportError(error) {
     console.error(error);
@@ -434,8 +464,9 @@ function createArm(key, angles, opening) {
             child: leftHandedView(children[index]), parentBody: parents[index], childBody: children[index],
             axis: axisVector(spec.axis), command: angles[index], commandRate: 0 };
     });
-    constraints.push(createFixed(worldRoot, { name: key + '-tool-lock', position: toPcVector(toolEnd),
-        rotation: toPcQuaternion(rotations[5]), entityA: tool, entityB: wristRoll }));
+    const wrist = createFixed(worldRoot, { name: key + '-tool-lock', position: toPcVector(toolEnd),
+        rotation: toPcQuaternion(rotations[5]), entityA: tool, entityB: wristRoll });
+    constraints.push(wrist);
     constraints.push(createFixed(worldRoot, { name: key + '-palm-lock', position: toPcVector(palmCenter),
         rotation: toPcQuaternion(rotations[5]), entityA: palm, entityB: tool }));
     // A finger slides along the X axis of the palm. Its motor drives it with a
@@ -461,7 +492,7 @@ function createArm(key, angles, opening) {
 
     return {
         key: key, side: key === 'A' ? -1 : 1, offset: offset, turn: turn,
-        joints: joints, links: links, constraints: constraints,
+        joints: joints, links: links, constraints: constraints, wrist: wrist,
         toolBody: tool, palmBody: palm, tool: leftHandedView(tool), palm: leftHandedView(palm), fingers: fingers,
         bodies: new Set(links),
         opening: opening, gripperCommand: opening, gripperRate: 0, gripperCenter: 0,
@@ -503,7 +534,9 @@ function freshStats() {
     return {
         marks: {}, bothSeconds: 0, lowestBaton: Infinity,
         barOff: { distance: 0, angle: 0 }, nearestArms: Infinity,
-        toolError: { A: 0, B: 0 }, slip: { A: 0, B: 0 }, turn: { A: 0, B: 0 }
+        toolError: { A: 0, B: 0 }, slip: { A: 0, B: 0 }, turn: { A: 0, B: 0 },
+        // The largest force that the two hands put on the bar against each other.
+        between: 0
     };
 }
 
@@ -554,6 +587,10 @@ function createWorld() {
     barMotion = null;
     armsTouch = { tick: -100000, count: 0 };
     stats = freshStats();
+    yielding = new ForceYielding.Yielding({ stiffness: stiffness });
+    push = null;
+    programPush = null;
+    weighing = null;
     arms = null;
     objects = null;
 
@@ -584,6 +621,11 @@ function createWorld() {
         A: createArm('A', startAngles('A', starts.A), M.OPEN),
         B: createArm('B', startAngles('B', starts.B), M.OPEN)
     };
+    // The joint between the last link and the hand is the sensor of the wrist.
+    for (const arm of [arms.A, arms.B]) {
+        wristSensors[arm.key] = wristSensors[arm.key] || new FixedJointSensor();
+        wristSensors[arm.key].connect(arm.wrist);
+    }
     task = new DualArmTask({ begin: beginStep, finished: stepFinished, trouble: stepTrouble,
         mark: markStep, ended: programEnded });
 }
@@ -619,7 +661,12 @@ function toBaseFrame(arm, pose) {
 // The tool pose that the commands of an arm ask for, in the scene, and the
 // points of its joints.
 function commandPose(arm) {
-    const fk = RobotKinematics.forward(commandAngles(arm));
+    return poseAt(arm, commandAngles(arm));
+}
+
+// The same for any joint angles.
+function poseAt(arm, angles) {
+    const fk = RobotKinematics.forward(angles);
     return {
         position: rotate(fk.position, arm.turn).add(arm.offset),
         rotation: arm.turn.multiply(fk.rotation),
@@ -634,6 +681,65 @@ function physicalToolPose(arm) {
         position: arm.tool.position.add(rotate(new LeftHanded.Vector3(0, 0.08, 0), rotation)),
         rotation: rotation
     };
+}
+
+// What the wrist of an arm puts on its hand: the force (N) and the moment
+// about the sensor (N m) of the last step, in the left-handed frame. Bullet
+// gives the force of the fixed joint between the last link and the hand, with
+// the moment about the middle of the tool flange. The sensor of
+// force_yielding.js is at the end of the last link, 0.08 m before it.
+function wristReading(arm) {
+    const wrench = wristSensors[arm.key].read();
+    const force = fromPcVector(wrench.force);
+    const lever = rotate(new LeftHanded.Vector3(0, 0.08, 0), arm.tool.rotationQuaternion);
+    // A moment is mirrored like the axis of a turn.
+    const moment = new LeftHanded.Vector3(-wrench.moment.x, -wrench.moment.y, wrench.moment.z).add(lever.cross(force));
+    return { force: force.asArray(), moment: moment.asArray() };
+}
+
+function plannedTools() {
+    return [arms.A, arms.B].map(function (arm) { return M.barToolPose(plannedBar(arm.lag), arm.side); });
+}
+
+// The arms feel the forces on the bar and give way to them.
+function updateYielding(dt) {
+    if (holders().length < 2) {
+        return;
+    }
+    const plans = plannedTools();
+    yielding.sense([arms.A, arms.B].map(function (arm, index) {
+        const reading = wristReading(arm);
+        return { force: reading.force, moment: reading.moment, plan: plans[index],
+            tool: poseAt(arm, arm.joints.map(getJointAngle)) };
+    }), dt);
+    if (weighing) {
+        weighing.sum += yielding.carried[1] * dt;
+        weighing.seconds += dt;
+    }
+    if (stats.marks.lifted && !stats.marks.down) {
+        stats.between = Math.max(stats.between, Math.hypot.apply(null, yielding.between.force));
+    }
+    yielding.update(dt);
+}
+
+// The push of the program, or that of the sliders. The sliders push only while
+// the bar hangs on its spring: earlier they would move it off its stands or
+// spoil its weighing.
+function pushNow() {
+    if (programPush) {
+        return programPush;
+    }
+    return yielding.whole && Math.hypot(handPush[0], handPush[1], handPush[2]) > 0 ? { force: handPush, along: 0 } : null;
+}
+
+// A push on the bar from outside.
+function applyPush() {
+    push = pushNow();
+    if (push) {
+        const bar = objects.bar;
+        const at = rotate(new LeftHanded.Vector3(push.along, 0, 0), bar.mesh.rotationQuaternion);
+        bar.body.rigidbody.applyForce(toPcVector(new LeftHanded.Vector3(push.force[0], push.force[1], push.force[2])), toPcVector(at));
+    }
 }
 
 // A straight tool line to a pose, with a quintic time law. The IK tracks it
@@ -667,7 +773,8 @@ function updateCommand(arm, dt) {
     const previous = commandAngles(arm);
     let pose = null;
     if (arm.follows) {
-        pose = toPose(M.barToolPose(plannedBar(arm.lag), arm.side));
+        pose = toPose(yielding.active ? yielding.pose(plannedTools(), arm.key === 'A' ? 0 : 1)
+            : M.barToolPose(plannedBar(arm.lag), arm.side));
         arm.followDone = !barMotion || barMotion.elapsed - arm.lag >= barMotion.duration;
     } else if (arm.motion) {
         const motion = arm.motion;
@@ -852,6 +959,25 @@ function beginStep(step) {
             // Arm B is the one that can be late.
             arm.lag = arm.key === 'B' ? lag : 0;
         }
+    } else if (step.op === 'yield') {
+        const holding = holders();
+        if (holding.length < 2) {
+            return 'The bar is not held by both arms';
+        }
+        for (const arm of holding) {
+            arm.follows = true;
+        }
+        if (step.what === 'inner') {
+            yielding.startInner();
+        } else if (step.what === 'whole') {
+            yielding.startWhole(weighing.mass);
+        } else {
+            yielding.stopWhole(1);
+        }
+    } else if (step.op === 'weigh') {
+        weighing = { sum: 0, seconds: 0, mass: 0 };
+    } else if (step.op === 'push') {
+        programPush = step.force ? { force: step.force, along: step.along } : null;
     } else if (step.op === 'expect') {
         return expectation(step.what);
     }
@@ -879,6 +1005,13 @@ function stepFinished(step) {
             }
         }
         return ready;
+    }
+    if (step.op === 'weigh') {
+        if (weighing.seconds < WEIGH_SECONDS) {
+            return false;
+        }
+        weighing.mass = weighing.sum / weighing.seconds / 9.81;
+        return true;
     }
     if (step.op === 'bar') {
         const holding = holders();
@@ -946,6 +1079,7 @@ function expectation(what) {
 }
 
 function markStep(step) {
+    const turned = objects.bar.mesh.rotationQuaternion;
     stats.marks[step.name] = {
         seconds: task.seconds,
         slip: { A: arms.A.grasp.slip, B: arms.B.grasp.slip },
@@ -953,6 +1087,11 @@ function markStep(step) {
         // How far the two grippers are apart, as Ammo.js has them.
         grippers: LeftHanded.Vector3.Distance(arms.A.palm.position, arms.B.palm.position),
         toolError: { A: arms.A.toolError, B: arms.B.toolError },
+        // How far the arms have given way, and what they feel of the bar.
+        shift: yielding.off.shift.slice(), barTurn: yielding.off.turn.slice(),
+        outside: yielding.outside.force.slice(), outsideMoment: yielding.outside.moment.slice(),
+        between: yielding.between.force.slice(),
+        barRotation: [turned.x, turned.y, turned.z, turned.w],
         baton: objects.baton.mesh.position.asArray(),
         bar: objects.bar.mesh.position.asArray()
     };
@@ -966,7 +1105,9 @@ function programEnded(state) {
             runs.failed++;
         }
     }
-    // The arms stay where they are.
+    // The arms stay where they are, and nobody pushes any more.
+    programPush = null;
+    yielding.whole = false;
     for (const arm of [arms.A, arms.B]) {
         arm.motion = null;
         arm.follows = false;
@@ -1042,6 +1183,7 @@ function control(dt) {
             barMotion = null;
         }
     }
+    updateYielding(dt);
     for (const arm of [arms.A, arms.B]) {
         updateCommand(arm, dt);
         updateServo(arm);
@@ -1056,6 +1198,7 @@ function control(dt) {
             setTimeout(nextStage, 0);
         }
     }
+    applyPush();
     physicsTicks++;
 }
 
@@ -1063,9 +1206,141 @@ function nextStage() {
     if (!resetPending) {
         return;
     }
-    const index = SCENARIOS.findIndex(function (entry) { return entry.key === scenario; });
-    scenario = SCENARIOS[(index + 1) % SCENARIOS.length].key;
+    const stages = SCENARIOS.filter(function (entry) { return entry.demo !== false; });
+    const index = stages.findIndex(function (entry) { return entry.key === scenario; });
+    scenario = stages[(index + 1) % stages.length].key;
     resetSimulation(true);
+}
+
+// A sign that turns to the camera, for a number in the scene.
+function createSign(name) {
+    const element = document.createElement('canvas');
+    element.width = 256;
+    element.height = 112;
+    const texture = new pc.Texture(device, {
+        width: 256, height: 112, format: pc.PIXELFORMAT_SRGBA8, mipmaps: false, name: name + '-texture'
+    });
+    texture.minFilter = pc.FILTER_LINEAR;
+    texture.magFilter = pc.FILTER_LINEAR;
+    texture.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+    texture.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+    const look = new pc.StandardMaterial();
+    look.diffuse = new pc.Color(0, 0, 0);
+    look.specular = new pc.Color(0, 0, 0);
+    look.emissive = new pc.Color(1, 1, 1);
+    look.emissiveMap = texture;
+    look.useLighting = false;
+    look.cull = pc.CULLFACE_NONE;
+    look.update();
+    // A plane of PlayCanvas lies in XZ and shows the top row of its texture
+    // at -Z; it is turned to the camera in updateDisplay().
+    const mesh = drawn(name, 'plane', look, overlayLayers[1]);
+    mesh.setLocalScale(0.56, 1, 0.245);
+    mesh.enabled = false;
+    app.root.addChild(mesh);
+    return { mesh: mesh, texture: texture, canvas: element, context: element.getContext('2d'), written: '' };
+}
+
+// A mesh that is only drawn, in one of the layers over the scene or in it.
+function drawn(name, type, look, layer) {
+    const entity = new pc.Entity(name);
+    const options = { type: type, material: look, castShadows: false, receiveShadows: false };
+    if (layer) {
+        options.layers = [layer.id];
+    }
+    entity.addComponent('render', options);
+    return entity;
+}
+
+// Writes a sign: a small line that says what the number is, and the number.
+function writeSign(sign, caption, value, colour) {
+    const written = caption + '|' + value + '|' + colour;
+    if (sign.written === written) {
+        return;
+    }
+    sign.written = written;
+    const context = sign.context;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, 256, 112);
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 14, 112);
+    context.fillStyle = '#44546a';
+    context.textBaseline = 'middle';
+    context.font = '26px system-ui, sans-serif';
+    context.fillText(caption, 30, 24);
+    context.fillStyle = '#191919';
+    context.font = 'bold 58px system-ui, sans-serif';
+    context.fillText(value, 30, 74);
+    sign.texture.setSource(sign.canvas);
+}
+
+// What is drawn to show the forces on the bar. None of it is a body of Ammo.js:
+// the arrow of a push, where the plan has the bar, and two signs. The arrow
+// and the signs are drawn over everything else. All of it is made once and
+// stays from world to world.
+function createDisplay() {
+    // Without lighting, like the lines of the physics shapes.
+    const blue = surface('#1d4ed8', { wireframe: true });
+    // The arrow ends on the bar and points along +Y of its node.
+    const node = new pc.Entity('push-arrow');
+    const head = drawn('push-head', 'cone', blue, overlayLayers[0]);
+    head.setLocalScale(0.09, ARROW.head, 0.09);
+    head.setLocalPosition(0, -ARROW.head / 2, 0);
+    node.addChild(head);
+    const shaft = drawn('push-shaft', 'cylinder', blue, overlayLayers[0]);
+    node.addChild(shaft);
+    node.enabled = false;
+    app.root.addChild(node);
+    const ghost = drawn('planned-bar', 'box', surface('#1d4ed8', { opacity: 0.22 }));
+    ghost.setLocalScale(L.bar.length, L.bar.height, L.bar.width);
+    ghost.enabled = false;
+    app.root.addChild(ghost);
+    return { arrow: node, shaft: shaft, ghost: ghost, pushSign: createSign('push-sign'), betweenSign: createSign('between-sign') };
+}
+
+function updateDisplay() {
+    const bar = objects.bar.mesh;
+    display.arrow.enabled = Boolean(push);
+    display.pushSign.mesh.enabled = Boolean(push);
+    if (push) {
+        const force = new LeftHanded.Vector3(push.force[0], push.force[1], push.force[2]);
+        const size = force.length();
+        const direction = force.scale(1 / size);
+        const length = Math.max(ARROW.least, size * ARROW.scale);
+        // The arrow ends on the face of the bar that is pushed.
+        const local = rotate(direction, bar.rotationQuaternion.conjugate());
+        const half = [L.bar.length / 2, L.bar.height / 2, L.bar.width / 2];
+        const reach = Math.min.apply(null, local.asArray().map(function (v, k) {
+            return Math.abs(v) < 1e-6 ? Infinity : half[k] / Math.abs(v);
+        }));
+        const tip = bar.position.add(rotate(new LeftHanded.Vector3(push.along, 0, 0), bar.rotationQuaternion))
+            .subtract(direction.scale(reach));
+        display.arrow.setPosition(toPcVector(tip));
+        display.arrow.setRotation(alignFromY(toPcVector(direction)));
+        display.shaft.setLocalScale(0.035, length - ARROW.head, 0.035);
+        display.shaft.setLocalPosition(0, -(length + ARROW.head) / 2, 0);
+        const start = toPcVector(tip.subtract(direction.scale(length)));
+        display.pushSign.mesh.setPosition(start.x, start.y + 0.26, start.z);
+        writeSign(display.pushSign, 'push', size.toFixed(0) + ' N', '#1d4ed8');
+    }
+    display.ghost.enabled = yielding.whole;
+    if (yielding.whole) {
+        const plan = plannedBar(0);
+        display.ghost.setPosition(toPcVector(plan));
+        display.ghost.setRotation(toPcQuaternion(M.barRotation(plan)));
+    }
+    const shown = holders().length === 2 && scenario !== 'carry' && scenario !== 'push' && scenario !== 'hand';
+    display.betweenSign.mesh.enabled = shown;
+    if (shown) {
+        const at = toPcVector(bar.position);
+        display.betweenSign.mesh.setPosition(at.x, at.y + 0.34, at.z);
+        const size = Math.hypot.apply(null, yielding.between.force);
+        writeSign(display.betweenSign, 'hands pull', size.toFixed(0) + ' N', size > 10 ? '#dc2626' : '#16a34a');
+    }
+    // The signs turn to the camera: a plane shows its face along its +Y.
+    for (const sign of [display.pushSign, display.betweenSign]) {
+        sign.mesh.setRotation(new pc.Quat().mul2(camera.getRotation(), FACING));
+    }
 }
 
 function millimetres(value) {
@@ -1073,6 +1348,7 @@ function millimetres(value) {
 }
 
 function updateReadouts() {
+    updateDisplay();
     const text = function (id, value) {
         document.getElementById(id).textContent = value;
     };
@@ -1095,6 +1371,13 @@ function updateReadouts() {
     text('bar-off', holders().length === 2
         ? millimetres(Math.hypot(position.x - plan.x, position.y - plan.y, position.z - plan.z)) + ' / ' +
             quaternionAngle(bar.rotationQuaternion, toQuaternion(M.barRotation(plan))).toFixed(1) + ' deg' : '--');
+    const both = holders().length === 2;
+    const newtons = function (v) { return (Math.abs(v) < 0.05 ? 0 : v).toFixed(1); };
+    text('yield-state', yielding.whole ? 'to each other and to a push' : yielding.inner ? 'to each other' : 'no');
+    text('weighed', weighing && weighing.mass ? weighing.mass.toFixed(2) + ' kg' : '--');
+    text('felt', yielding.whole && both ? yielding.outside.force.map(newtons).join(' / ') + ' N' : '--');
+    text('given', yielding.whole && both ? yielding.off.shift.map(function (v) { return newtons(v * 1000); }).join(' / ') + ' mm' : '--');
+    text('between', both ? newtons(Math.hypot.apply(null, yielding.between.force)) + ' N (most ' + newtons(stats.between) + ' N)' : '--');
     text('bar-tilt', objectTilt(objects.bar).toFixed(1) + ' deg');
     text('baton-bottom', (objectBottom(objects.baton) - L.trayHeight).toFixed(3) + ' m');
     text('both-seconds', stats.bothSeconds.toFixed(2) + ' s');
@@ -1161,6 +1444,15 @@ function setBarMass(value) {
     setMassProperties(bar, value, unitInertia(bodies.find(function (entry) { return entry.entity === bar; }).shape));
 }
 
+function setStiffness(value) {
+    stiffness = value;
+    yielding.settings.stiffness = value;
+}
+
+function setHandPush(axis, value) {
+    handPush[axis] = value;
+}
+
 function setLag(value) {
     lag = value;
 }
@@ -1194,6 +1486,8 @@ function resetSimulation(keepRuns) {
     resetPending = false;
     gripForce = 35;
     barMass = L.bar.mass;
+    stiffness = ForceYielding.defaults.stiffness;
+    handPush = [0, 0, 0];
     loop.reset();
     orbit.reset();
     createWorld();
@@ -1208,6 +1502,10 @@ function syncSliders() {
     set('grip-force', gripForce, gripForce.toFixed(0) + ' N');
     set('bar-mass', barMass, barMass.toFixed(1) + ' kg');
     set('lag', lag, lag.toFixed(2) + ' s');
+    set('stiffness', stiffness, stiffness.toFixed(0) + ' N/m');
+    ['x', 'y', 'z'].forEach(function (axis, index) {
+        set('push-' + axis, handPush[index], handPush[index].toFixed(0) + ' N');
+    });
 }
 
 function syncControls() {
@@ -1252,6 +1550,16 @@ function setupControls() {
     document.getElementById('lag').addEventListener('input', function (event) {
         setLag(Number(event.target.value));
         syncSliders();
+    });
+    document.getElementById('stiffness').addEventListener('input', function (event) {
+        setStiffness(Number(event.target.value));
+        syncSliders();
+    });
+    ['x', 'y', 'z'].forEach(function (axis, index) {
+        document.getElementById('push-' + axis).addEventListener('input', function (event) {
+            setHandPush(index, Number(event.target.value));
+            syncSliders();
+        });
     });
     document.getElementById('shapes').addEventListener('change', function (event) {
         setPhysicsShapes(event.target.checked);
@@ -1304,6 +1612,10 @@ window.sample = {
     get gripForce() { return gripForce; },
     get barMass() { return barMass; },
     get lag() { return lag; },
+    get stiffness() { return stiffness; },
+    get handPush() { return handPush; },
+    get yielding() { return yielding; },
+    get weighing() { return weighing; },
     get shapesVisible() { return shapesVisible; },
     get resetPending() { return resetPending; },
     // One tick of the controller and of Ammo.js, and whether the frames of
@@ -1332,6 +1644,9 @@ window.sample = {
     setGripForce: setGripForce,
     setBarMass: setBarMass,
     setLag: setLag,
+    setStiffness: setStiffness,
+    setHandPush: setHandPush,
+    wristReading: wristReading,
     nextStage: nextStage,
     updateReadouts: updateReadouts,
     startLoop: startLoop,
@@ -1403,9 +1718,19 @@ function setupOrbitCamera() {
 // The camera, the two lights and the grid of 1 m; they stay from world to
 // world.
 function createStage() {
+    // Two layers over the scene, each over the one before: the arrow of a push
+    // and the signs.
+    overlayLayers = ['Arrow', 'Signs'].map(function (name) {
+        const layer = new pc.Layer({ name: name, clearDepthBuffer: true });
+        app.scene.layers.push(layer);
+        return layer;
+    });
+    const layers = app.scene.layers;
     camera = new pc.Entity('camera');
     camera.addComponent('camera', {
-        clearColor: new pc.Color(0.97, 0.98, 0.99), fov: VIEW.fov / DEG, nearClip: 0.05, farClip: 100
+        clearColor: new pc.Color(0.97, 0.98, 0.99), fov: VIEW.fov / DEG, nearClip: 0.05, farClip: 100,
+        layers: [layers.getLayerByName('World').id, layers.getLayerByName('Skybox').id].concat(
+            overlayLayers.map(function (layer) { return layer.id; }))
     });
     app.root.addChild(camera);
     // The hemispheric light of the Babylon.js sample (0.7, ground 0.4) as an
@@ -1433,6 +1758,7 @@ function createStage() {
     }
     app.root.addChild(grid);
     orbit = setupOrbitCamera();
+    display = createDisplay();
 }
 
 function resizeCanvas() {

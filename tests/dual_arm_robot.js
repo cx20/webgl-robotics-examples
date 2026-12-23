@@ -1,4 +1,6 @@
 // Run from the Dual Arm Robot sample's browser console; no test framework or build is required.
+import { runYieldingTests } from './dual_arm_robot_yielding.js';
+
 export function runDualArmRobotTests() {
     const results = [];
     const L = DualArmLayout;
@@ -523,8 +525,9 @@ export function runDualArmRobotTests() {
             results.push({ test: '30 / 60 / 144 FPS', maxDifference: frameError });
         }
 
-        // One loop of the Auto Demo: its five stages, one after the other.
+        // One loop of the Auto Demo: its eight stages, one after the other.
         {
+            const stages = SCENARIOS.filter(function (entry) { return entry.demo !== false; });
             scenario = 'handover';
             setDemo(true);
             resetSimulation();
@@ -534,8 +537,8 @@ export function runDualArmRobotTests() {
             let seconds = 0;
             let nearest = Infinity;
             let touches = 0;
-            for (let stage = 0; stage < SCENARIOS.length; stage++) {
-                check(scenario === SCENARIOS[stage].key && autoDemo && task.state === 'IDLE',
+            for (let stage = 0; stage < stages.length; stage++) {
+                check(scenario === stages[stage].key && autoDemo && task.state === 'IDLE',
                     'The Auto Demo is not at the stage that it should be at.', [stage, scenario, task.state]);
                 seconds += advance(120, function () { return resetPending; });
                 outcomes.push(task.state + (task.failure ? ': ' + task.failure : ''));
@@ -546,8 +549,8 @@ export function runDualArmRobotTests() {
                 setPhysicsShapes(false);
             }
             check(JSON.stringify(outcomes) === JSON.stringify(['DONE', 'DONE',
-                'FAILED: The bar turned in the grip of arm A', 'DONE', 'DONE']) &&
-                scenario === 'handover' && runs.done === 4 && runs.failed === 1 && physicsTicks === 0 &&
+                'FAILED: The bar turned in the grip of arm A', 'DONE', 'DONE', 'DONE', 'DONE', 'DONE']) &&
+                scenario === 'handover' && runs.done === 7 && runs.failed === 1 && physicsTicks === 0 &&
                 JSON.stringify(counts()) === fresh && touches === 0 && nearest > 0.3,
             'The loop of the Auto Demo did not run as it should.', [outcomes, scenario, runs, seconds, touches, nearest]);
             results.push({ test: 'Auto Demo loop', outcomes: outcomes, loopSeconds: seconds, nearestArmsMeters: nearest });
@@ -575,8 +578,11 @@ export function runDualArmRobotTests() {
             scenario = 'handover';
             setGripForce(12);
             setBarMass(6);
+            setStiffness(900);
+            setHandPush(1, -8);
             document.getElementById('reset').click();
             check(autoDemo && !paused && physicsTicks === 0 && shapesVisible && gripForce === 35 && barMass === 3 && lag === 0 &&
+                stiffness === 200 && yielding.settings.stiffness === 200 && handPush.every(function (v) { return v === 0; }) &&
                 task.state === 'IDLE' && runs.done === 0 && runs.failed === 0 &&
                 near(objects.bar.aggregate.body.getMassProperties().mass, 3, 1e-6) &&
                 document.getElementById('demo').checked && document.getElementById('shapes').checked &&
@@ -584,6 +590,16 @@ export function runDualArmRobotTests() {
             'Reset did not restore the initial state.');
             results.push({ test: 'Physics shapes and reset', bodies: bodies, counts: JSON.parse(state) });
         }
+        // The arms that give way to forces.
+        results.push.apply(results, runYieldingTests({
+            TIME_STEP: TIME_STEP, layout: L, motion: M, yieldingLaw: ForceYielding,
+            page: {
+                get task() { return task; }, get stats() { return stats; }, get arms() { return arms; },
+                get objects() { return objects; }, get yielding() { return yielding; }, get weighing() { return weighing; }
+            },
+            resetFor: resetFor, run: run, advance: advance, wrist: wristReading,
+            setLag: setLag, setStiffness: setStiffness, setBarMass: setBarMass, setHandPush: setHandPush
+        }, check));
         console.table(results);
         return results;
     } finally {

@@ -273,12 +273,60 @@ const CooperativeMotion = (function () {
         ], putBar());
     }
 
+    // A program with the hands giving way to each other from the grip on.
+    function yielding(program) {
+        const index = program.findIndex(function (step) { return step.op === 'grip'; });
+        return program.slice(0, index + 1).concat(
+            [{ op: 'yield', what: 'inner', label: 'The hands give way to each other' }], program.slice(index + 1));
+    }
+
+    // The bar is lifted and weighed, and then the arms give way to what pushes
+    // it, along each axis and at one end.
+    function pushProgram() {
+        const push = function (force, along, label) {
+            return [
+                { op: 'push', force: force, along: along, label: label },
+                { op: 'wait', seconds: 3, label: label },
+                { op: 'mark', name: 'pushed ' + label },
+                { op: 'push', force: null, label: 'The push ends' },
+                { op: 'wait', seconds: 2.5, label: 'The bar comes back' },
+                { op: 'mark', name: 'back ' + label }
+            ];
+        };
+        return graspBar(['A', 'B']).concat([
+            { op: 'yield', what: 'inner', label: 'The hands give way to each other' },
+            { op: 'bar', to: { y: L.bar.rest.y + 0.28 }, label: 'The bar is lifted' },
+            { op: 'mark', name: 'lifted' },
+            { op: 'weigh', label: 'The wrists weigh the bar' },
+            { op: 'yield', what: 'whole', label: 'The bar gives way to a push' },
+            { op: 'wait', seconds: 1.5, label: 'The bar settles on its plan' },
+            { op: 'mark', name: 'settled' }
+        ], push([0, 0, 20], 0, 'across'), push([0, -20, 0], 0, 'down'), push([20, 0, 0], 0, 'along'),
+        push([0, 0, 12], 0.6, 'at one end'), [
+            { op: 'yield', what: 'back', label: 'The arms hold the bar firmly again' },
+            { op: 'wait', seconds: 1.2, label: 'The arms hold the bar firmly again' }
+        ], putBar());
+    }
+
+    // The same with nobody but the user to push the bar.
+    function handProgram() {
+        const program = pushProgram();
+        const from = program.findIndex(function (step) { return step.op === 'push'; });
+        const to = program.findIndex(function (step) { return step.what === 'back'; });
+        return program.slice(0, from).concat(
+            [{ op: 'wait', seconds: 60, label: 'Push the bar with the sliders' }], program.slice(to));
+    }
+
     const programs = {
         handover: handoverProgram,
         carry: carryProgram,
         'one-arm': oneArmProgram,
         'out-of-sync': carryProgram,
-        'pull-apart': pullProgram
+        'pull-apart': pullProgram,
+        push: pushProgram,
+        hand: handProgram,
+        'pull-yield': function () { return yielding(pullProgram()); },
+        'late-yield': function () { return yielding(carryProgram()); }
     };
 
     // Where the tools are when a scenario starts, and how the seeds for the

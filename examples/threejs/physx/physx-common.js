@@ -730,6 +730,30 @@ export class Articulation {
     // reports the spatial force of every inbound joint in the frame of the
     // joint, whose X axis is the joint axis.
     jointTorques() {
+        const at = this.incomingForces();
+        return this.joints.map(function (record) {
+            return at(record.child.actor.getLinkIndex(), record.prismatic ? 0 : 4);
+        });
+    }
+
+    // What the joint between a link and its parent put on the link in the
+    // last step, in world axes: the force (N) and the moment about the origin
+    // of the joint frame (N m), as THREE.Vector3. A fixed joint read like this
+    // is a six-axis force sensor.
+    incomingWrench(child) {
+        const at = this.incomingForces();
+        const index = child.actor.getLinkIndex();
+        const local = child.actor.getInboundJoint().getChildPose().q;
+        const frame = new THREE.Quaternion(local.x, local.y, local.z, local.w).premultiply(bodyPose(child).rotation);
+        const read = function (first) {
+            return new THREE.Vector3(at(index, first), at(index, first + 1), at(index, first + 2)).applyQuaternion(frame);
+        };
+        return { force: read(0), moment: read(4) };
+    }
+
+    // The spatial forces of all inbound joints in the last step, as a function
+    // of the index of a link and of the number in its PxSpatialForce.
+    incomingForces() {
         if (!this.cache) {
             this.cache = this.articulation.createCache();
             this.cacheFlags = new PhysX.PxArticulationCacheFlags(PhysX.PxArticulationCacheFlagEnum.eLINK_INCOMING_JOINT_FORCE);
@@ -738,10 +762,7 @@ export class Articulation {
         // PxSpatialForce: force, padding, torque, padding (8 floats).
         const helpers = PhysX.NativeArrayHelpers.prototype;
         const forces = helpers.voidToRealPtr(this.cache.linkIncomingJointForce);
-        return this.joints.map(function (record) {
-            const index = record.child.actor.getLinkIndex();
-            return helpers.getRealAt(forces, index * 8 + (record.prismatic ? 0 : 4));
-        });
+        return function (index, number) { return helpers.getRealAt(forces, index * 8 + number); };
     }
 
     release() {

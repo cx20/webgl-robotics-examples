@@ -50,7 +50,8 @@
   <script src="kinematics.js?v=20261203a"></script>
   <script src="inverse_kinematics.js?v=20261203a"></script>
   <script src="dual_arm_layout.js?v=20261203a"></script>
-  <script src="cooperative_motion.js?v=20261203a"></script>
+  <script src="cooperative_motion.js?v=20261224a"></script>
+  <script src="force_yielding.js?v=20261224a"></script>
   <script src="task_state_machine.js?v=20261203a"></script>
   <script type="importmap">
     {
@@ -59,15 +60,15 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261203a"></script>
+  <script type="module" src="index.js?v=20261224a"></script>
 </head>
 <body>
   <main>
-    <canvas id="c" tabindex="0" aria-label="Two robot arms hand a baton from one to the other and carry a bar together. Drag to orbit, scroll to zoom."></canvas>
+    <canvas id="c" tabindex="0" aria-label="Two robot arms hand a baton from one to the other and carry a bar together. The arms give way when the bar is pushed. Drag to orbit, scroll to zoom."></canvas>
     <div id="caption">
       <strong>Dual Arm Robot / Cooperation</strong>
       <span>PlayCanvas + Ammo.js</span>
-      <span>Handover &middot; Carrying together &middot; A closed chain of two arms</span>
+      <span>Handover &middot; Carrying together &middot; Giving way to forces</span>
     </div>
   </main>
   <aside aria-label="Dual arm robot controls">
@@ -80,6 +81,7 @@
         <li>Arm A gives a baton to arm B in the air. Arm A lets go only when the fingers of arm B have taken it.</li>
         <li>Both arms carry a bar. The motion is planned for the bar, and the two tool poses follow from it.</li>
         <li>Nothing but the friction of the fingers holds the baton and the bar. What the two arms do not do together shows as slip.</li>
+        <li>In stages 6 to 8 the arms feel the forces in their wrists. They give way to each other, and to a push on the bar.</li>
       </ol>
       <span>Auto Demo stage</span>
       <output id="demo-stage"></output>
@@ -108,6 +110,14 @@
         <div class="metric"><span>Bar tilt</span><output id="bar-tilt"></output></div>
         <div class="metric"><span>Distance between the arms</span><output id="arm-distance"></output></div>
       </section>
+      <section class="group" aria-label="Giving way">
+        <h2>Giving way</h2>
+        <div class="metric"><span>The arms give way</span><output id="yield-state"></output></div>
+        <div class="metric"><span>Hands against each other</span><output id="between"></output></div>
+        <div class="metric"><span>Bar weighed by the wrists</span><output id="weighed"></output></div>
+        <div class="metric"><span>Push felt, X / Y / Z</span><output id="felt"></output></div>
+        <div class="metric"><span>Given way, X / Y / Z</span><output id="given"></output></div>
+      </section>
       <section class="group" aria-label="Scenario">
         <h2>Scenario</h2>
         <label for="scenario">Scenario</label>
@@ -121,6 +131,14 @@
         <input id="bar-mass" type="range" min="1" max="8" step="0.5">
         <label for="lag">Arm B behind the plan by <output id="lag-value"></output></label>
         <input id="lag" type="range" min="0" max="0.6" step="0.05">
+        <label for="stiffness">Spring that holds the bar on its plan <output id="stiffness-value"></output></label>
+        <input id="stiffness" type="range" min="100" max="2000" step="50">
+        <label for="push-x">Push on the bar along X <output id="push-x-value"></output></label>
+        <input id="push-x" type="range" min="-20" max="20" step="1">
+        <label for="push-y">Push on the bar along Y (up) <output id="push-y-value"></output></label>
+        <input id="push-y" type="range" min="-20" max="20" step="1">
+        <label for="push-z">Push on the bar along Z <output id="push-z-value"></output></label>
+        <input id="push-z" type="range" min="-20" max="20" step="1">
       </section>
       <label class="toggle"><input id="demo" type="checkbox" checked> Auto Demo ON / OFF</label>
       <label class="toggle"><input id="shapes" type="checkbox" checked> Show Physics Shapes</label>
@@ -134,9 +152,11 @@
       </div>
     </fieldset>
     <p class="help">SI units: m, kg, s, N. The baton and the bar are free bodies of Ammo.js, held
-      by the friction of the fingers and by no joint. The arms are driven in position only:
-      they cannot give way to each other, so what does not agree between them is taken up by
-      the fingers sliding.</p>
+      by the friction of the fingers and by no joint. In stages 1 to 5 the arms are driven in
+      position only, so what does not agree between them is taken up by the fingers sliding.
+      From stage 6 on the forces in the two wrists move the positions that the arms are given.</p>
+    <p class="help">To push the bar yourself: Auto Demo off, scenario <b>Push it yourself</b>,
+      Run Program, and move the push sliders once the bar hangs on its spring.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>

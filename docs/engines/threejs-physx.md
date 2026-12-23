@@ -145,7 +145,22 @@ points:
   not give way under load, and a Havok motor does. Each drive gets a finite
   damping instead, calibrated on the Havok sample: the tool of arm B sits 8 mm
   off its command at rest (Havok 8.9 mm), and the arms give 36 mm in all when
-  the grippers are pulled 60 mm apart.
+  the grippers are pulled 60 mm apart. In stages 6 to 8 the fixed joint between
+  the last link and the tool flange is the force sensor of the wrist:
+  `incomingWrench()` in `physx-common.js` reads its incoming joint force and
+  turns it into world axes. An empty hand of 8.829 N reads 8.827 N, and a push
+  of 20 N on the bar is found within 0.01 N in the sum of the two wrists.
+  `force_yielding.js` is that of the Babylon.js sample byte for byte, with the
+  same settings. The weak gravity of the Babylon.js sample is not needed. With
+  a twist damper of 15 or 5 N m s/rad instead of 60 a bar of 8 kg still hangs
+  still within 0.04 mm, where Havok shakes at 15. The virtual inertia has less
+  room: with 1 kg m^2 instead of 3 arm A lost the 8 kg bar, with 1.5 it still
+  hangs still. The force of a
+  single step is noisy. The contacts of the fingers jump for one or two steps,
+  by up to 17 N with 8 kg while the arms give way and by about 3 N while they
+  do not. Smoothed over 0.05 s it stays within 1.3 N, and the bar does not
+  follow (0.02 mm). The bar goes 99.8 to 103.3 mm when the hands give way by
+  100 mm (Havok 101 to 117 mm).
 - **RRT Motion Planning.** The clearance is asked of PhysX with GJK distance
   queries (EPA for bodies that overlap). A contact event of PhysX comes within
   the contact offsets of two shapes, before they touch, so the bumper asks for
@@ -438,7 +453,7 @@ The nine newer samples, each with its full suite (headless Chrome, WebGL 2, no c
 | Cartesian Robot | 15 | The gasket was drawn within 0.008 mm of its contour; with feed-forward the circle test lags 0.03 mm (0.018 m without); ten simulated minutes, 15 loops, no alarm |
 | Stewart Platform | 16 | The ride stays within 0.03 mm and 0.04 degrees of its pose; the ball is led round its circle within 9.4 mm; a free ball rolls with 99.7% of the ideal acceleration; ten simulated minutes, no failure |
 | LiDAR Sensor | 22 | 170 849 beams within 0.01 mm of the shapes; the normal lap took 47.5 s, with the odometry 86 mm off and the map 53 mm off on average; with low friction the robot hits the wall after 61.7 s, and with scan matching it finishes the lap with the pose 40 mm off at most |
-| Dual Arm Robot | 19 | The handover took 40.7 s with 0.5 mm of slip; the bar was carried 3.4 mm and 0.16 degrees off its plan; a weak grip, one arm alone and letting go too early fail as they should |
+| Dual Arm Robot | 24 | The handover took 40.7 s with 0.5 mm of slip; the bar was carried 3.4 mm and 0.16 degrees off its plan; giving way cuts the slip behind an arm that is 0.3 s late from 47.1 to 6.1 mm, and 20 N on a spring of 200 N/m move the hands by 99.9 to 100.0 mm; a weak grip, one arm alone and letting go too early fail as they should |
 | RRT Motion Planning | 16 | The three planned runs ended without a touch; without the planner the arm touches the wall; with no way open no path is found |
 | Impedance Control | 20 | A free pendulum keeps its swing (20.47 mrad, period 1.286 s for 1.286 s); the plate is pressed with 14.57 N by a soft spring of 14.57 N and 82.36 N by a stiff one; 5 000 000 N/m makes the arm shake, as it should |
 | Peg-in-Hole | 20 | From 6 mm off the peg goes in with 11.9 N at most and drops at 0.086 m/s; the search finds the hole 0.064 mm off its axis; the soft wrist takes a leaning peg in, the stiff one jams; 20 more tries all went in |
