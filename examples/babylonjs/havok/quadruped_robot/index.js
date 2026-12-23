@@ -2,6 +2,13 @@ const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const HIP_TORQUE_DEFAULT = 90;
 const KNEE_TORQUE_DEFAULT = 70;
+// Range (deg) of the sideways axis of the hips. It has the torque of the hip.
+const SIDE_LIMIT = 35;
+// Least moment of inertia (kg m^2) of a link about its own length, when the hip
+// has two axes. It stands for the rotors of the geared motors in the leg. With
+// that of the thin cylinder alone (0.0009) the leg shook about its length at up
+// to 15 rad/s, and the foot was up to 0.4 m off its place.
+const SIDE_LINK_INERTIA = 0.01;
 const HIP_TORQUE_LOW = 4;
 const KNEE_TORQUE_LOW = 3;
 const BODY_MASS = 6;
@@ -26,6 +33,7 @@ const JOINT_MAX_SPEED = 8;
 // The constraint's positive ANGULAR_X rotation is opposite to the joint angle
 // convention used by QuadrupedKinematics.
 const MOTOR_SIGN = -1;
+const SIDE_SIGN = 1;
 const CONTACT_HOLD_TICKS = 4;
 const SLIP_SPEED_THRESHOLD = 0.03;
 const COLOR = ['#387ace', '#e89538', '#20a69a', '#d14f7f'];
@@ -45,7 +53,13 @@ const balance = QuadrupedBalance.create({
     legs: QuadrupedKinematics.legs,
     masses: { upper: UPPER_MASS, lower: LOWER_MASS, foot: FOOT_MASS }
 });
-// 'control' (no guide), 'none' (no guide, no control) or 'guide'.
+// Capture steps and recovery with the sideways hips; see quadruped-footsteps.js.
+const footsteps = QuadrupedFootsteps.create({
+    geometry: QuadrupedKinematics.geometry, legs: QuadrupedKinematics.legs
+});
+const pushes = QuadrupedPushes.create();
+// 'control' (no guide, twelve joints), 'locked' (the same control without
+// sideways hips), 'none' (no guide, no control) or 'guide'.
 let balanceMode = document.getElementById('balance').value;
 let stride = NORMAL_GAIT.stride;
 let stepHeight = STEP_HEIGHT_DEFAULT;
@@ -56,8 +70,12 @@ let scenario = 'normal';
 let autoDemo = true;
 let footTargets = [];
 let bodyMarker;
+let captureMarker;
 let bodyTrail;
 let physicsTicks = 0;
+// Way (m) along +Z during recoveries. It is no part of the walk.
+let pushedDistance = 0;
+let lastForward = 0;
 
 function reportError(error) {
     console.error(error);
@@ -185,6 +203,15 @@ function setBodyMass(body, mass) {
     body.setMassProperties(properties);
 }
 
+function stiffenLink(body) {
+    const properties = body.getMassProperties();
+    const inertia = properties.inertia;
+    // Havok takes the moments of inertia for a mass of 1.
+    properties.inertia = new BABYLON.Vector3(inertia.x,
+        Math.max(inertia.y, SIDE_LINK_INERTIA / properties.mass), inertia.z);
+    body.setMassProperties(properties);
+}
+
 function createCylinderLink(name, start, end, diameter, mass, color, currentScene, shadow) {
     const direction = end.subtract(start);
     const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {
@@ -208,7 +235,7 @@ function createCylinderLink(name, start, end, diameter, mass, color, currentScen
 }
 
 function createMotorConstraint(
-    parent, child, pivot, minAngle, maxAngle, homeAngle, maxForce, currentScene) {
+    parent, child, pivot, minAngle, maxAngle, homeAngle, maxForce, currentScene, sideways) {
     // The constraint angle is zero in the home pose it is created in.
     const limitA = MOTOR_SIGN * (minAngle - homeAngle) * DEG;
     const limitB = MOTOR_SIGN * (maxAngle - homeAngle) * DEG;
@@ -232,13 +259,22 @@ function createMotorConstraint(
             maxLimit: Math.max(limitA, limitB)
         },
         { axis: A.ANGULAR_Y, minLimit: 0, maxLimit: 0 },
-        { axis: A.ANGULAR_Z, minLimit: 0, maxLimit: 0 }
+        {
+            axis: A.ANGULAR_Z,
+            minLimit: sideways ? -SIDE_LIMIT * DEG : 0,
+            maxLimit: sideways ? SIDE_LIMIT * DEG : 0
+        }
     ], currentScene);
     parent.physicsBody.addConstraint(child.physicsBody, constraint);
     constraint.isCollisionsEnabled = false;
     constraint.setAxisMotorType(A.ANGULAR_X, BABYLON.PhysicsConstraintMotorType.VELOCITY);
     constraint.setAxisMotorMaxForce(A.ANGULAR_X, maxForce);
     constraint.setAxisMotorTarget(A.ANGULAR_X, 0);
+    if (sideways) {
+        constraint.setAxisMotorType(A.ANGULAR_Z, BABYLON.PhysicsConstraintMotorType.VELOCITY);
+        constraint.setAxisMotorMaxForce(A.ANGULAR_Z, maxForce);
+        constraint.setAxisMotorTarget(A.ANGULAR_Z, 0);
+    }
     return {
         constraint,
         motorAxis: A.ANGULAR_X,
@@ -254,6 +290,7 @@ function createQuadruped(currentScene, shadow, surfaces) {
     const constraints = [];
     const legs = [];
     const jointAxes = [];
+    const sideways = balanceMode === 'control';
     const chassis = BABYLON.MeshBuilder.CreateBox('quadruped-body', {
         width: 0.86, height: 0.24, depth: 1.10
     }, currentScene);
@@ -287,15 +324,28 @@ function createQuadruped(currentScene, shadow, surfaces) {
         const lower = createCylinderLink(
             spec.name.toLowerCase().replace(' ', '-') + '-lower',
             kneePoint, footPoint, 0.09, LOWER_MASS, COLOR[index], currentScene, shadow);
+        if (sideways) {
+            stiffenLink(upper.aggregate.body);
+            stiffenLink(lower.aggregate.body);
+        }
         aggregates.push(upper.aggregate, lower.aggregate);
         const hip = createMotorConstraint(
             chassis, upper.mesh, hipPoint, -75, 35, home.hip,
-            scenario === 'low-torque' ? HIP_TORQUE_LOW : HIP_TORQUE_DEFAULT, currentScene);
+            scenario === 'low-torque' ? HIP_TORQUE_LOW : HIP_TORQUE_DEFAULT, currentScene, sideways);
         const knee = createMotorConstraint(
             upper.mesh, lower.mesh, kneePoint, 10, 145, home.knee,
             scenario === 'low-torque' ? KNEE_TORQUE_LOW : KNEE_TORQUE_DEFAULT, currentScene);
         hip.type = 'hip';
         knee.type = 'knee';
+        // The second motor of the same constraint. Its axis belongs to the body.
+        const side = sideways ? {
+            constraint: hip.constraint,
+            motorAxis: BABYLON.PhysicsConstraintAxis.ANGULAR_Z,
+            torque: hip.torque,
+            minAngle: -SIDE_LIMIT,
+            maxAngle: SIDE_LIMIT,
+            lastTarget: 0
+        } : null;
         constraints.push(hip.constraint, knee.constraint);
         // A ball foot keeps the contact point independent of the shank angle.
         const foot = BABYLON.MeshBuilder.CreateSphere(spec.name.toLowerCase().replace(' ', '-') + '-foot', {
@@ -354,6 +404,19 @@ function createQuadruped(currentScene, shadow, surfaces) {
         targetMarker.material = material('foot-target-material-' + index, '#8b5cf6', currentScene);
         targetMarker.isPickable = false;
         jointAxes.push(hipAxis);
+        if (sideways) {
+            const sideAxis = BABYLON.MeshBuilder.CreateLines('side-axis-' + index, {
+                points: [
+                    new BABYLON.Vector3(0, 0, -0.16),
+                    new BABYLON.Vector3(0, 0, 0.16)
+                ]
+            }, currentScene);
+            sideAxis.parent = chassis;
+            sideAxis.position.copyFrom(hipAxis.position);
+            sideAxis.color = hipAxis.color;
+            sideAxis.isPickable = false;
+            jointAxes.push(sideAxis);
+        }
         legs.push({
             index: index,
             spec: spec,
@@ -363,6 +426,7 @@ function createQuadruped(currentScene, shadow, surfaces) {
             foot: foot,
             hipMotor: hip,
             kneeMotor: knee,
+            sideMotor: side,
             upperAggregate: upper.aggregate,
             lowerAggregate: lower.aggregate,
             footAggregate: footAggregate,
@@ -372,6 +436,7 @@ function createQuadruped(currentScene, shadow, surfaces) {
             targetFoot: footPoint.clone(),
             targetHip: home.hip,
             targetKnee: home.knee,
+            targetSide: 0,
             phase: 0,
             contactExpected: true
         });
@@ -521,6 +586,12 @@ function createScene() {
     }, currentScene);
     bodyMarker.material = material('body-com-material', '#8b5cf6', currentScene);
     bodyMarker.isPickable = false;
+    captureMarker = BABYLON.MeshBuilder.CreateSphere('capture-marker', {
+        diameter: 0.09, segments: 16
+    }, currentScene);
+    captureMarker.material = material('capture-material', '#facc15', currentScene);
+    captureMarker.isPickable = false;
+    captureMarker.setEnabled(balanceMode === 'control');
     bodyTrail = createTrail('body-trail', 0.012, 360, '#8b5cf6', currentScene);
     task = new QuadrupedTask({ enter: enterTaskState });
     task.reset(scenario);
@@ -539,11 +610,27 @@ function linkAngle(mesh, reference) {
 // Hip angle is measured against the body and knee angle against the upper
 // link, which are the same pairs of bodies the motors act between.
 function getJointAngle(leg, type) {
+    if (leg.sideMotor) {
+        return sidewaysLegAngles(leg)[type];
+    }
     const hip = linkAngle(leg.upper, robot.chassis);
     if (type === 'hip') {
         return hip;
     }
     return wrapAngle(linkAngle(leg.lower, robot.chassis) - hip);
+}
+
+// With the sideways axis the leg turns about the Z axis of the body and then
+// bends in its own plane.
+function sidewaysLegAngles(leg) {
+    const toBody = robot.chassis.rotationQuaternion.conjugate();
+    const upper = rotate(rotate(BABYLON.Axis.Y, leg.upper.rotationQuaternion), toBody);
+    const lower = rotate(rotate(BABYLON.Axis.Y, leg.lower.rotationQuaternion), toBody);
+    const side = Math.atan2(upper.x, -upper.y);
+    const down = Math.hypot(upper.x, upper.y);
+    const hip = Math.atan2(upper.z, down) / DEG;
+    const lowerDown = lower.x * Math.sin(side) - lower.y * Math.cos(side);
+    return { side: side / DEG, hip: hip, knee: wrapAngle(Math.atan2(lower.z, lowerDown) / DEG - hip) };
 }
 
 function wrapAngle(value) {
@@ -558,35 +645,56 @@ function setJointTarget(joint, measured, target, dt) {
     const velocity = BABYLON.Scalar.Clamp(
         feedForward + JOINT_GAIN * error, -JOINT_MAX_SPEED, JOINT_MAX_SPEED);
     joint.constraint.setAxisMotorMaxForce(joint.motorAxis, joint.torque);
-    joint.constraint.setAxisMotorTarget(joint.motorAxis, MOTOR_SIGN * velocity);
+    joint.constraint.setAxisMotorTarget(joint.motorAxis,
+        (joint.motorAxis === BABYLON.PhysicsConstraintAxis.ANGULAR_Z ? SIDE_SIGN : MOTOR_SIGN) * velocity);
 }
 
 function updateFootTargets(dt) {
-    const targets = gaitGenerator.update(dt, {
+    const sideways = balanceMode === 'control';
+    const balanced = sideways || balanceMode === 'locked';
+    if (sideways && footsteps.state.restart) {
+        gaitGenerator.rest();
+        balance.rest();
+    }
+    const targets = gaitGenerator.update(sideways ? dt * footsteps.state.rate : dt, {
         gait: gait,
         stride: stride,
         lift: stepHeight,
         frequency: gaitFrequency,
-        trotDuty: balanceMode === 'control'
+        trotDuty: balanced
             ? balance.trotDuty(QuadrupedGait.patterns.trot, gaitFrequency) : undefined
     });
-    if (balanceMode === 'control') {
+    if (balanced) {
+        balance.settings.steer = sideways ? 0 : QuadrupedBalance.defaults.steer;
         balance.update(dt, targets, gaitGenerator.state,
             QuadrupedGait.patterns[gaitGenerator.state.gait], stride, gaitFrequency, {
                 mass: BODY_MASS + payloadMass,
                 x: robot.chassis.position.x,
                 rotation: robot.chassis.rotationQuaternion,
-                angularVelocity: robot.chassisAggregate.body.getAngularVelocity()
+                angularVelocity: robot.chassisAggregate.body.getAngularVelocity(),
+                level: sideways && footsteps.state.recovering ? 1 : 0
+            });
+    }
+    if (sideways) {
+        footsteps.update(dt, targets, gaitGenerator.state,
+            QuadrupedGait.patterns[gaitGenerator.state.gait], gaitFrequency, balance.state, {
+                x: robot.chassis.position.x,
+                attitude: QuadrupedBalance.attitude(robot.chassis.rotationQuaternion),
+                turnRate: robot.chassisAggregate.body.getAngularVelocity().y,
+                contacts: robot.legs.map(function (leg) { return physicsTicks - leg.lastContactTick <= 1; }),
+                centre: centerOfMassMotion()
             });
     }
     const geometry = QuadrupedKinematics.geometry;
     robot.legs.forEach(function (leg, index) {
         const target = targets[index];
         const relativeY = geometry.footHeight - geometry.hipHeight + target.lift;
-        const ik = QuadrupedKinematics.inverse(target.relativeZ, relativeY);
+        const relativeX = leg.sideMotor && target.relativeX || 0;
+        const ik = QuadrupedKinematics.inverseSideways(relativeX, target.relativeZ, relativeY);
         if (ik.reachable) {
             leg.targetHip = ik.hip;
             leg.targetKnee = ik.knee;
+            leg.targetSide = ik.side;
         }
         leg.phase = target.phase;
         leg.contactExpected = target.contactExpected;
@@ -596,7 +704,7 @@ function updateFootTargets(dt) {
             leg.spec.z * geometry.hipZ),
         robot.chassis.rotationQuaternion));
         footTargets[index] = hipWorld.add(rotate(new BABYLON.Vector3(
-            0, relativeY, target.relativeZ), robot.chassis.rotationQuaternion));
+            relativeX, relativeY, target.relativeZ), robot.chassis.rotationQuaternion));
         leg.targetFoot = footTargets[index].clone();
         leg.targetMarker.position.copyFrom(leg.targetFoot);
     });
@@ -606,10 +714,17 @@ function updatePhysics(dt) {
     for (const leg of robot.legs) {
         leg.contact = physicsTicks - leg.lastContactTick <= CONTACT_HOLD_TICKS;
     }
+    const push = pushes.impulse(dt, task, scenario === 'pushed' ? QuadrupedPushes.planned : null);
+    if (push) {
+        robot.chassisAggregate.body.applyImpulse(new BABYLON.Vector3(push.x, 0, push.z), robot.chassis.position);
+    }
     updateFootTargets(dt);
     for (const leg of robot.legs) {
         setJointTarget(leg.hipMotor, getJointAngle(leg, 'hip'), leg.targetHip, dt);
         setJointTarget(leg.kneeMotor, getJointAngle(leg, 'knee'), leg.targetKnee, dt);
+        if (leg.sideMotor) {
+            setJointTarget(leg.sideMotor, getJointAngle(leg, 'side'), leg.targetSide, dt);
+        }
         if (leg.contact && leg.contactExpected) {
             const velocity = leg.footAggregate.body.getLinearVelocity();
             const speed = Math.hypot(velocity.x, velocity.z);
@@ -622,10 +737,14 @@ function updatePhysics(dt) {
         const bodySpeed = robot.chassisAggregate.body.getLinearVelocity().length();
         const height = robot.chassis.position.y;
         const attitude = QuadrupedBalance.attitude(robot.chassis.rotationQuaternion);
+        if (footsteps.state.recovering) {
+            pushedDistance += robot.chassis.position.z - lastForward;
+        }
+        lastForward = robot.chassis.position.z;
         task.update(dt, {
             contacts: robot.legs.filter(function (leg) { return leg.contact; }).length,
             bodySpeed: bodySpeed,
-            forwardDistance: robot.chassis.position.z,
+            forwardDistance: robot.chassis.position.z - pushedDistance,
             commandedDistance: gaitGenerator.state.commandedDistance,
             slipDistance: slipDistance,
             gaitSettled: gaitGenerator.state.gait === 'stand' && gaitGenerator.state.settled,
@@ -665,6 +784,28 @@ function centerOfMass() {
     center.x /= total;
     center.z /= total;
     return center;
+}
+
+// Centre of mass seen from the middle of the body, and its velocity.
+function centerOfMassMotion() {
+    const center = centerOfMass();
+    const result = { x: center.x - robot.chassis.position.x, z: center.z - robot.chassis.position.z, vx: 0, vz: 0 };
+    let total = 0;
+    function add(body, mass) {
+        const velocity = body.getLinearVelocity();
+        result.vx += velocity.x * mass;
+        result.vz += velocity.z * mass;
+        total += mass;
+    }
+    add(robot.chassisAggregate.body, BODY_MASS + payloadMass);
+    for (const leg of robot.legs) {
+        add(leg.upperAggregate.body, UPPER_MASS);
+        add(leg.lowerAggregate.body, LOWER_MASS);
+        add(leg.footAggregate.body, FOOT_MASS);
+    }
+    result.vx /= total;
+    result.vz /= total;
+    return result;
 }
 
 // Signed distance from the centre of mass to the edge of the support polygon:
@@ -709,6 +850,9 @@ function updateReadouts() {
     const center = centerOfMass();
     bodyMarker.position.set(center.x, 0.03, center.z);
     extendTrail(bodyTrail, robot.chassis.position);
+    captureMarker.position.set(robot.chassis.position.x + footsteps.state.capture.x, 0.03,
+        robot.chassis.position.z + footsteps.state.capture.z);
+    camera.target.x += (robot.chassis.position.x - camera.target.x) * 0.05;
     camera.target.z += (robot.chassis.position.z - camera.target.z) * 0.05;
     const euler = robot.chassis.rotationQuaternion.toEulerAngles();
     const contacts = robot.legs.filter(function (leg) { return leg.contact; }).length;
@@ -726,6 +870,12 @@ function updateReadouts() {
     const margin = supportMargin();
     document.getElementById('support-margin').textContent =
         Number.isFinite(margin) ? (margin * 1000).toFixed(0) + ' mm' : '--';
+    const steps = footsteps.state;
+    const sideways = balanceMode === 'control';
+    document.getElementById('capture-error').textContent = sideways
+        ? (steps.error.x * 1000).toFixed(0) + ' / ' + (steps.error.z * 1000).toFixed(0) + ' mm' : '--';
+    document.getElementById('recovery').textContent = sideways
+        ? (steps.recovering ? 'STEPPING / ' : 'calm / ') + steps.recoveries : '--';
     document.getElementById('foot-slip').textContent = (slipDistance * 1000).toFixed(0) + ' mm';
     document.getElementById('payload-value').textContent = payloadMass.toFixed(1) + ' kg';
     document.getElementById('hip-torque').value = robot.legs[0].hipMotor.torque;
@@ -744,7 +894,8 @@ function updateReadouts() {
             leg.contact ? 'STANCE' : leg.contactExpected ? 'NO CONTACT' : 'SWING';
         document.getElementById(name + '-angles').textContent =
             getJointAngle(leg, 'hip').toFixed(1) + ' / ' +
-            getJointAngle(leg, 'knee').toFixed(1) + ' deg';
+            getJointAngle(leg, 'knee').toFixed(1) +
+            (leg.sideMotor ? ' / ' + getJointAngle(leg, 'side').toFixed(1) : '') + ' deg';
     });
     if (task) {
         document.getElementById('task-state').textContent = task.state;
@@ -788,20 +939,26 @@ function resetSimulation() {
     gait = 'stand';
     gaitGenerator.reset();
     balance.reset();
+    footsteps.reset();
+    pushes.reset();
     balanceMode = document.getElementById('balance').value;
-    const defaults = scenario === 'normal' ? NORMAL_GAIT : SLOW_GAIT;
+    const defaults = ['normal', 'pushed'].includes(scenario) ? NORMAL_GAIT : SLOW_GAIT;
     stride = defaults.stride;
     stepHeight = STEP_HEIGHT_DEFAULT;
     gaitFrequency = defaults.frequency;
     payloadMass = scenario === 'payload' ? 4 : 0;
     slipDistance = 0;
     physicsTicks = 0;
+    pushedDistance = 0;
+    lastForward = 0;
     scene = createScene();
     syncControls();
 }
 
 function syncControls() {
     document.getElementById('scenario').value = scenario;
+    document.querySelector('#caption strong').textContent =
+        'Quadruped Robot / ' + (balanceMode === 'control' ? 12 : 8) + ' DOF';
     document.getElementById('gait').value = gait;
     document.getElementById('gravity').checked = true;
     document.getElementById('axes').checked = true;
@@ -832,10 +989,11 @@ function setupControls() {
         section.className = 'leg';
         section.innerHTML = '<h2 style="color:' + COLOR[leg.index] + '">' + leg.spec.name + '</h2>' +
             '<div class="metric"><span>Phase / mode</span><output id="leg-' + leg.index + '-phase"></output></div>' +
-            '<div class="metric"><span>Hip / knee</span><output id="leg-' + leg.index + '-angles"></output></div>' +
+            '<div class="metric"><span>Hip / knee / side</span><output id="leg-' + leg.index + '-angles"></output></div>' +
             '<div class="metric"><strong>Contact</strong><output id="leg-' + leg.index + '-contact"></output></div>';
         legContainer.appendChild(section);
     });
+    QuadrupedPushes.setup(pushes);
     document.getElementById('gait').addEventListener('change', function (event) {
         gait = event.target.value;
     });
@@ -863,6 +1021,10 @@ function setupControls() {
         robot.legs.forEach(function (leg) {
             leg.hipMotor.torque = torque;
             leg.hipMotor.constraint.setAxisMotorMaxForce(leg.hipMotor.motorAxis, torque);
+            if (leg.sideMotor) {
+                leg.sideMotor.torque = torque;
+                leg.sideMotor.constraint.setAxisMotorMaxForce(leg.sideMotor.motorAxis, torque);
+            }
         });
         document.getElementById('hip-torque-value').textContent = torque.toFixed(0) + ' N m';
     });

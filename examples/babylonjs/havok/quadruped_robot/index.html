@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Babylon.js + Havok Quadruped Robot (8 DOF)</title>
+  <title>Babylon.js + Havok Quadruped Robot (12 DOF)</title>
   <link rel="icon" href="data:,">
   <style>
     * { box-sizing: border-box; }
@@ -34,6 +34,7 @@
     select, button { cursor: pointer; }
     select { margin-bottom: 12px; }
     button:hover, select:hover { background: #e8eff8; }
+    .pushes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
     .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
     .guide ol { margin: 8px 0 0; padding-left: 18px; }
@@ -47,20 +48,21 @@
   <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.0/babylon.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@babylonjs/havok@1.3.14/lib/umd/HavokPhysics_umd.js" defer></script>
   <script src="../cdn-loader.js?v=20261128" defer></script>
-  <script src="quadruped_kinematics.js?v=20261129c" defer></script>
-  <script src="gait_controller.js?v=20261223a" defer></script>
+  <script src="quadruped_kinematics.js?v=20261224a" defer></script>
+  <script src="gait_controller.js?v=20261224a" defer></script>
   <script src="task_state_machine.js?v=20261223a" defer></script>
-  <script src="../../../quadruped-balance.js?v=20261223a" defer></script>
-  <script src="index.js?v=20261223a" defer></script>
+  <script src="../../../quadruped-balance.js?v=20261224a" defer></script>
+  <script src="../../../quadruped-footsteps.js?v=20261224a" defer></script>
+  <script src="index.js?v=20261224a" defer></script>
   <script src="../../../walking-terrain.js"></script>
 </head>
 <body>
   <main>
-    <canvas id="c" tabindex="0" aria-label="Interactive 8 DOF quadruped robot. Drag to orbit, scroll to zoom."></canvas>
+    <canvas id="c" tabindex="0" aria-label="Interactive 12 DOF quadruped robot. Drag to orbit, scroll to zoom."></canvas>
     <div id="caption">
-      <strong>Quadruped Robot / 8 DOF</strong>
+      <strong>Quadruped Robot / 12 DOF</strong>
       <span>Babylon.js + Havok Physics V2</span>
-      <span>Four legs &middot; Foot contact &middot; Crawl / Trot</span>
+      <span>Four legs &middot; Crawl / Trot &middot; Capture steps</span>
     </div>
   </main>
   <aside aria-label="Quadruped controls">
@@ -70,10 +72,11 @@
     <section class="guide" aria-label="What this demo shows">
       <strong>What this demo shows</strong>
       <ol>
-        <li>Four physical 2-link legs are driven by eight Hip/Knee velocity motors.</li>
+        <li>Four physical 2-link legs are driven by twelve velocity motors: hip, knee and a sideways axis of the hip.</li>
         <li>Crawl and Trot phase targets create stance and swing foot trajectories.</li>
         <li>Foot collisions, COM position and the support margin are compared live.</li>
         <li>The robot balances on its legs alone: the body sways over the standing feet, the legs level it, and the steps steer it.</li>
+        <li>After a push the standing feet give way and the next steps land where the body will come to rest. The yellow dot is that place, the capture point. A strong push stops the gait until the robot has caught itself.</li>
       </ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div>
       <div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
@@ -89,16 +92,29 @@
       <label for="balance">Balance</label>
       <select id="balance">
         <option value="control">Balance control, no guide</option>
+        <option value="locked">Eight joints, no capture steps</option>
         <option value="none">No control, no guide</option>
         <option value="guide">Planar balance guide</option>
       </select>
       <label for="scenario">Scenario</label>
       <select id="scenario">
         <option value="normal">Normal: Crawl then Trot</option>
+        <option value="pushed">Pushed: 24 N&middot;s to each side</option>
         <option value="payload">Payload: 4 kg</option>
         <option value="low-friction">Failure: low foot friction</option>
         <option value="low-torque">Failure: low joint torque</option>
       </select>
+      <section class="kinematics" aria-label="Pushes">
+        <h2>Push the body for 0.1 s</h2>
+        <label for="push-strength">Strength <output id="push-value"></output></label>
+        <input id="push-strength" type="range" min="4" max="28" step="2" value="16">
+        <div class="pushes">
+          <button type="button" data-push="-1,0">Left</button>
+          <button type="button" data-push="1,0">Right</button>
+          <button type="button" data-push="0,1">Forward</button>
+          <button type="button" data-push="0,-1">Back</button>
+        </div>
+      </section>
       <label for="gait">Gait</label>
       <select id="gait">
         <option value="stand">Stand</option>
@@ -129,6 +145,8 @@
         <div class="metric"><span>Body speed</span><output id="body-speed"></output></div>
         <div class="metric"><span>Foot contacts</span><output id="contact-count"></output></div>
         <div class="metric"><span>Support margin</span><output id="support-margin"></output></div>
+        <div class="metric"><span>Capture error X / Z</span><output id="capture-error"></output></div>
+        <div class="metric"><span>Recovery / count</span><output id="recovery"></output></div>
         <div class="metric"><span>Stance foot slip</span><output id="foot-slip"></output></div>
         <div class="metric"><span>Gait phase</span><output id="gait-phase"></output></div>
       </section>
@@ -148,7 +166,7 @@
     <p class="help">SI units: m, kg, s, rad, N&middot;m. Four 2-link legs run from analytic
       foot IK through torque-limited Havok joint motors. No guide
       holds the body: the balance control only moves the foot targets. Choose
-      Balance to walk without that control, or on a guide that locks roll, yaw
+      Balance to walk with eight joints and without capture steps, without any control, or on a guide that locks roll, yaw
       and lateral drift. Mesh transforms are not used to animate walking.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>

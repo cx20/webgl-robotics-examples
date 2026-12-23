@@ -137,6 +137,13 @@ const QuadrupedBalance = (function () {
             pathKey = '';
         }
 
+        // Ends the sway at once, as before the start of a walk. The caller keeps
+        // the feet where they are.
+        function rest() {
+            state.blend = state.sway = state.center = state.change = 0;
+            pathKey = '';
+        }
+
         // The part of the cycle that a foot of the trot stands on the ground.
         function trotDuty(pattern, frequency) {
             return Math.max(pattern.duty, 1 - settings.diagonalSeconds * frequency);
@@ -172,7 +179,8 @@ const QuadrupedBalance = (function () {
 
         // Changes the targets of the gait generator in place.
         // gait: state of the gait generator; pattern: its gait pattern;
-        // body: { mass, x, rotation, angularVelocity } of the chassis.
+        // body: { mass, x, rotation, angularVelocity } of the chassis, and
+        // optionally `level`, the least part (0 to 1) of the levelling.
         function update(dt, targets, gait, pattern, stride, frequency, body) {
             const tilt = attitude(body.rotation);
             const spin = body.angularVelocity;
@@ -191,6 +199,7 @@ const QuadrupedBalance = (function () {
             const walking = Boolean(pattern) && !(gait.settled && gait.scale === 0);
             state.blend = Math.min(1, Math.max(0, state.blend + (walking ? dt : -dt) / settings.blendSeconds));
             const blend = state.blend * state.blend * (3 - 2 * state.blend);
+            const levelling = Math.max(blend, body.level || 0);
             if (walking) {
                 const key = gait.gait + gait.duty;
                 if (key !== planKey) {
@@ -233,13 +242,13 @@ const QuadrupedBalance = (function () {
                 const height = corner.x * state.roll - corner.z * state.pitch;
                 const rate = corner.x * state.rollRate - corner.z * state.pitchRate;
                 target.relativeZ -= blend * state.sway;
-                target.lift += blend * clamp(settings.level * height + settings.levelRate * rate, settings.levelLimit);
+                target.lift += levelling * clamp(settings.level * height + settings.levelRate * rate, settings.levelLimit);
             });
             return targets;
         }
 
         reset();
-        return { settings: settings, state: state, reset: reset, trotDuty: trotDuty, update: update };
+        return { settings: settings, state: state, reset: reset, rest: rest, trotDuty: trotDuty, update: update };
     }
 
     return { create: create, attitude: attitude, defaults: defaults };

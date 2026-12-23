@@ -1,6 +1,6 @@
-# Quadruped Robot (8 DOF)
+# Quadruped Robot
 
-[<img src="../../assets/screenshot/quadruped_robot.jpg" width="480" alt="Quadruped Robot (8 DOF)">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/)
+[<img src="../../assets/screenshot/quadruped_robot.jpg" width="480" alt="Quadruped Robot">](https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/quadruped_robot/)
 
 | Stack | Live sample | Source | Test |
 |:--|:--|:--|:--|
@@ -8,6 +8,10 @@
 | three.js + PhysX ([notes](../engines/threejs-physx.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/threejs/physx/quadruped_robot/) | [`examples/threejs/physx/quadruped_robot/`](../../examples/threejs/physx/quadruped_robot/) | [`tests/threejs-physx/quadruped_robot.js`](../../tests/threejs-physx/quadruped_robot.js) |
 | PlayCanvas + Ammo.js ([notes](../engines/playcanvas-ammojs.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/playcanvas/ammojs/quadruped_robot/) | [`examples/playcanvas/ammojs/quadruped_robot/`](../../examples/playcanvas/ammojs/quadruped_robot/) | [`tests/playcanvas-ammojs/quadruped_robot.js`](../../tests/playcanvas-ammojs/quadruped_robot.js) |
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) | [`examples/rhodonite/rapier/quadruped_robot/`](../../examples/rhodonite/rapier/quadruped_robot/) | [`tests/rhodonite-rapier/quadruped_robot.js`](../../tests/rhodonite-rapier/quadruped_robot.js) |
+
+With Babylon.js + Havok the robot has twelve joints: each hip also moves its leg
+sideways. It catches itself after a push; see [Pushes](#pushes-babylonjs--havok).
+The other three stacks have eight joints so far.
 
 Choose **Terrain** to restart on a flat floor, a 4% ramp rising 40 mm,
 a 20 mm step, or eight uneven slabs between 4 and 24 mm high. The raised
@@ -17,7 +21,7 @@ All four stacks completed these courses in the normal Crawl and Trot scenario,
 without a guide.
 
 Quadruped Robot uses four physical two-link legs, with Hip and Knee velocity
-motors on every leg. Analytic foot IK converts stance/swing targets into eight
+motors on every leg. Analytic foot IK converts stance/swing targets into the
 joint commands. The robot walks toward +Z.
 
 - A stateful gait generator moves every stance foot with one shared
@@ -43,16 +47,18 @@ joint commands. The robot walks toward +Z.
 
 ## Balance without a guide
 
-**Balance** restarts the robot in one of three modes:
+**Balance** restarts the robot in one of these modes:
 
 | Mode | Guide | Control |
 |:--|:--|:--|
-| Balance control, no guide (default) | None | Sway, levelling and steering |
+| Balance control, no guide (default) | None | Sway, levelling and steering; with Havok also steps to the side and after pushes |
+| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering, as in the other stacks |
 | No control, no guide | None | The gait alone |
 | Planar balance guide | A joint locks roll, yaw and lateral drift | The gait alone |
 
-A leg has a hip and a knee joint for motion forward and back, and no joint for
-motion to the side. A foot therefore cannot step sideways to catch the body.
+With eight joints a leg has a hip and a knee joint for motion forward and back,
+and no joint for motion to the side. A foot therefore cannot step sideways to
+catch the body.
 [`quadruped-balance.js`](../../examples/quadruped-balance.js), which the four
 stacks share, uses what is left:
 
@@ -90,7 +96,8 @@ and without control):
 
 | Stack | Mode | Result | Walked | Largest tilt | Stance-foot slip | Largest heading error | Farthest off line |
 |:--|:--|:--|--:|--:|--:|--:|--:|
-| Babylon.js + Havok | Control | Success | 2.73 m | 1.5 deg | 0.74 m | 1.2 deg | 45 mm |
+| Babylon.js + Havok | Control, twelve joints | Success | 2.69 m | 1.2 deg | 0.75 m | 1.5 deg | 18 mm |
+| | Control, eight joints | Success | 2.73 m | 1.5 deg | 0.74 m | 1.2 deg | 45 mm |
 | | No control | Success | 2.64 m | 6.7 deg | 2.85 m | 10.3 deg | 211 mm |
 | three.js + PhysX | Control | Success | 2.54 m | 1.3 deg | 0.34 m | 0.4 deg | 29 mm |
 | | No control | Feet slipped during trot | 1.70 m | 6.6 deg | 1.19 m | 3.4 deg | 126 mm |
@@ -107,7 +114,10 @@ the median and 5 mm at most, and the support margin on the page is then
 negative. The other three engines did not show this.
 
 On the ramp, the step and the slabs the largest tilt was 2.7 deg and the robot
-stayed within 54 mm of its line.
+stayed within 54 mm of its line. With twelve joints (Havok) it was 1.8, 1.7 and
+3.5 deg, and 18, 20 and 56 mm. On the slabs that is worse than with eight
+joints (2.7 deg and 46 mm), and the feet slip more, 1.7 m instead of 1.2 m. On the
+step the tilt is slightly larger (1.4 deg with eight joints).
 
 The damping of the simulated body (0.12 linear, 0.35 angular) is not what keeps
 it upright: without that damping, the control walked the flat floor and the
@@ -120,8 +130,100 @@ frequency (0.2 and 1.0 Hz) did not fall in any stack. The largest tilt was
 the robot fall either; it leaned by up to 3.8 deg and left its line by up to
 0.28 m (Havok).
 
+The figures for the walks without damping and at the ends of the sliders are those
+of the robot with eight joints. With twelve joints (Havok) walks of up to 45 s at the
+ends of the sliders leaned by up to 2.9 deg and left the line by up to 0.17 m. When
+the frequency swept between 0.2 and 1.0 Hz every 4 s during a trot, the robot leaned
+by up to 4.3 deg, stopped once for a recovery and left its line by 0.29 m, against
+2.8 deg and 0.11 m with eight joints.
+
 With Ammo.js a standing robot creeps backwards by about 2 mm/s, on the guide as
 well. Without the guide it also turns by 2.7 deg in two minutes.
+
+## Pushes (Babylon.js + Havok)
+
+**Left**, **Right**, **Forward** and **Back** push the middle of the body with 4 to
+28 N s, as a constant force for 0.1 s. The robot weighs 10.8 kg, so 20 N s change
+its speed by 1.9 m/s. The scenario **Pushed: 24 N·s to each side** pushes it to
+the left during the crawl and to the right during the trot. It completes that
+walk. With eight joints it falls at the first push, with or without the steps
+described here.
+
+The yellow dot is the capture point, the place over which the robot would come
+to rest: the centre of mass plus its velocity times sqrt(height / g), here
+0.29 s. [`quadruped-footsteps.js`](../../examples/quadruped-footsteps.js) plans
+the answer. Like the balance control it only moves the foot targets.
+
+- **Giving way.** Stiff legs skid or tip the robot over. The standing feet
+  therefore let the body move on over them, all at one common speed, so that they
+  do not work against each other. The point that carries the robot moves inside
+  the feet on the floor and brakes the body.
+- **Capture steps.** A foot in the air lands at the capture point plus its usual
+  distance from the body, to the side as well as forward and back.
+- **Recovery.** After a strong push the clock of the gait stops. The robot steps
+  with diagonal pairs every 0.24 s until it is slow, level and back on its
+  heading, usually after 2 to 3 s. The last two steps bring the feet home, and
+  the walk starts from rest again. **Recovery / count** shows it.
+- **Course.** The feet also step sideways and around the body to hold the line and
+  the heading. This replaces the steering by steps of different length.
+
+The table counts the robots that were still up, on their heading and no longer
+stepping 8 s after one push: twelve directions at four times, while standing, in
+the crawl and in the trot, 144 pushes for each strength. These directions and
+times were not the ones used to tune the control, but the choice between a few
+last variants was made with them in view.
+
+| Push | Eight joints, no capture steps | Twelve joints |
+|--:|--:|--:|
+| 12 N s | 143 | 144 |
+| 16 N s | 133 | 144 |
+| 20 N s | 68 | 140 |
+| 24 N s | 17 | 124 |
+| 28 N s | 3 | 80 |
+
+What each part adds, for the same pushes. Here a robot counts that did not fall:
+
+| Control | 20 N s | 24 N s | 24 N s to the side only (of 48) |
+|:--|--:|--:|--:|
+| Eight joints, no capture steps | 80 | 21 | 2 |
+| Eight joints, steps forward and back | 133 | 76 | 8 |
+| Twelve joints, feet land in their usual place | 120 | 55 | 27 |
+| Twelve joints, no recovery | 98 | 42 | 9 |
+| Twelve joints, steps forward and back only | 140 | 81 | 4 |
+| All parts | 140 | 124 | 48 |
+
+So most of the gain up to 20 N s comes from stepping at all; the legs stand 0.96 m
+apart, and that is enough against such a push from the side. The sideways hips
+decide the stronger pushes from the side. They do not catch every one: of 96 further
+pushes exactly from the left or right during the walk, 94 of 24 N s and 95 of 20 N s
+left the robot on its feet. One moment of the trot is weak: pushed to the left
+4.4 to 4.5 s after the start, it fell at 20, 24 and 26 N s.
+
+At 16 N s the largest tilt was 5 to 6 deg in the median instead of 9 to 13 deg.
+The feet slip about as much as before.
+
+**Limits.**
+
+- Pushes from the front and the back are now the weak side: 32 of 48 at 24 N s.
+- The robot ends elsewhere, by 0.4 m to the side in the median after 20 N s and 0.6
+  to 0.7 m after 24 N s. On two feet it can brake only along the line between them,
+  so a push to the side also sends it forward or back. In the pushed walk it
+  covered 3.24 m for 1.66 m commanded.
+- Strong pushes still throw it off the floor: at 24 N s all four feet were in the
+  air for 0.1 s in the median and 0.2 s at most. Before a foot that lands early was
+  allowed to stand there at once, with its leg stretching slowly, it was 0.28 s.
+- A trot rocks the body on its own, with long steps at 0.6 Hz as much as a push of
+  12 N s. The limit for a recovery follows the rocking of the last two cycles.
+  Among 220 walks of 25 s without a push, over the whole range of the sliders and
+  on the flat floor and the slabs, 8 still stopped for a recovery, one of them on
+  the flat floor and none with the default values. None fell.
+
+**The hip joint.** One Havok constraint has both motors, as in the
+[Humanoid Robot](humanoid_robot.md). The leg then needs a moment of inertia about
+its own length of 0.01 kg m², which stands for the rotors of geared motors. With
+that of a thin cylinder (0.0009 kg m²) it shook about its length at up to 15 rad/s,
+and the foot was up to 0.4 m off its place in the air. With it the foot was within
+2 mm.
 
 ```text
 examples/
@@ -134,6 +236,7 @@ examples/
         gait_controller.js
         task_state_machine.js
   quadruped-balance.js
+  quadruped-footsteps.js
   walking-terrain.js
 ```
 
@@ -148,14 +251,19 @@ Babylon.js + Havok on Windows / headless Chrome (WebGL 2):
 | Balance control | The legs on the low side get longer and the steps turn the robot back to its heading |
 | Walk without a guide | Success on the flat floor, the ramp, the step and the slabs; the tilt (RMS) was less than a third of that without control |
 | Crawl and Trot on the guide | With a 180 mm step at 0.50 Hz, the robot advanced 2.91 m in 29.0 s for 2.71 m commanded. Stance-foot slip was 49 mm and pitch stayed within 0.2 deg. |
+| Eight joints | The walk is unchanged |
+| Pushed walk | Pushed with 24 N s to each side, the robot caught itself twice and completed the walk; with eight joints and no capture steps it fell |
+| Pushes | 23 of 24 pushes of 20 N s caught (10 without capture steps), without a jump of more than 0.12 m; 5 of 6 pushes of 24 N s from the side caught, none without steps to the side |
+| Push between crawl and trot | The task still succeeds |
+| Standing after a push | Moved 0.3 mm in a minute |
 | Payload | 10 kg total physical body mass completed the sequence |
 | Low friction | About 1.9 m of stance-foot slip caused an explicit crawl failure |
 | Low torque | Body collapsed and standing failed with insufficient joint torque |
 | Tipped robot | A body that has tipped over fails the task |
 | Pause / Step | Paused clock remained fixed; Step advanced the state machine |
 | Ten simulated minutes | Finite bodies and bounded positions after task completion |
-| Reset | 20 repeats restored 15 physics bodies / 26 meshes and STAND state |
-| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the gait rework and the balance control |
+| Reset | 20 repeats restored 15 physics bodies / 31 meshes and STAND state |
+| WebGL 2 | Full regression passed without console errors; WebGPU not re-validated after the gait rework, the balance control and the capture steps |
 
 ## Run it
 
