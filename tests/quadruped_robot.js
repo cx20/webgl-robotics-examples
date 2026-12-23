@@ -15,7 +15,8 @@ export function runQuadrupedRobotTests() {
         }
         updateReadouts();
     }
-    // Balance: 'control' and 'none' walk without a guide, 'guide' with it.
+    // Balance: 'control', 'locked' (without sideways hips and capture steps) and
+    // 'none' walk without a guide, 'guide' with it.
     function choose(balance, terrain) {
         document.getElementById('balance').value = balance || 'control';
         document.getElementById('terrain').value = terrain || 'flat';
@@ -137,6 +138,26 @@ export function runQuadrupedRobotTests() {
             results.push({ test: 'Signs of the balance control', passed: true });
         }
 
+        // The footholds, without physics: the nearest point of the support, and
+        // a leg that swings to the side.
+        {
+            const square = [{ x: -1, z: 1 }, { x: 1, z: 1 }, { x: 1, z: -1 }, { x: -1, z: -1 }];
+            const near = function (feet, x, z, goalX, goalZ) {
+                const point = QuadrupedFootsteps.nearestSupport(feet, { x: x, z: z });
+                return Math.hypot(point.x - goalX, point.z - goalZ) < 1e-9;
+            };
+            check(near(square, 0.5, -0.2, 0.5, -0.2) && near(square, 3, 0.2, 1, 0.2) &&
+                near([square[0], square[2]], 1, 1, 0, 0),
+            'The nearest point of the support is wrong.');
+            const side = QuadrupedKinematics.inverseSideways(0.3, -0.2, -0.75);
+            const leg = QuadrupedKinematics.forward(side.hip, side.knee).foot;
+            const angle = side.side * DEG;
+            check(side.reachable && Math.abs(-leg.y * Math.sin(angle) - 0.3) < 1e-6 &&
+                Math.abs(leg.y * Math.cos(angle) + 0.75) < 1e-6 && Math.abs(leg.z + 0.2) < 1e-6,
+            'The leg with a sideways axis does not reach its target.');
+            results.push({ test: 'Support and sideways leg IK', sideDegrees: side.side });
+        }
+
         choose();
         scenario = 'normal';
         resetSimulation();
@@ -203,6 +224,122 @@ export function runQuadrupedRobotTests() {
             maximumHeadingRadians: Object.values(free).map(function (walk) { return walk.maximumHeading; }),
             maximumOffsetMeters: Object.values(free).map(function (walk) { return walk.maximumOffset; })
         });
+
+        const locked = runScenario('normal', 45, 'locked');
+        check(locked.state === 'SUCCESS' && locked.maximumTilt < 0.08 && !robot.legs[0].sideMotor,
+            'The robot did not walk with its sideways hips locked. ' + JSON.stringify(locked));
+        results.push({ test: 'Walk with the sideways hips locked', forwardDistanceMeters: locked.forwardDistance });
+
+        // Pushed to each side during the walk. The robot with eight joints and
+        // without capture steps falls.
+        const pushed = runScenario('pushed', 60);
+        const pushedRecoveries = footsteps.state.recoveries;
+        const pushedLocked = runScenario('pushed', 60, 'locked');
+        check(pushed.state === 'SUCCESS' && pushed.maximumTilt < 0.2 && pushedRecoveries >= 2,
+            'The robot did not catch itself after the pushes. ' + JSON.stringify(pushed));
+        check(pushedLocked.failure === 'Body tipped over',
+            'The pushes do not tip the robot with locked hips over. ' + JSON.stringify(pushedLocked));
+        results.push({
+            test: 'Pushed walk',
+            maximumTiltRadians: pushed.maximumTilt,
+            maximumHeadingRadians: pushed.maximumHeading,
+            maximumOffsetMeters: pushed.maximumOffset,
+            recoveries: pushedRecoveries,
+            withLockedHips: pushedLocked.failure
+        });
+
+        // One push from the buttons of the page, in eight directions.
+        const push = function (balance, gaitName, strength, degrees) {
+            choose(balance);
+            scenario = 'normal';
+            resetSimulation();
+            setDemo(false);
+            gait = gaitName;
+            advance(gaitName === 'stand' ? 1 : 4.4);
+            pushes.push(strength * Math.sin(degrees * DEG), strength * Math.cos(degrees * DEG));
+            const result = { up: true, tilt: 0, rise: 0, air: 0 };
+            let air = 0;
+            advance(8, function () {
+                const attitude = QuadrupedBalance.attitude(robot.chassis.rotationQuaternion);
+                result.tilt = Math.max(result.tilt, Math.abs(attitude.pitch), Math.abs(attitude.roll));
+                result.rise = Math.max(result.rise, robot.chassis.position.y - BODY_HEIGHT);
+                air = robot.legs.some(function (leg) { return physicsTicks - leg.lastContactTick <= 1; }) ? 0 : air + 1;
+                result.air = Math.max(result.air, air * TIME_STEP);
+            });
+            result.up = result.tilt < 0.5;
+            result.yaw = Math.abs(QuadrupedBalance.attitude(robot.chassis.rotationQuaternion).yaw);
+            result.calm = result.up && !footsteps.state.recovering;
+            return result;
+        };
+        const caught = [];
+        let lockedUp = 0;
+        for (const gaitName of ['stand', 'crawl', 'trot']) {
+            for (let degrees = 0; degrees < 360; degrees += 45) {
+                caught.push(push('control', gaitName, 20, degrees));
+                lockedUp += push('locked', gaitName, 20, degrees).up;
+            }
+        }
+        const calm = caught.filter(function (result) { return result.calm && result.yaw < 0.1; });
+        const largest = function (name) { return Math.max(...calm.map(function (result) { return result[name]; })); };
+        check(calm.length >= 21 && lockedUp <= 16, 'The capture steps do not catch enough pushes: ' +
+            calm.length + ' of 24, with locked hips ' + lockedUp + '.');
+        check(largest('rise') < 0.12 && largest('air') < 0.3,
+            'The robot jumps after a push: ' + JSON.stringify([largest('rise'), largest('air')]));
+        results.push({
+            test: 'Pushes of 20 N s',
+            caught: calm.length + ' / 24',
+            withLockedHips: lockedUp + ' / 24',
+            maximumTiltRadians: largest('tilt'),
+            maximumRiseMeters: largest('rise'),
+            longestTimeOffTheFloorSeconds: largest('air')
+        });
+
+        // Steps forward and back catch most pushes of 20 N s as well. Only steps
+        // to the side catch a stronger push from the side: nearly every one (94 of
+        // 96 measured in the walk). The trot has a weak moment, which is one of the six.
+        const fromSide = { aside: 0, forwardOnly: 0 };
+        for (const gaitName of ['stand', 'crawl', 'trot']) {
+            for (const degrees of [90, 270]) {
+                fromSide.aside += push('control', gaitName, 24, degrees).up;
+                footsteps.settings.aside = false;
+                fromSide.forwardOnly += push('control', gaitName, 24, degrees).up;
+                footsteps.settings.aside = true;
+            }
+        }
+        check(fromSide.aside >= 5 && fromSide.forwardOnly <= 2,
+            'The steps to the side do not decide a strong push: ' + JSON.stringify(fromSide));
+        results.push({ test: 'Pushes of 24 N s from the side', caught: fromSide.aside + ' / 6',
+            withStepsForwardAndBackOnly: fromSide.forwardOnly + ' / 6' });
+
+        // Pushed back at the end of the crawl, the robot still completes the task:
+        // the way of a recovery is no part of the walk.
+        choose();
+        scenario = 'normal';
+        resetSimulation();
+        let sent = false;
+        advance(45, function () {
+            if (!sent && task.state === 'CRAWL' && task.stateElapsed > 11.8) {
+                sent = true;
+                pushes.push(0, -16);
+            }
+        });
+        check(sent && task.state === 'SUCCESS', 'A push between crawl and trot failed the task: ' + task.lastFailure);
+        results.push({ test: 'Pushed between crawl and trot', state: task.state });
+
+        // After a push the robot stands still again, without creeping.
+        push('control', 'stand', 16, 60);
+        const rest = robot.chassis.position.clone();
+        advance(60);
+        const crept = BABYLON.Vector3.Distance(rest, robot.chassis.position);
+        check(crept < 0.005 && !footsteps.state.recovering, 'The robot creeps after a push: ' + crept);
+        results.push({ test: 'Standing for a minute after a push', movedMillimeters: crept * 1000 });
+
+        const button = document.querySelector('[data-push="1,0"]');
+        resetSimulation();
+        button.click();
+        advance(0.2);
+        check(robot.chassisAggregate.body.getLinearVelocity().x > 0.3, 'The button does not push the robot to the right.');
+        results.push({ test: 'Push button', passed: true });
 
         const payload = runScenario('payload', 45);
         check(payload.state === 'SUCCESS' && payload.maximumMass >= 9.5 &&
@@ -277,7 +414,7 @@ export function runQuadrupedRobotTests() {
             setDemo(false);
         }
         resetSimulation();
-        check(scene.getPhysicsEngine().getBodies().length === 15 && scene.meshes.length === 26,
+        check(scene.getPhysicsEngine().getBodies().length === 15 && scene.meshes.length === 31,
             'Reset leaked quadruped bodies or meshes.');
         check(task.state === 'STAND' && task.successes === 0 && task.failures === 0 &&
             document.getElementById('demo').checked &&
@@ -405,6 +542,7 @@ export function runQuadrupedRobotTests() {
         console.table(results);
         return results;
     } finally {
+        footsteps.settings.aside = true;
         choose();
         scenario = 'normal';
         resetSimulation();

@@ -42,6 +42,17 @@ const QuadrupedKinematics = (function () {
         };
     }
 
+    // Leg with a sideways axis at the hip: it turns the plane of the leg about
+    // the Z axis of the body, and the hip and the knee bend the leg in that plane.
+    function inverseSideways(relativeX, relativeZ, relativeHeight) {
+        if (!relativeX) {
+            return Object.assign({ side: 0 }, inverse(relativeZ, relativeHeight));
+        }
+        const result = inverse(relativeZ, -Math.hypot(relativeX, relativeHeight));
+        result.side = Math.atan2(relativeX, -relativeHeight) / DEG;
+        return result;
+    }
+
     function forward(hipDegrees, kneeDegrees) {
         const hip = hipDegrees * DEG;
         const lower = hip + kneeDegrees * DEG;
@@ -59,6 +70,7 @@ const QuadrupedKinematics = (function () {
         geometry: geometry,
         legs: legs,
         inverse: inverse,
+        inverseSideways: inverseSideways,
         forward: forward,
         home: home
     };
