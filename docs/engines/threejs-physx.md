@@ -90,8 +90,11 @@ points:
   one step of the belt travel ahead, and after the step it is put back, so
   contacts carry the boxes and the fruit by friction while the belt stays in
   place, as the animated Havok body with a teleport pre-step does in the
-  Babylon.js samples. The suction cup of the Fruit Sorting Robot holds a fruit
-  with a locked D6 joint.
+  Babylon.js samples. In the Fruit Sorting Robot the suction is a pair of
+  opposite forces, and a fruit has two shapes with groups of their own: a hull
+  with flat faces for the belt and a sphere for the cup and other fruit. Two
+  shapes collide when either of them accepts the other, so a mask names only
+  the partners of its shape.
 - **URDF robots are articulations.** The URDF Loader builds one articulation
   per robot. Links that fixed joints connect form one link of it with their
   combined mass properties, as in the Babylon.js sample, and every movable
@@ -395,9 +398,10 @@ Headless Chrome with WebGL 2, PhysX 5.12.0.
 | | Friction-limited start | Belt at 2 m/s^2: box at 1.99 m/s^2 with 0.08 mm of slip. Belt at 20 m/s^2: box at 5.76 m/s^2 (limit 5.89) with 86 mm of slip, for 2 kg and for 10 kg. Friction 0.15: box at 1.46 m/s^2 |
 | | Spacing and station stops | A 0.5 m pitch gave 0.999 to 1.002 m and a 0.7 m pitch 1.404 to 1.409 m. Mean station error: normal 1 mm; hard stop 31 mm (predicted 30 mm); low friction 45 mm (predicted 42 mm); heavy boxes 31 mm (Havok: 1, 32, 45 and 32 mm) |
 | | Auto Demo and ten minutes | Four stages in 46.4 s with 15 boxes delivered; in ten simulated minutes 228 boxes delivered, none lost, worst station error 44 mm (Havok: 46 mm) |
-| Fruit Sorting Robot | Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; 5 undersized fruit left on the belt. Mean cycle 2.06 s; cup at most 1.1 mm off the fruit centre at the grip (Havok: 1.9 mm) |
+| Fruit Sorting Robot | Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; 5 undersized fruit left on the belt. Mean cycle 2.08 s; cup at most 0.5 mm off the fruit centre when the fruit is seated (Havok: 0.9 mm) |
+| | Rolling and grip | A fruit with flat faces stayed with a belt that starts, and a perfect sphere took 2/7 of its speed. The cup held at 90% of the acceleration that statics allows and lost the fruit at 110%, sideways and upwards |
 | | Robot motion | Platform within 3.9 mm of its command; rod joints at most 0.04 mm apart (Havok: 3.7 mm and below 1 mm) |
-| | Failure scenarios | Fast belt: 17 sorted and 10 passed unsorted. No tracking: 11 grips failed. Weak vacuum: 11 fruit lost, 6 limes sorted and no apple or orange. The same counts as with Havok |
+| | Failure scenarios | Fast belt: 16 sorted and 11 passed unsorted. No tracking: 11 grips failed. Weak vacuum: 11 fruit lost, 6 limes sorted and no apple or orange. The same counts as with Havok |
 | | Auto Demo and ten minutes | Four stages in 76 s: 17 sorted, 10 passed, 5 failed grips, 3 lost; in ten simulated minutes 135 sorted, none into a wrong bin, at most 56 bodies |
 | URDF Loader | Mass properties | For all 13 moving bodies, the inertia from the URDF equals the inertia that PhysX calculates from the collision shapes within 0.32%; the difference is the volume of the cylinder hulls |
 | | Shape placement and joints | 20 rays hit the collision shapes within 0.17 mm of the hand-calculated surfaces; 12 joint cases reach the hand-calculated positions within 0.004 mm (Havok: 0.2 mm and 0.03 mm) |

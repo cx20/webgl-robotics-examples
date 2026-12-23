@@ -1,3 +1,5 @@
+import RAPIER from 'rapier3d';
+
 // Run from the Rhodonite + Rapier Fruit Sorting Robot page's browser console.
 export function runFruitSortingRobotTests() {
     const s = window.sample;
@@ -24,6 +26,81 @@ export function runFruitSortingRobotTests() {
             return sum + value;
         }, 0) / values.length;
     }
+    function withoutFruit() {
+        reset();
+        while (s.fruits.length) {
+            s.removeFruit(s.fruits[0]);
+        }
+    }
+    // A fruit as a body of Rapier only, with the sphere or the flat faces.
+    function addBody(description, position) {
+        return s.world.createRigidBody(description.setTranslation(position[0], position[1], position[2]));
+    }
+    // Lays a fruit on the stopped belt and brings the belt to 0.4 m/s at the
+    // acceleration of the sample. `round` uses the sphere instead of the flat faces.
+    function ride(round) {
+        withoutFruit();
+        const diameter = 0.09;
+        const body = addBody(RAPIER.RigidBodyDesc.dynamic(), [-0.7, s.BELT.top + diameter / 2, 0]);
+        const ball = s.world.createCollider(RAPIER.ColliderDesc.ball(diameter / 2).setFriction(1)
+            .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+            .setCollisionGroups(round ? s.packGroups(s.GROUP_OBJECT, s.GROUP_WORLD) : 0), body);
+        s.setSphereMass(ball, 0.2, diameter);
+        if (!round) {
+            s.addFruitHull(body, diameter / 2);
+        }
+        let speed = 0;
+        let travel = 0;
+        for (let i = 0; i < 2 / s.TIME_STEP; i++) {
+            // Half a second to settle, then the belt starts.
+            speed = i * s.TIME_STEP < 0.5 ? 0 : Math.min(0.4, speed + s.BELT_ACCELERATION * s.TIME_STEP);
+            travel += speed * s.TIME_STEP;
+            s.belt.body.setLinvel({ x: speed, y: 0, z: 0 }, true);
+            s.world.step();
+            s.restoreBeltBody();
+        }
+        const result = { speed: body.linvel().x, slip: Math.abs(body.translation().x + 0.7 - travel) };
+        s.resetSimulation();
+        return result;
+    }
+    // Lets a cup draw up a fruit and accelerates it to `share` of the limit by
+    // statics. Returns the time at which the fruit comes off, or null.
+    function hold(diameter, mass, kPa, direction, share) {
+        const pull = FruitGrip.capacity(kPa);
+        const up = kPa ? pull / mass - 9.81 : 0;
+        const limit = direction === 'y' ? up : up * FruitGrip.LIP.radius / FruitGrip.seatHeight(diameter);
+        const below = 6 + FruitGrip.LIP.tube - FruitGrip.seatHeight(diameter) - 0.0005;
+        withoutFruit();
+        const cup = addBody(RAPIER.RigidBodyDesc.kinematicVelocityBased(), [0, 6, 0]);
+        s.addLipColliders(cup, 0);
+        const item = addBody(RAPIER.RigidBodyDesc.dynamic(), [0, below, 0]);
+        const ball = s.world.createCollider(RAPIER.ColliderDesc.ball(diameter / 2).setFriction(1)
+            .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+            .setCollisionGroups(s.packGroups(s.GROUP_CORE, s.GROUP_ROBOT | s.GROUP_CORE)), item);
+        s.setSphereMass(ball, mass, diameter);
+        const test = new FruitGrip.Suction();
+        // No belt carries the fruit here while the vacuum builds up.
+        test.level = 1;
+        const fruit = { diameter: diameter };
+        let speed = 0;
+        let lostAt = null;
+        for (let i = 0; i < 2.5 / s.TIME_STEP && lostAt === null; i++) {
+            const time = i * s.TIME_STEP - 0.7;
+            speed += Math.max(0, Math.min(1, time / 0.3)) * limit * share * s.TIME_STEP;
+            cup.setLinvel({ x: direction === 'x' ? speed : 0, y: direction === 'y' ? speed : 0, z: 0 }, true);
+            item.resetForces(true);
+            const event = test.update(s.TIME_STEP, cup.translation(), kPa, true, [fruit],
+                function () { return item.translation(); });
+            if (event === 'broken' || time > 0 && !test.seated) {
+                lostAt = time;
+            } else if (test.force > 0) {
+                item.addForce({ x: 0, y: test.force, z: 0 }, true);
+            }
+            s.world.step();
+        }
+        s.resetSimulation();
+        return lostAt;
+    }
     s.stopLoop();
     try {
         const feedA = Sorting.createFeed(7);
@@ -43,11 +120,23 @@ export function runFruitSortingRobotTests() {
             rejected >= 30 && rejected <= 70,
         'The feed did not mix accepted fruit and undersized fruit.',
         [kinds, rejected]);
-        check(Sorting.suctionCapacity(20) > 12 &&
-            Sorting.suctionCapacity(20) < 13 &&
-            Math.abs(Sorting.holdingForce(
-                0.2, pointZero(), 9.81) - 1.962) < 1e-12,
-        'The suction model changed.');
+        const rest = { x: 0, y: 0, z: 0 };
+        // The load of a sideways acceleration acts on a longer lever than the pull.
+        const lever = Math.sqrt(0.0475 * 0.0475 - 0.015 * 0.015) / 0.015;
+        check(Math.abs(FruitGrip.capacity(20) - 12.723) < 0.01 &&
+            Math.abs(FruitGrip.needed(0.2, 0.09, rest, 9.81) - 1.962) < 1e-9 &&
+            Math.abs(FruitGrip.needed(0.2, 0.09, { x: 0, y: 10, z: 0 }, 9.81) - 3.962) < 1e-9 &&
+            Math.abs(FruitGrip.needed(0.2, 0.09, { x: 4, y: 0, z: 0 }, 9.81) - 1.962 - 0.8 * lever) < 1e-9 &&
+            FruitGrip.needed(0.2, 0.09, { x: 0, y: -20, z: 0 }, 9.81) === 0,
+            'Suction model returned unexpected forces.');
+        // Every face of the fruit touches the sphere, and one lies flat below.
+        const shape = FruitGrip.shape;
+        const corners = shape.points.map(function (point) { return Math.hypot(...point); });
+        const lowest = Math.min(...shape.points.map(function (point) { return point[1]; }));
+        const flat = shape.points.filter(function (point) { return point[1] < lowest + 1e-9; }).length;
+        check(shape.points.length === 80 && shape.faces.length === 42 && Math.abs(lowest + 1) < 1e-9 &&
+            flat === 6 && Math.min(...corners) > 1.04 && Math.max(...corners) < 1.08,
+            'The shape of a fruit is not the intended one.', [shape.points.length, shape.faces.length, lowest, flat]);
         results.push({
             test: 'Feed, classification and suction',
             kinds, rejected
@@ -66,6 +155,54 @@ export function runFruitSortingRobotTests() {
             rapier: s.RAPIER_VERSION
         });
 
+        // Fruit have the moment of inertia of a solid sphere.
+        {
+            reset();
+            s.advanceFixed(0.5);
+            let error = 0;
+            for (const fruit of s.fruits) {
+                const inertia = fruit.body.principalInertia();
+                for (const value of [inertia.x, inertia.y, inertia.z]) {
+                    error = Math.max(error, Math.abs(
+                        value / (0.4 * fruit.mass * fruit.diameter * fruit.diameter / 4) - 1));
+                }
+            }
+            check(s.fruits.length >= 3 && error < 0.01,
+                'A fruit does not have the inertia of a solid sphere.', error);
+            results.push({ test: 'Fruit inertia', fruits: s.fruits.length, largestError: error });
+        }
+
+        // On a belt that starts, a fruit travels with the belt because it lies
+        // on a flat face. A perfect sphere rolls: by mechanics it takes 2/7 of
+        // the speed.
+        {
+            const flat = ride(false);
+            const round = ride(true);
+            check(Math.abs(flat.speed - 0.4) < 0.004 && flat.slip < 0.002 &&
+                Math.abs(round.speed / 0.4 - 2 / 7) < 0.02,
+                'Fruit do not follow the belt as intended.', [flat, round]);
+            results.push({ test: 'Rolling on the belt', slipMeters: flat.slip,
+                speedOfPerfectSphere: round.speed, beltSpeed: 0.4 });
+        }
+
+        // The grip fails where statics say it must: only the vacuum force and
+        // the contact with the lip hold a fruit.
+        {
+            const cases = [];
+            for (const direction of ['x', 'y']) {
+                for (const [diameter, mass] of [[0.09, 0.2], [0.066, 0.11]]) {
+                    const under = hold(diameter, mass, 5, direction, 0.9);
+                    const over = hold(diameter, mass, 5, direction, 1.1);
+                    cases.push([direction, diameter, under, over]);
+                }
+            }
+            check(cases.every(function (entry) { return entry[2] === null && entry[3] !== null; }),
+                'The cup does not hold a fruit up to the limit by statics.', cases);
+            // Without a vacuum the cup lifts nothing.
+            check(hold(0.09, 0.2, 0, 'y', 0) !== null, 'A cup without vacuum held a fruit.');
+            results.push({ test: 'Grip against statics', cases: cases.length, holdsAt: 0.9, failsAt: 1.1 });
+        }
+
         reset('normal');
         const feed = Sorting.createFeed(s.DEFAULTS.seed);
         check(s.fruits.every(fruit =>
@@ -76,6 +213,10 @@ export function runFruitSortingRobotTests() {
         check(Math.abs(arm.anchorA.z + shoulder.z) < 1e-5 &&
             Math.abs(arm.localAxisA.x + s.DeltaKinematics.tangent(arm.index).x) < 1e-5,
         'Delta shoulder position and axial hinge must reflect differently.');
+        const perFruit = function (counts) {
+            return [counts.renderEntities - 3 * counts.fruits, counts.overlays - 2 * counts.fruits].join();
+        };
+        const drawnBefore = perFruit(s.counts());
         let maximumTracking = 0;
         let maximumRods = 0;
         s.advanceFixed(40, function () {
@@ -100,6 +241,8 @@ export function runFruitSortingRobotTests() {
             stats: s.stats, maximumTracking, maximumRods,
             cycles: s.controller.cycleSeconds
         });
+        check(perFruit(s.counts()) === drawnBefore,
+            'Fruit that left the cell are still drawn.', [drawnBefore, s.counts()]);
         const sorted = s.fruits.filter(fruit => fruit.bin);
         check(sorted.length > 0 && sorted.every(fruit =>
             Math.abs(fruit.body.translation().z + s.LAYOUT.bins[fruit.kind].z) < 0.13),
@@ -184,7 +327,7 @@ export function runFruitSortingRobotTests() {
             document.getElementById('demo').checked &&
             document.getElementById('shapes').checked &&
             s.scenario === s.DEFAULTS.scenario &&
-            s.controller.tracking && !s.held &&
+            s.controller.tracking && !s.suction.fruit &&
             s.physicsTicks === 0,
         'Reset did not restore the sorting cell defaults.');
         results.push({ test: 'Reset cleanup' });
@@ -237,6 +380,23 @@ export function runFruitSortingRobotTests() {
                     };
                 }) : [{ shape: collider.shape, position: position, rotation: rotation }];
                 for (const part of parts) {
+                    if (part.shape.vertices) {
+                        // The box around the corners of a hull.
+                        const low = [Infinity, Infinity, Infinity];
+                        const high = [-Infinity, -Infinity, -Infinity];
+                        for (let index = 0; index < part.shape.vertices.length; index += 3) {
+                            const [x, y, z] = part.shape.vertices.slice(index, index + 3);
+                            const turned = multiply(multiply(part.rotation, { x, y, z, w: 0 }), {
+                                x: -part.rotation.x, y: -part.rotation.y, z: -part.rotation.z, w: part.rotation.w });
+                            [turned.x + part.position.x, turned.y + part.position.y,
+                                turned.z + part.position.z].forEach(function (value, axis) {
+                                low[axis] = Math.min(low[axis], value);
+                                high[axis] = Math.max(high[axis], value);
+                            });
+                        }
+                        shapes.push({ handle: collider.handle, bounds: low.concat(high) });
+                        continue;
+                    }
                     const half = part.shape.halfExtents
                         ? [part.shape.halfExtents.x, part.shape.halfExtents.y, part.shape.halfExtents.z]
                         : [part.shape.radius,
@@ -305,9 +465,5 @@ export function runFruitSortingRobotTests() {
     } finally {
         s.resetSimulation();
         s.startLoop();
-    }
-
-    function pointZero() {
-        return { x: 0, y: 0, z: 0 };
     }
 }

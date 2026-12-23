@@ -26,28 +26,38 @@ bin of its kind. Undersized fruit stay on the belt and leave at its end.
   still grip inside the pick window, which is marked green on the near guide. A
   fruit that leaves the window before the robot is free passes unsorted, and the
   robot gives up a fruit that the belt carries out of reach during the approach.
-- **Suction.** The cup has no collision shape. When its lip is on a fruit, suction
-  holds the fruit with a fixed joint between platform and fruit. The cup can hold
-  vacuum x lip area (30 mm diameter) x 0.9. It loses the fruit when the commanded
-  acceleration of the tool needs more than that: weight and vertical inertia along
-  the cup axis, and horizontal inertia through a friction of 0.8 at the lip.
+- **Suction.** No joint holds the fruit. The vacuum is a pair of opposite forces of
+  vacuum x lip area (30 mm diameter) x 0.9 that pull the fruit and the platform
+  together, and it builds up with a time constant of 30 ms. The cup stops 4 mm above
+  the fruit, and the pull draws the fruit up into the lip. The lip is a ring of 12
+  small balls that the round fruit seats in. A flat disc in its place touches a
+  sphere at one point and held only an eighth of the sideways load. When the load is
+  greater than the pull, the fruit tips out of the lip; the seal counts as broken
+  when the gap is more than 4 mm. The panel shows the pull next to the pull that is
+  needed by statics. This second number is for comparison only and decides nothing.
 - **Robot.** The robot is the delta robot of the Delta Robot sample, driven faster:
   1.2 m/s peak speed by default. Every move is a quintic, and a new move runs out
   the speed of the move before it within 0.15 s.
-- **Belt.** The belt is the one of the Conveyor Belt sample. Its speed range starts
-  at 0.12 m/s: below about 0.11 m/s a body on the belt lags it by a few mm/s in
-  Havok, which a prediction from the belt travel cannot see.
-- **Fruit do not roll.** Their rotational inertia is that of their mass at a
-  radius of 1 m: 0.04 to 0.2 kg m^2, more than 1000 times that of the fruit. A
-  sphere that is free to spin turns on the spot when the belt speed changes,
-  instead of travelling with the belt.
-- `sorting_controller.js` holds the feed, the classification, the suction model and
-  the pick-and-place cycle. It does not depend on Babylon.js or Havok.
+- **Belt.** The belt is the one of the Conveyor Belt sample. Its speed can be set
+  from 0.12 to 0.5 m/s.
+- **Fruit can roll.** A fruit has the moment of inertia of a solid sphere and two
+  collision shapes, which are drawn as one sphere:
+  - For the belt and the bins it is a ball with 42 flat faces that all touch the
+    sphere. It stands on a face and rolls only when it is tilted over an edge, by
+    about 16 degrees. This is a model of a fruit that is not perfectly round. A
+    perfect sphere rolls away on a belt that changes its speed: it takes only 2/7
+    of the change.
+  - For the cup and for other fruit it is the sphere. A soft lip follows a round
+    surface, and fruit with flat faces stood on each other in towers of five.
+- `sorting_controller.js` holds the feed, the classification and the pick-and-place
+  cycle, and [`fruit-grip.js`](../../examples/fruit-grip.js) the shape of the fruit,
+  the lip and the vacuum. All four stacks use the same two files, which do not depend
+  on a renderer or a physics engine.
 
 | Scenario | Belt speed | Tracking | Vacuum | What happens |
 |:--|--:|:--|--:|:--|
 | Normal | 0.15 m/s | On | 20 kPa | Every good fruit goes into the bin of its kind, in about 2.1 s per fruit |
-| Fast belt | 0.40 m/s | On | 20 kPa | Fruit arrive faster than the robot can cycle, and about a third of the good fruit pass unsorted |
+| Fast belt | 0.40 m/s | On | 20 kPa | Fruit arrive faster than the robot can cycle, and about 40% of the good fruit pass unsorted |
 | No conveyor tracking | 0.15 m/s | Off | 20 kPa | The cup comes down about 86 mm behind the fruit, and every grip fails |
 | Weak vacuum | 0.15 m/s | On | 5 kPa | The cup holds 3.2 N: it loses apples and oranges when the tool lifts off, and still sorts the limes |
 
@@ -57,6 +67,7 @@ speed, vacuum and conveyor tracking can be set by hand. **Pause** freezes physic
 
 ```text
 examples/
+  fruit-grip.js
   babylonjs/
     havok/
       fruit_sorting_robot/
@@ -70,20 +81,22 @@ examples/
 
 | Check | Result |
 |:--|:--|
-| Feed, classification and suction model | The feed repeats for a seed and mixes three kinds with 28% undersized fruit; size classes and holding forces match hand calculations |
-| Fruit inertia | An angular impulse turned every fruit as its mass at a radius of 1 m does: 0.07 to 0.20 kg m^2 for the fruit on the belt, at least 1200 times the inertia of a solid sphere |
+| Feed, classification and suction model | The feed repeats for a seed and mixes three kinds with 28% undersized fruit; size classes and suction forces match hand calculations; the shape of the fruit has 42 faces that touch the sphere |
+| Fruit inertia | An angular impulse turned every fruit as a solid sphere within 0.4% |
+| Rolling | On a belt that starts and reaches 0.4 m/s, a fruit stayed within 0.002 mm of the belt. A perfect sphere did not follow: by mechanics it takes 2/7 of the belt speed, which PhysX, Ammo.js and Rapier give; in Havok it only spun on the spot, because Havok drops small changes of speed of a slow body |
+| Grip against statics | At 5 kPa an apple and a lime stayed in the cup at 90% of the acceleration that statics allows, sideways and upwards, and came off at 110%. Without a vacuum the cup lifts nothing |
 | Controller cycle | Without physics, the cup is on the predicted fruit position at the grip and releases over the right bin after 2.01 s at no more than 1.2 m/s. Without tracking it is 86 mm behind the fruit. A fruit beyond the pick window is skipped |
-| Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; none missed, no failed grip, none lost; 5 undersized fruit left on the belt. Mean cycle 2.06 s; cup at most 1.9 mm off the fruit centre at the grip |
+| Normal scenario | In 60 s: 17 fruit sorted, all into the right bin; none missed, no failed grip, none lost; 5 undersized fruit left on the belt. Mean cycle 2.07 s; cup at most 0.9 mm off the fruit centre when the fruit is seated |
 | Robot motion | Platform within 3.7 mm of its command; rod joint error below 1 mm; no command outside the workspace |
-| Fast belt | In 40 s: 17 sorted and 10 good fruit passed unsorted; none in a wrong bin |
+| Fast belt | In 40 s: 16 sorted and 11 good fruit passed unsorted; none in a wrong bin |
 | No conveyor tracking | In 40 s: 11 grips failed and none succeeded |
 | Weak vacuum | In 60 s: 11 fruit lost from the cup; 6 limes sorted, no apple or orange |
-| Belt speed changes | 0.15, 0.25 and 0.12 m/s in one run: no failed grip, cup at most 1.9 mm off |
+| Belt speed changes | 0.15, 0.25 and 0.12 m/s in one run: no failed grip, cup at most 1.2 mm off |
 | Auto Demo loop | Four stages in 76 s: 17 sorted, 10 passed unsorted, 5 failed grips, 3 lost, none in a wrong bin |
 | Frame-rate independence | Identical results at simulated 30, 60 and 144 render FPS |
 | Pause / Step / Resume | Paused physics did not advance; Step advanced one tick |
 | Ten simulated minutes | 135 fruit sorted, none into a wrong bin; every fruit accounted for; at most 56 physics bodies; platform within 4.5 mm of its command |
-| Reset | 20 repeats restored 34 physics bodies / 70 meshes and the default settings |
+| Reset | 20 repeats restored 34 physics bodies / 71 meshes, the number of collision shapes and the default settings |
 | Real-time run | One 76 s loop with the render loop gave the same counts as the stepped test |
 | Responsive layout | No horizontal overflow in a 390 px wide viewport |
 | WebGL 2 | Full regression passed without console errors; WebGPU not validated |

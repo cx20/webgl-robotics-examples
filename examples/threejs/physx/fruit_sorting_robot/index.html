@@ -47,7 +47,8 @@
   </style>
   <script src="../left-handed-math.js?v=20261130a"></script>
   <script src="delta_kinematics.js?v=20261130a"></script>
-  <script src="sorting_controller.js?v=20261130a"></script>
+  <script src="../../../fruit-grip.js?v=20261224a"></script>
+  <script src="sorting_controller.js?v=20261224a"></script>
   <script type="importmap">
     {
       "imports": {
@@ -57,7 +58,7 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261130a"></script>
+  <script type="module" src="index.js?v=20261224a"></script>
 </head>
 <body>
   <main>
@@ -89,8 +90,8 @@
         <div class="metric"><span>Last cycle</span><output id="cycle"></output></div>
         <div class="metric"><span>Sorted in the last 30 s</span><output id="rate"></output></div>
         <div class="metric"><span>Cup offset at the last grip</span><output id="grasp-error"></output></div>
-        <div class="metric"><span>Suction capacity</span><output id="suction"></output></div>
-        <div class="metric"><span>Holding force needed</span><output id="holding"></output></div>
+        <div class="metric"><span>Suction now / at most</span><output id="suction"></output></div>
+        <div class="metric"><span>Suction needed (statics)</span><output id="holding"></output></div>
       </section>
       <section class="group" aria-label="Sorting result">
         <h2>Result</h2>
@@ -132,8 +133,8 @@
     </fieldset>
     <p class="help">SI units: m, kg, s, N; vacuum in kPa. The robot is the delta robot of the
       Delta Robot sample: PhysX moves its links through torque-limited shoulder motors. The
-      cup has no collision shape; suction is a fixed joint that holds while the vacuum can
-      carry the load.</p>
+      vacuum is a force that pulls the fruit into the lip of the cup. No joint holds the
+      fruit: it falls when the load is greater than the pull.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>
   </aside>
