@@ -126,6 +126,29 @@ const UrdfKinematics = (function () {
         return Math.min(Math.max(0, joint.limit.lower), joint.limit.upper);
     }
 
+    // Position that <mimic> asks of a joint while the joint it follows is at
+    // `source`: multiplier x source + offset, inside the range of the joint.
+    function mimicPosition(joint, source) {
+        const position = joint.mimic.multiplier * source + joint.mimic.offset;
+        return joint.type === 'continuous' ? position
+            : Math.min(Math.max(position, joint.limit.lower), joint.limit.upper);
+    }
+
+    // Start position of every movable joint, by name. A mimic joint starts
+    // where the joint that it follows puts it.
+    function restPositions(robot) {
+        const positions = {};
+        const place = function (joint) {
+            if (positions[joint.name] === undefined) {
+                positions[joint.name] = joint.mimic
+                    ? mimicPosition(joint, place(robot.jointByName[joint.mimic.joint])) : restPosition(joint);
+            }
+            return positions[joint.name];
+        };
+        robot.joints.filter(function (joint) { return joint.type !== 'fixed'; }).forEach(place);
+        return positions;
+    }
+
     // Pose of every link in the frame of the root link. `positions` maps joint
     // names to joint positions; a joint that is not listed is at 0.
     function forward(robot, positions) {
@@ -186,6 +209,8 @@ const UrdfKinematics = (function () {
         motion: motion,
         jointTransform: jointTransform,
         restPosition: restPosition,
+        mimicPosition: mimicPosition,
+        restPositions: restPositions,
         forward: forward,
         leftHandedYUp: leftHandedYUp
     });

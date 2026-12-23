@@ -12,6 +12,12 @@ const FLOOR_CLEARANCE = 0.002;
 const GROUP_WORLD = 16;
 const GROUP_ROBOT = 32;
 const JOINT_GAIN = 12;
+// The motor and the resistance of a joint work against each other, and the
+// solver needs these rounds to find the balance.
+const SOLVER_ITERATIONS = 120;
+// A mimic joint takes over the commanded speed of the joint that it follows,
+// corrected by the measured speed over this time (s).
+const MIMIC_SLIP_SECONDS = 0.1;
 const FOLLOW_RATE = 4;
 const FOLLOW_ACCELERATION = 9;
 const SPIN_ACCELERATION = 4;
@@ -37,7 +43,7 @@ const WRITING = {
     parkOffset: [-0.19, 0.27], parkLift: 0.06
 };
 const WRITING_HOLD_SECONDS = 2.5;
-const MODEL_VERSION = '20261204a';
+const MODEL_VERSION = '20261223a';
 const MODELS = [
     { key: 'arm', name: '6-axis arm', file: '../../../../assets/models/urdf/arm_6dof.urdf', seconds: 20,
         stage: '6-axis arm: six revolute joints; the tool is fixed to the last link',
@@ -65,7 +71,17 @@ const MODELS = [
         view: {
             target: [0, 0, 0.15], radius: 3.0,
             across: 1.35, alpha: 0.35
-        } }
+        } },
+    // One joint is commanded; the others follow it through <mimic>.
+    { key: 'gripper', name: 'Gripper with mimic joints', file: '../../../../assets/models/urdf/gripper.urdf', seconds: 12,
+        stage: 'Gripper: one joint is driven, and four joints follow it through <mimic>',
+        demo: { left_knuckle: { wave: [0.33, 0.5, 4] } },
+        view: { target: [-0.02, 0, 0.57], radius: 1.05, across: 0.30, alpha: 0.5, beta: 1.2 } },
+    // No joint has a motor: the pendulums swing from their start position.
+    { key: 'pendulums', name: 'Pendulums with joint damping and friction', file: '../../../../assets/models/urdf/pendulums.urdf', seconds: 14,
+        stage: 'Pendulums: <dynamics> gives one joint nothing, one damping and one friction',
+        demo: {},
+        view: { target: [0, 0, 0.48], radius: 1.9, across: 0.98, alpha: 0.12, beta: 1.4 } }
 ];
 const DEFAULT_MODEL = 'arm';
 const canvas = document.getElementById('c');
@@ -182,7 +198,7 @@ function addRender(root, name, type, scale, position, look, rotation) {
 }
 
 function setupOrbitCamera(target, radius) {
-    let yaw = -72;
+    let yaw = 18;
     let elevation = 25;
     let distance = radius;
     let dragging = false;
@@ -226,12 +242,13 @@ function setupOrbitCamera(target, radius) {
         frame: function (focus, amount, alpha, beta) {
             target.copy(focus);
             distance = amount;
-            yaw = alpha === undefined ? yaw : alpha / DEG;
+            // alpha counts from the x axis as in Babylon.js, yaw from the z axis.
+            yaw = alpha === undefined ? yaw : 90 + alpha / DEG;
             elevation = beta === undefined ? elevation : 90 - beta / DEG;
             update();
         },
         reset: function () {
-            yaw = -72;
+            yaw = 18;
             elevation = 25;
             distance = 6;
             update();
@@ -576,10 +593,7 @@ function drawInk() {
 
 function createRobot(description) {
     const model = UrdfBodies.build(description, { fixedBase: fixRoot });
-    const rest = {};
-    for (const entry of model.joints) {
-        rest[entry.name] = UrdfKinematics.restPosition(entry.joint);
-    }
+    const rest = UrdfKinematics.restPositions(description);
     const poses = UrdfKinematics.forward(description, rest);
     const bounds = UrdfBodies.bounds(model, poses, false) ||
         { min: [-0.2, -0.2, 0], max: [0.2, 0.2, 0.4] };
@@ -636,13 +650,13 @@ function createRobot(description) {
             mass: body.fixed ? 0 : Math.max(body.mass, 0.0001),
             friction: DEFAULT_FRICTION,
             restitution: 0,
-            linearDamping: 0.02,
-            angularDamping: 0.12
+            linearDamping: 0,
+            angularDamping: 0
         });
         node.rigidbody.group = GROUP_ROBOT;
         node.rigidbody.mask = GROUP_WORLD;
-        node.rigidbody.linearDamping = 0.02;
-        node.rigidbody.angularDamping = 0.12;
+        node.rigidbody.linearDamping = 0;
+        node.rigidbody.angularDamping = 0;
         const visualRecords = visuals;
         const frictionValues = body.collisions.map(function (collision) {
             return collision.friction === null
@@ -706,6 +720,26 @@ function createRobot(description) {
             motorSpeed: 0,
             maxMotorForce: passive ? 0 : motorLimit(spec.type, effort)
         });
+        // Damping and friction act beside the motor of the joint, so they are
+        // the motor of a second constraint in the same place. It holds the
+        // speed 0 with the torque that UrdfDynamics calculates.
+        const resistance = UrdfDynamics.create(model, entry);
+        let brake = null;
+        if (resistance) {
+            brake = new pc.Entity('urdf-brake-' + spec.name);
+            brake.setPosition(pivot);
+            brake.setRotation(alignX(motorAxis));
+            root.addChild(brake);
+            brake.addComponent('joint', {
+                type: prismatic ? pc.JOINTTYPE_SLIDER : pc.JOINTTYPE_HINGE,
+                entityA: child.node,
+                entityB: parent.node,
+                enableCollision: false,
+                enableLimits: false,
+                motorSpeed: 0,
+                maxMotorForce: motorLimit(spec.type, resistance.friction)
+            });
+        }
         const reach = clamp(size * 0.07, 0.05, 0.4);
         const localPivot = parent.node.getRotation().clone().invert()
             .transformVector(pivot.clone().sub(parent.node.getPosition()));
@@ -728,6 +762,13 @@ function createRobot(description) {
             child: child,
             passive: passive,
             engineLimit: limited,
+            localAxis: localAxis,
+            brake: brake,
+            resistance: resistance,
+            // The joint that this one follows; set below. A joint without a
+            // motor cannot follow.
+            source: null,
+            commanded: !passive && !spec.mimic,
             lower: lower,
             upper: upper,
             effort: effort,
@@ -736,12 +777,18 @@ function createRobot(description) {
             position: position,
             velocity: 0,
             shownSpeed: 0,
+            slip: 0,
             target: spec.type === 'continuous' ? 0 : position,
             targetRate: 0,
             command: position,
             commandRate: 0
         };
     });
+    for (const joint of joints) {
+        if (joint.spec.mimic && !joint.passive) {
+            joint.source = joints.find(function (entry) { return entry.name === joint.spec.mimic.joint; });
+        }
+    }
     const frameSize = clamp(size * 0.07, 0.05, 0.3);
     const frames = [];
     const links = description.links.map(function (link) {
@@ -832,15 +879,29 @@ function frameCamera() {
     orbitCamera.frame(target, radius, alpha, beta);
 }
 
-function jointPosition(joint) {
+// Speed (m/s) of a prismatic joint, from the velocities of its two bodies.
+function slideSpeed(joint) {
+    const parent = joint.parent.node;
+    const child = joint.child.node;
+    const carried = new pc.Vec3().cross(parent.rigidbody.angularVelocity,
+        child.getPosition().clone().sub(parent.getPosition()));
+    return child.rigidbody.linearVelocity.clone()
+        .sub(parent.rigidbody.linearVelocity).sub(carried)
+        .dot(parent.getRotation().transformVector(joint.localAxis));
+}
+
+function jointPosition(joint, dt) {
     const constraint = joint.entity.joint.constraint;
     if (!constraint) {
         return joint.position;
     }
     if (joint.type === 'prismatic') {
+        // Bullet works out the position of a slider at the start of a step,
+        // so the way of this step is missing. (The angle of a hinge is
+        // up to date.) One step late, a strong damper would swing.
         return joint.rest +
             (typeof constraint.getLinearPos === 'function'
-                ? constraint.getLinearPos() : 0);
+                ? constraint.getLinearPos() + slideSpeed(joint) * dt : 0);
     }
     return joint.rest +
         (typeof constraint.getHingeAngle === 'function'
@@ -853,7 +914,7 @@ function measure(dt) {
         return;
     }
     for (const joint of robot.joints) {
-        let position = jointPosition(joint);
+        let position = jointPosition(joint, dt);
         if (joint.type !== 'prismatic') {
             const step = position - joint.position;
             position = joint.position +
@@ -863,6 +924,8 @@ function measure(dt) {
         joint.position = position;
         joint.shownSpeed += (joint.velocity - joint.shownSpeed) *
             Math.min(1, dt / 0.1);
+        // How much faster or slower than its command the joint moves, smoothed.
+        joint.slip += (joint.velocity - joint.commandRate - joint.slip) * Math.min(1, dt / MIMIC_SLIP_SECONDS);
     }
     updateInk();
 }
@@ -889,16 +952,36 @@ function motorLimit(type, effort) {
     return type === 'prismatic' ? sliderForceLimit(effort, TIME_STEP) : effort;
 }
 
+// Command of a mimic joint: it follows the measured position of its source,
+// not the command of the source. So it also follows a source that a load
+// holds back, or one that has no motor. The speed is the commanded speed of
+// the source, corrected by its measured speed (see measure).
+function followSource(joint) {
+    const source = joint.source;
+    const mimic = joint.spec.mimic;
+    const rate = source.passive ? source.velocity : source.commandRate + source.slip;
+    joint.command = UrdfKinematics.mimicPosition(joint.spec, source.position);
+    // At a limit of its own range the joint stands.
+    joint.commandRate = joint.command === mimic.multiplier * source.position + mimic.offset ? mimic.multiplier * rate : 0;
+    joint.target = joint.command;
+}
+
 function updateMotors(dt) {
     if (!robot) {
         return;
     }
     for (const joint of robot.joints) {
+        if (joint.brake) {
+            joint.brake.joint.maxMotorForce = motorLimit(
+                joint.type, UrdfDynamics.limit(joint.resistance, joint.velocity, dt));
+        }
         if (joint.passive) {
             joint.entity.joint.maxMotorForce = 0;
             continue;
         }
-        if (joint.type === 'continuous') {
+        if (joint.source) {
+            followSource(joint);
+        } else if (joint.type === 'continuous') {
             joint.target = clamp(joint.target, -joint.speed, joint.speed);
             const change = SPIN_ACCELERATION * joint.speed * dt;
             joint.commandRate += clamp(
@@ -906,6 +989,7 @@ function updateMotors(dt) {
             joint.command += joint.commandRate * dt;
             joint.entity.joint.motorSpeed = joint.commandRate / DEG;
             joint.entity.joint.maxMotorForce = joint.effort;
+            continue;
         } else {
             joint.target = clamp(joint.target, joint.lower, joint.upper);
             if (autoDemo) {
@@ -914,14 +998,14 @@ function updateMotors(dt) {
             } else {
                 followTarget(joint, dt);
             }
-            const velocity = clamp(
-                joint.commandRate +
-                JOINT_GAIN * (joint.command - joint.position),
-                -joint.speed, joint.speed);
-            joint.entity.joint.motorSpeed = joint.type === 'prismatic'
-                ? velocity : velocity / DEG;
-            joint.entity.joint.maxMotorForce = motorLimit(joint.type, joint.effort);
         }
+        const velocity = clamp(
+            joint.commandRate +
+            JOINT_GAIN * (joint.command - joint.position),
+            -joint.speed, joint.speed);
+        joint.entity.joint.motorSpeed = joint.type === 'prismatic'
+            ? velocity : velocity / DEG;
+        joint.entity.joint.maxMotorForce = motorLimit(joint.type, joint.effort);
     }
 }
 
@@ -1076,11 +1160,13 @@ function updateReadouts() {
     text('position-error', (error.position * 1000).toFixed(2) + ' mm');
     text('orientation-error', (error.orientation / DEG).toFixed(2) + ' deg');
     robot.joints.forEach(function (joint, index) {
-        const continuous = joint.type === 'continuous';
+        const continuous = joint.type === 'continuous' && !joint.source;
         text('joint-' + index + '-current', continuous
             ? formatSpeed(joint, joint.shownSpeed)
             : formatPosition(joint, joint.position));
-        if (!joint.passive) {
+        if (joint.source) {
+            text('joint-' + index + '-goal', formatPosition(joint, joint.command));
+        } else if (joint.commanded) {
             text('joint-' + index + '-target-value', continuous
                 ? formatSpeed(joint, joint.target)
                 : formatPosition(joint, joint.target));
@@ -1116,7 +1202,26 @@ function describeJoint(joint) {
             ? formatNumber(joint.speed) + ' m/s'
             : formatDegrees(joint.speed) + ' deg/s');
     }
-    return parts.join(' · ');
+    // These two keep the units of the URDF.
+    const dynamics = joint.spec.dynamics;
+    if (dynamics.damping > 0) {
+        parts.push('damping ' + formatNumber(dynamics.damping) +
+            (joint.type === 'prismatic' ? ' N s/m' : ' N m s/rad'));
+    }
+    if (dynamics.friction > 0) {
+        parts.push('friction ' + formatNumber(dynamics.friction) +
+            (joint.type === 'prismatic' ? ' N' : ' N m'));
+    }
+    return parts.join(' \u00b7 ');
+}
+
+// The rule of a mimic joint, with the numbers of the URDF: the offset is in
+// rad or m, and so is the multiplier for each rad or m of the other joint.
+function describeMimic(joint) {
+    const mimic = joint.spec.mimic;
+    return 'Follows ' + mimic.joint + ' \u00d7 ' + formatNumber(mimic.multiplier) + (mimic.offset === 0 ? ''
+        : (mimic.offset < 0 ? ' \u2212 ' : ' + ') + formatNumber(Math.abs(mimic.offset)) +
+            (joint.type === 'prismatic' ? ' m' : ' rad'));
 }
 
 function node(tag, properties, children) {
@@ -1133,7 +1238,7 @@ function buildPanel() {
     container.textContent = '';
     robot.joints.forEach(function (joint, index) {
         const id = 'joint-' + index;
-        const continuous = joint.type === 'continuous';
+        const continuous = joint.type === 'continuous' && !joint.source;
         const swatch = node('i');
         swatch.style.background = JOINT_COLORS[joint.type];
         const section = node('section', { className: 'joint' }, [
@@ -1143,7 +1248,12 @@ function buildPanel() {
                 node('small', { textContent: joint.type })
             ])
         ]);
-        if (!joint.passive) {
+        if (joint.source) {
+            section.append(
+                node('p', { id: id + '-mimic', className: 'spec', textContent: describeMimic(joint) }),
+                node('div', { className: 'metric' },
+                    [node('span', { textContent: 'Target' }), node('output', { id: id + '-goal' })]));
+        } else if (joint.commanded) {
             const unitScale = joint.type === 'prismatic' ? 1 : DEG;
             const minimum = (continuous ? -joint.speed : joint.lower) / unitScale;
             const maximum = (continuous ? joint.speed : joint.upper) / unitScale;
@@ -1688,6 +1798,7 @@ async function init() {
     device = graphics.device;
     app.start();
     configurePhysics(app, TIME_STEP);
+    app.systems.rigidbody.dynamicsWorld.getSolverInfo().set_m_numIterations(SOLVER_ITERATIONS);
     createMaterials();
     createStage();
     await loadModels();

@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { runJointTests, runDemoLoop } from '../urdf_loader_joints.js';
 
 // Run from the PlayCanvas + Ammo.js URDF Loader page's browser console.
 export function runUrdfLoaderTests() {
@@ -26,7 +27,9 @@ export function runUrdfLoaderTests() {
         const expected = {
             arm: { links: 10, revolute: 6 },
             scara: { links: 9, revolute: 3, prismatic: 1 },
-            cart: { links: 4, continuous: 2 }
+            cart: { links: 4, continuous: 2 },
+            gripper: { links: 8, revolute: 4, prismatic: 1 },
+            pendulums: { links: 5, revolute: 3 }
         };
         for (const model of s.MODELS) {
             const parsed = UrdfParser.parse(model.text);
@@ -219,6 +222,32 @@ export function runUrdfLoaderTests() {
             Math.abs(s.app.systems.rigidbody.gravity.y + s.GRAVITY) < 1e-6,
             'Reset did not restore the demo defaults.');
         results.push({ test: 'Reset cleanup', counts: s.counts() });
+
+        // <dynamics> and <mimic>, a loop of the Auto Demo and changes between
+        // the models, with the checks that the stacks share.
+        const shared = {
+            TIME_STEP: s.TIME_STEP, GRAVITY: s.GRAVITY, DEG: s.DEG, MODELS: s.MODELS,
+            get robot() { return s.robot; },
+            get source() { return s.source; },
+            get demoIndex() { return s.demoIndex; },
+            updateReadouts: s.updateReadouts, kinematicsError: s.kinematicsError,
+            setDemo: s.setDemo, setPhysicsShapes: s.setPhysicsShapes,
+            resetSimulation: s.resetSimulation, showModel: s.showModel, counts: s.counts,
+            advance: function (seconds, inspect) { s.advanceFixed(seconds, inspect); },
+            load: function (text) {
+                s.setDemo(false);
+                s.setPhysicsShapes(false);
+                check(s.loadSource('custom', text, true), 'Test robot did not load.',
+                    document.getElementById('messages').textContent);
+            },
+            builtIn: function (key) {
+                s.setDemo(false);
+                s.setPhysicsShapes(false);
+                check(s.showModel(key), 'Built-in model did not load.', key);
+            }
+        };
+        const limits = { freeLossPerSwing: 0.001, follow: 0.003 };
+        results.push(...runJointTests(shared, limits, check), ...runDemoLoop(shared, limits, check));
 
         // Show Physics Shapes draws every collision shape as the wireframe of
         // a mesh of its size, at its place. The shapes were drawn as

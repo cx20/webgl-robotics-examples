@@ -1,0 +1,225 @@
+<?xml version="1.0"?>
+<!--
+  Two-finger gripper on a stand. One joint is driven, and four joints follow it
+  through <mimic>: position = multiplier x position of the other joint + offset.
+  Frames: X forward, Y left, Z up. Units: m, kg, rad, N, N m.
+  The inertia of every link is that of its collision shapes at uniform density.
+-->
+<robot name="gripper">
+
+  <material name="blue"><color rgba="0.22 0.478 0.808 1"/></material>
+  <material name="dark"><color rgba="0.184 0.224 0.278 1"/></material>
+  <material name="grey"><color rgba="0.525 0.584 0.659 1"/></material>
+  <material name="orange"><color rgba="0.91 0.584 0.22 1"/></material>
+
+  <link name="world"/>
+
+  <joint name="stand_mount" type="fixed">
+    <parent link="world"/>
+    <child link="stand"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="stand">
+    <inertial>
+      <origin xyz="-0.172859 0 0.181712" rpy="0 0 0"/>
+      <mass value="6"/>
+      <inertia ixx="0.406717" ixy="0" ixz="0.0604169" iyy="0.459328" iyz="0" izz="0.130121"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.12 0 0.01" rpy="0 0 0"/>
+      <geometry><box size="0.44 0.36 0.02"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.28 0 0.33" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.62"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.175 0 0.665" rpy="0 0 0"/>
+      <geometry><box size="0.26 0.05 0.05"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.12 0 0.01" rpy="0 0 0"/>
+      <geometry><box size="0.44 0.36 0.02"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.28 0 0.33" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.62"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.175 0 0.665" rpy="0 0 0"/>
+      <geometry><box size="0.26 0.05 0.05"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="palm_mount" type="fixed">
+    <parent link="stand"/>
+    <child link="palm"/>
+    <origin xyz="0 0 0.66" rpy="0 0 0"/>
+  </joint>
+
+  <link name="palm">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.8"/>
+      <inertia ixx="0.00209333" ixy="0" ixz="0" iyy="0.000706667" iyz="0" izz="0.00246667"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.09 0.17 0.05"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.09 0.17 0.05"/></geometry>
+    </collision>
+  </link>
+
+  <!-- The driven joint. At 0 the knuckle points straight down; a positive angle opens the gripper. -->
+
+  <joint name="left_knuckle" type="revolute">
+    <parent link="palm"/>
+    <child link="left_knuckle_link"/>
+    <origin xyz="0 0.055 -0.025" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.24" upper="0.9" effort="4" velocity="2"/>
+    <dynamics damping="0.05" friction="0.05"/>
+  </joint>
+
+  <link name="left_knuckle_link">
+    <inertial>
+      <origin xyz="0 0 -0.065" rpy="0 0 0"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.000362167" ixy="0" ixz="0" iyy="0.000385417" iyz="0" izz="0.0000434167"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.065" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.022 0.13"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.065" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.022 0.13"/></geometry>
+    </collision>
+  </link>
+
+  <!-- Turned back by the angle of the knuckle, the finger stays upright. -->
+
+  <joint name="left_finger" type="revolute">
+    <parent link="left_knuckle_link"/>
+    <child link="left_finger_link"/>
+    <origin xyz="0 0 -0.13" rpy="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.9" upper="0.24" effort="2" velocity="2"/>
+    <dynamics damping="0.02" friction="0.02"/>
+    <mimic joint="left_knuckle" multiplier="-1"/>
+  </joint>
+
+  <link name="left_finger_link">
+    <inertial>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="0.0001248" ixy="0" ixz="0" iyy="0.000133333" iyz="0" izz="0.0000181333"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.024 0.12"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.024 0.12"/></geometry>
+    </collision>
+  </link>
+
+  <!-- The mirror image of the left side: the axis is reversed, so the multiplier is 1. -->
+
+  <joint name="right_knuckle" type="revolute">
+    <parent link="palm"/>
+    <child link="right_knuckle_link"/>
+    <origin xyz="0 -0.055 -0.025" rpy="0 0 0"/>
+    <axis xyz="-1 0 0"/>
+    <limit lower="-0.24" upper="0.9" effort="4" velocity="2"/>
+    <dynamics damping="0.05" friction="0.05"/>
+    <mimic joint="left_knuckle"/>
+  </joint>
+
+  <link name="right_knuckle_link">
+    <inertial>
+      <origin xyz="0 0 -0.065" rpy="0 0 0"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.000362167" ixy="0" ixz="0" iyy="0.000385417" iyz="0" izz="0.0000434167"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.065" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.022 0.13"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.065" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.022 0.13"/></geometry>
+    </collision>
+  </link>
+
+  <!-- A mimic of a mimic: this joint follows the right knuckle. -->
+
+  <joint name="right_finger" type="revolute">
+    <parent link="right_knuckle_link"/>
+    <child link="right_finger_link"/>
+    <origin xyz="0 0 -0.13" rpy="0 0 0"/>
+    <axis xyz="-1 0 0"/>
+    <limit lower="-0.9" upper="0.24" effort="2" velocity="2"/>
+    <dynamics damping="0.02" friction="0.02"/>
+    <mimic joint="right_knuckle" multiplier="-1"/>
+  </joint>
+
+  <link name="right_finger_link">
+    <inertial>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="0.0001248" ixy="0" ixz="0" iyy="0.000133333" iyz="0" izz="0.0000181333"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.024 0.12"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.06" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.024 0.12"/></geometry>
+    </collision>
+  </link>
+
+  <!-- A prismatic joint can follow a revolute one: 0.08 m per rad, like a rack on a gear of 80 mm radius. -->
+
+  <joint name="rack" type="prismatic">
+    <parent link="palm"/>
+    <child link="rack_link"/>
+    <origin xyz="0.02 0 0.025" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.1" effort="20" velocity="0.3"/>
+    <dynamics damping="2" friction="1"/>
+    <mimic joint="left_knuckle" multiplier="0.08" offset="0.02"/>
+  </joint>
+
+  <link name="rack_link">
+    <inertial>
+      <origin xyz="0 0 0.02" rpy="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="0.000216667" ixy="0" ixz="0" iyy="0.000216667" iyz="0" izz="0.00000666667"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.02" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.16"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.02" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.16"/></geometry>
+    </collision>
+  </link>
+
+</robot>

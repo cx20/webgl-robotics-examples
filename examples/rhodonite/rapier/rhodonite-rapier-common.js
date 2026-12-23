@@ -245,7 +245,7 @@ export function createStage(app, canvas, view = {
 }) {
     const entities = [];
     const target = Rn.createGroupEntity(app.engine);
-    const [tx, ty, tz] = view.target;
+    let [tx, ty, tz] = view.target;
     target.position = Rn.Vector3.fromCopy3(tx, ty, -tz);
     const light = Rn.createLightEntity(app.engine);
     light.getLight().type = Rn.LightType.Directional;
@@ -267,6 +267,7 @@ export function createStage(app, canvas, view = {
     let alpha = initialAlpha;
     let beta = initialBeta;
     let radius = view.radius;
+    let nearest = view.nearest ?? 2.5;
     let dragging = false;
     let previousX = 0;
     let previousY = 0;
@@ -309,7 +310,7 @@ export function createStage(app, canvas, view = {
     canvas.addEventListener('wheel', function (event) {
         event.preventDefault();
         radius = Math.min(view.farthest ?? 12, Math.max(
-            view.nearest ?? 2.5, radius * Math.exp(event.deltaY * 0.001)));
+            nearest, radius * Math.exp(event.deltaY * 0.001)));
         updateCamera();
     }, { passive: false });
     const observer = new ResizeObserver(resize);
@@ -318,10 +319,14 @@ export function createStage(app, canvas, view = {
     resize();
     return {
         entities, target, light, fill, camera, observer,
-        resetCamera() {
-            alpha = initialAlpha;
-            beta = initialBeta;
-            radius = view.radius;
+        // `next` can replace alpha, beta, radius, target and nearest of the
+        // view until the next reset.
+        resetCamera(next = {}) {
+            alpha = next.alpha ?? initialAlpha;
+            beta = next.beta ?? initialBeta;
+            radius = next.radius ?? view.radius;
+            nearest = next.nearest ?? view.nearest ?? 2.5;
+            [tx, ty, tz] = next.target ?? view.target;
             updateCamera();
         }
     };

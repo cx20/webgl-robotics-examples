@@ -1,0 +1,173 @@
+<?xml version="1.0"?>
+<!--
+  Three equal pendulums whose joints differ in <dynamics> only: none, damping
+  (torque = damping x speed) and friction (a constant torque against the motion).
+  Frames: X forward, Y left, Z up. Units: m, kg, rad, N, N m.
+  The inertia of every link is that of its collision shapes at uniform density.
+-->
+<robot name="pendulums">
+
+  <material name="blue"><color rgba="0.22 0.478 0.808 1"/></material>
+  <material name="dark"><color rgba="0.184 0.224 0.278 1"/></material>
+  <material name="grey"><color rgba="0.525 0.584 0.659 1"/></material>
+  <material name="orange"><color rgba="0.91 0.584 0.22 1"/></material>
+
+  <link name="world"/>
+
+  <joint name="frame_mount" type="fixed">
+    <parent link="world"/>
+    <child link="frame"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="frame">
+    <inertial>
+      <origin xyz="-0.06 0 0.61887" rpy="0 0 0"/>
+      <mass value="12"/>
+      <inertia ixx="6.5696" ixy="0" ixz="0" iyy="0.838974" iyz="0" izz="5.73563"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.06 0 0.82" rpy="0 0 0"/>
+      <geometry><box size="0.05 1.75 0.05"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.06 0.85 0.3975" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.795"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.06 -0.85 0.3975" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.795"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.06 0 0.82" rpy="0 0 0"/>
+      <geometry><box size="0.05 1.75 0.05"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.06 0.85 0.3975" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.795"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.06 -0.85 0.3975" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.795"/></geometry>
+    </collision>
+  </link>
+
+  <!--
+    The joints have no effort, so no motor moves them. The joint frames are
+    turned by 1 rad: the pendulums start there, and hang down at -1 rad.
+  -->
+
+  <!-- Without <dynamics> the pendulum keeps swinging. -->
+
+  <joint name="free" type="revolute">
+    <parent link="frame"/>
+    <child link="free_bob"/>
+    <origin xyz="0 -0.52 0.82" rpy="1 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-3" upper="1" effort="0" velocity="0"/>
+  </joint>
+
+  <link name="free_bob">
+    <inertial>
+      <origin xyz="0 0 -0.32193" rpy="0 0 0"/>
+      <mass value="1"/>
+      <inertia ixx="0.0097795" ixy="0" ixz="0" iyy="0.00889563" iyz="0" izz="0.00111348"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.16" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.012" length="0.32"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 -0.36" rpy="0 1.5708 0"/>
+      <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.16" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.012" length="0.32"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 -0.36" rpy="0 1.5708 0"/>
+      <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+    </collision>
+  </link>
+
+  <!-- Damping: every swing is smaller than the last one by the same share. -->
+
+  <joint name="damped" type="revolute">
+    <parent link="frame"/>
+    <child link="damped_bob"/>
+    <origin xyz="0 0 0.82" rpy="1 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-3" upper="1" effort="0" velocity="0"/>
+    <dynamics damping="0.15" friction="0"/>
+  </joint>
+
+  <link name="damped_bob">
+    <inertial>
+      <origin xyz="0 0 -0.32193" rpy="0 0 0"/>
+      <mass value="1"/>
+      <inertia ixx="0.0097795" ixy="0" ixz="0" iyy="0.00889563" iyz="0" izz="0.00111348"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.16" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.012" length="0.32"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 -0.36" rpy="0 1.5708 0"/>
+      <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.16" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.012" length="0.32"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 -0.36" rpy="0 1.5708 0"/>
+      <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+    </collision>
+  </link>
+
+  <!-- Friction: every swing is smaller than the last one by the same angle, until the joint sticks. -->
+
+  <joint name="rubbing" type="revolute">
+    <parent link="frame"/>
+    <child link="rubbing_bob"/>
+    <origin xyz="0 0.52 0.82" rpy="1 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-3" upper="1" effort="0" velocity="0"/>
+    <dynamics damping="0" friction="0.15"/>
+  </joint>
+
+  <link name="rubbing_bob">
+    <inertial>
+      <origin xyz="0 0 -0.32193" rpy="0 0 0"/>
+      <mass value="1"/>
+      <inertia ixx="0.0097795" ixy="0" ixz="0" iyy="0.00889563" iyz="0" izz="0.00111348"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.16" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.012" length="0.32"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 -0.36" rpy="0 1.5708 0"/>
+      <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.16" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.012" length="0.32"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 -0.36" rpy="0 1.5708 0"/>
+      <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+    </collision>
+  </link>
+
+</robot>

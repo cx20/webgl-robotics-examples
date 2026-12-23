@@ -1,6 +1,13 @@
 const TIME_STEP = 1 / 240;
 const DEG = Math.PI / 180;
 const GRAVITY = 9.81;
+// Havok takes 0.021 of the gravity of its world from the speed of every slow
+// body in a joint, until the body stands: a pendulum would stop as if its
+// joint had friction. While a robot is fixed to the world, the world has a
+// millionth of gravity and every link takes it a million times over, so the
+// links weigh what they did. A free robot keeps the normal world, in which
+// Havok lets it rest on the floor without creeping.
+const GRAVITY_SCALE = 1e6;
 // Contact friction of the floor, and of a shape whose link has no <mu1>.
 const DEFAULT_FRICTION = 0.8;
 // A robot with a free root link is set down this far above the floor.
@@ -12,6 +19,11 @@ const GROUP_ROBOT = 2;
 // rate + gain * position error, executed by the Havok velocity motor with the
 // effort of the joint as its limit.
 const JOINT_GAIN = 6;
+// A mimic joint takes over the commanded speed of the joint that it follows,
+// corrected by the measured speed over this time (s). The measured speed
+// alone would make light links shake each other: the motor of a finger pushes
+// back on the knuckle whose speed it follows.
+const MIMIC_SLIP_SECONDS = 0.1;
 // The command follows its target as a critically damped second-order system
 // (natural frequency in rad/s) inside the velocity limit of the joint. The
 // acceleration limit is a multiple of that velocity per second.
@@ -48,7 +60,7 @@ const WRITING = {
 };
 // The finished text stays in view for this long before the next model.
 const WRITING_HOLD_SECONDS = 2.5;
-const MODEL_VERSION = '20261204a';
+const MODEL_VERSION = '20261223a';
 // Built-in models. `demo` holds the Auto Demo motion of each joint in URDF
 // units: wave = [centre, amplitude, period in s] for a position, steps =
 // [[time in s, speed]] for the speed of a continuous joint, write = a text
@@ -83,7 +95,17 @@ const MODELS = [
             right_wheel_joint: { steps: [[0, 5.17], [9, 2.61]] }
         },
         // Seen from the front, the figure of eight lies across the view.
-        view: { target: [0, 0, 0.15], radius: 3.0, across: 1.35, alpha: 0.35 } }
+        view: { target: [0, 0, 0.15], radius: 3.0, across: 1.35, alpha: 0.35 } },
+    // One joint is commanded; the others follow it through <mimic>.
+    { key: 'gripper', name: 'Gripper with mimic joints', file: '../../../../assets/models/urdf/gripper.urdf', seconds: 12,
+        stage: 'Gripper: one joint is driven, and four joints follow it through <mimic>',
+        demo: { left_knuckle: { wave: [0.33, 0.5, 4] } },
+        view: { target: [-0.02, 0, 0.57], radius: 1.05, across: 0.30, alpha: 0.5, beta: 1.2 } },
+    // No joint has a motor: the pendulums swing from their start position.
+    { key: 'pendulums', name: 'Pendulums with joint damping and friction', file: '../../../../assets/models/urdf/pendulums.urdf', seconds: 14,
+        stage: 'Pendulums: <dynamics> gives one joint nothing, one damping and one friction',
+        demo: {},
+        view: { target: [0, 0, 0.48], radius: 1.9, across: 0.98, alpha: 0.12, beta: 1.4 } }
 ];
 const DEFAULT_MODEL = 'arm';
 const L = UrdfKinematics.leftHandedYUp;
@@ -96,7 +118,7 @@ let shadow;
 let physicsViewer;
 let floor;
 let robot = null;
-// The model in the scene: 'arm', 'scara', 'cart' or 'custom', and its text.
+// The model in the scene: the key of one of MODELS or 'custom', and its text.
 let source = { key: DEFAULT_MODEL, text: '' };
 // The last text that was typed or opened. It is kept across Reset.
 let customText = null;
@@ -422,10 +444,7 @@ function drawInk() {
 function createRobot(description, currentScene) {
     const plugin = currentScene.getPhysicsEngine().getPhysicsPlugin();
     const model = UrdfBodies.build(description, { fixedBase: fixRoot });
-    const rest = {};
-    for (const entry of model.joints) {
-        rest[entry.name] = UrdfKinematics.restPosition(entry.joint);
-    }
+    const rest = UrdfKinematics.restPositions(description);
     const poses = UrdfKinematics.forward(description, rest);
     const bounds = UrdfBodies.bounds(model, poses, false) || { min: [-0.2, -0.2, 0], max: [0.2, 0.2, 0.4] };
     const contact = UrdfBodies.bounds(model, poses, true);
@@ -468,6 +487,7 @@ function createRobot(description, currentScene) {
             });
             physicsBody.setLinearDamping(0);
             physicsBody.setAngularDamping(0);
+            physicsBody.setGravityFactor(fixed ? GRAVITY_SCALE : 1);
             plugin.setActivationControl(physicsBody, BABYLON.PhysicsActivationControl.ALWAYS_ACTIVE);
         }
         const meshes = body.visuals.map(function (visual, index) {
@@ -506,7 +526,7 @@ function createRobot(description, currentScene) {
         }
         // The frame of the child body is the joint frame after the joint
         // motion, so the joint sits at its origin.
-        const constraint = new BABYLON.Physics6DoFConstraint({
+        const frames = {
             pivotA: framePosition,
             pivotB: BABYLON.Vector3.Zero(),
             axisA: rotate(axis, frameRotation),
@@ -514,7 +534,8 @@ function createRobot(description, currentScene) {
             perpAxisA: rotate(perpendicular, frameRotation),
             perpAxisB: perpendicular,
             collision: false
-        }, limits, currentScene);
+        };
+        const constraint = new BABYLON.Physics6DoFConstraint(frames, limits, currentScene);
         parent.physicsBody.addConstraint(child.physicsBody, constraint);
         const effort = spec.limit ? spec.limit.effort : 0;
         const speed = spec.limit ? spec.limit.velocity : 0;
@@ -526,6 +547,20 @@ function createRobot(description, currentScene) {
             constraint.setAxisMotorTarget(motorAxis, 0);
         }
         constraints.push(constraint);
+        // Damping and friction act beside the motor of the joint, so they are
+        // the motor of a second constraint, which leaves every axis free. It
+        // holds the speed 0 with the torque that UrdfDynamics calculates. The
+        // axis friction of Havok has no effect on an axis with a motor.
+        const resistance = UrdfDynamics.create(model, entry);
+        let brake = null;
+        if (resistance) {
+            brake = new BABYLON.Physics6DoFConstraint(frames, [], currentScene);
+            parent.physicsBody.addConstraint(child.physicsBody, brake);
+            brake.setAxisMotorType(motorAxis, BABYLON.PhysicsConstraintMotorType.VELOCITY);
+            brake.setAxisMotorTarget(motorAxis, 0);
+            brake.setAxisMotorMaxForce(motorAxis, resistance.friction);
+            constraints.push(brake);
+        }
         const reach = clamp(size * 0.07, 0.05, 0.4);
         const marker = BABYLON.MeshBuilder.CreateLines('urdf-axis ' + spec.name, {
             points: [rotate(axis, frameRotation).scale(-reach), rotate(axis, frameRotation).scale(reach)]
@@ -539,12 +574,21 @@ function createRobot(description, currentScene) {
         return { name: spec.name, type: spec.type, spec: spec, parent: parent, child: child,
             framePosition: framePosition, frameRotation: frameRotation, axis: axis,
             constraint: constraint, motorAxis: motorAxis, passive: passive, engineLimit: engineLimit,
+            brake: brake, resistance: resistance,
+            // The joint that this one follows; set below. A joint without a
+            // motor cannot follow.
+            source: null, commanded: !passive && !spec.mimic,
             lower: lower, upper: upper, effort: effort, speed: speed,
-            rest: position, position: position, velocity: 0, shownSpeed: 0,
+            rest: position, position: position, velocity: 0, shownSpeed: 0, slip: 0,
             // A continuous joint is commanded by speed, the others by position.
             target: spec.type === 'continuous' ? 0 : position, targetRate: 0,
             command: position, commandRate: 0 };
     });
+    for (const joint of joints) {
+        if (joint.spec.mimic && !joint.passive) {
+            joint.source = joints.find(function (entry) { return entry.name === joint.spec.mimic.joint; });
+        }
+    }
 
     const frameSize = clamp(size * 0.07, 0.05, 0.3);
     const links = description.links.map(function (link) {
@@ -630,6 +674,14 @@ function createScene() {
     return currentScene;
 }
 
+// Gravity of the world for the robot in it and the Gravity switch; see
+// GRAVITY_SCALE.
+function applyGravity() {
+    const on = document.getElementById('gravity').checked;
+    scene.getPhysicsEngine().setGravity(new BABYLON.Vector3(0,
+        on ? -GRAVITY / (robot && robot.fixed ? GRAVITY_SCALE : 1) : 0, 0));
+}
+
 // Points the camera at the robot from a distance that shows all of it.
 function frameCamera() {
     const model = MODELS.find(function (entry) { return entry.key === source.key; });
@@ -684,6 +736,8 @@ function measure(dt) {
         // The speed of a Havok motor jitters from tick to tick. The readout
         // shows it smoothed over about 0.1 s.
         joint.shownSpeed += (joint.velocity - joint.shownSpeed) * Math.min(1, dt / 0.1);
+        // How much faster or slower than its command the joint moves, smoothed.
+        joint.slip += (joint.velocity - joint.commandRate - joint.slip) * Math.min(1, dt / MIMIC_SLIP_SECONDS);
     }
     updateInk();
 }
@@ -700,17 +754,36 @@ function followTarget(joint, dt) {
     joint.command = clamp(joint.command + joint.commandRate * dt, joint.lower, joint.upper);
 }
 
+// Command of a mimic joint: it follows the measured position of its source,
+// not the command of the source. So it also follows a source that a load
+// holds back, or one that has no motor.
+function followSource(joint) {
+    const source = joint.source;
+    const mimic = joint.spec.mimic;
+    const rate = source.passive ? source.velocity : source.commandRate + source.slip;
+    joint.command = UrdfKinematics.mimicPosition(joint.spec, source.position);
+    // At a limit of its own range the joint stands.
+    joint.commandRate = joint.command === mimic.multiplier * source.position + mimic.offset ? mimic.multiplier * rate : 0;
+    joint.target = joint.command;
+}
+
 function updateMotors(dt) {
     for (const joint of robot.joints) {
+        if (joint.brake) {
+            joint.brake.setAxisMotorMaxForce(joint.motorAxis, UrdfDynamics.limit(joint.resistance, joint.velocity, dt));
+        }
         if (joint.passive) {
             continue;
         }
-        if (joint.type === 'continuous') {
+        if (joint.source) {
+            followSource(joint);
+        } else if (joint.type === 'continuous') {
             joint.target = clamp(joint.target, -joint.speed, joint.speed);
             const change = SPIN_ACCELERATION * joint.speed * dt;
             joint.commandRate += clamp(joint.target - joint.commandRate, -change, change);
             joint.command += joint.commandRate * dt;
             joint.constraint.setAxisMotorTarget(joint.motorAxis, joint.commandRate);
+            continue;
         } else {
             joint.target = clamp(joint.target, joint.lower, joint.upper);
             if (autoDemo) {
@@ -720,12 +793,12 @@ function updateMotors(dt) {
             } else {
                 followTarget(joint, dt);
             }
-            // Outer position loop; the Havok motor closes the velocity loop
-            // with the effort of the joint.
-            joint.constraint.setAxisMotorTarget(joint.motorAxis, clamp(
-                joint.commandRate + JOINT_GAIN * (joint.command - joint.position),
-                -joint.speed, joint.speed));
         }
+        // Outer position loop; the Havok motor closes the velocity loop with
+        // the effort of the joint.
+        joint.constraint.setAxisMotorTarget(joint.motorAxis, clamp(
+            joint.commandRate + JOINT_GAIN * (joint.command - joint.position),
+            -joint.speed, joint.speed));
     }
 }
 
@@ -862,10 +935,12 @@ function updateReadouts() {
     text('position-error', (error.position * 1000).toFixed(2) + ' mm');
     text('orientation-error', (error.orientation / DEG).toFixed(2) + ' deg');
     robot.joints.forEach(function (joint, index) {
-        const continuous = joint.type === 'continuous';
+        const continuous = joint.type === 'continuous' && !joint.source;
         text('joint-' + index + '-current', continuous
             ? formatSpeed(joint, joint.shownSpeed) : formatPosition(joint, joint.position));
-        if (!joint.passive) {
+        if (joint.source) {
+            text('joint-' + index + '-goal', formatPosition(joint, joint.command));
+        } else if (joint.commanded) {
             text('joint-' + index + '-target-value', continuous
                 ? formatSpeed(joint, joint.target) : formatPosition(joint, joint.target));
             if (autoDemo) {
@@ -899,7 +974,24 @@ function describeJoint(joint) {
         parts.push(joint.type === 'prismatic' ? formatNumber(joint.speed) + ' m/s'
             : formatDegrees(joint.speed) + ' deg/s');
     }
+    // These two keep the units of the URDF.
+    const dynamics = joint.spec.dynamics;
+    if (dynamics.damping > 0) {
+        parts.push('damping ' + formatNumber(dynamics.damping) + (joint.type === 'prismatic' ? ' N s/m' : ' N m s/rad'));
+    }
+    if (dynamics.friction > 0) {
+        parts.push('friction ' + formatNumber(dynamics.friction) + (joint.type === 'prismatic' ? ' N' : ' N m'));
+    }
     return parts.join(' \u00b7 ');
+}
+
+// The rule of a mimic joint, with the numbers of the URDF: the offset is in
+// rad or m, and so is the multiplier for each rad or m of the other joint.
+function describeMimic(joint) {
+    const mimic = joint.spec.mimic;
+    return 'Follows ' + mimic.joint + ' \u00d7 ' + formatNumber(mimic.multiplier) + (mimic.offset === 0 ? ''
+        : (mimic.offset < 0 ? ' \u2212 ' : ' + ') + formatNumber(Math.abs(mimic.offset)) +
+            (joint.type === 'prismatic' ? ' m' : ' rad'));
 }
 
 function node(tag, properties, children) {
@@ -910,21 +1002,26 @@ function node(tag, properties, children) {
     return result;
 }
 
-// One block per movable joint: a target slider, the measured value and the
-// values from the URDF. Names come from the URDF text, so they are set as
+// One block per movable joint: a target slider, or the rule of a mimic joint,
+// the measured value and the values from the URDF. Names come from the URDF text, so they are set as
 // text and never as HTML.
 function buildPanel() {
     const container = document.getElementById('joints');
     container.textContent = '';
     robot.joints.forEach(function (joint, index) {
         const id = 'joint-' + index;
-        const continuous = joint.type === 'continuous';
+        const continuous = joint.type === 'continuous' && !joint.source;
         const swatch = node('i');
         swatch.style.background = JOINT_COLORS[joint.type];
         const section = node('section', { className: 'joint' }, [
             node('h3', {}, [swatch, joint.name, node('small', { textContent: joint.type })])
         ]);
-        if (!joint.passive) {
+        if (joint.source) {
+            section.append(
+                node('p', { id: id + '-mimic', className: 'spec', textContent: describeMimic(joint) }),
+                node('div', { className: 'metric' },
+                    [node('span', { textContent: 'Target' }), node('output', { id: id + '-goal' })]));
+        } else if (joint.commanded) {
             const unit = joint.type === 'prismatic' ? 1 : DEG;
             const minimum = (continuous ? -joint.speed : joint.lower) / unit;
             const maximum = (continuous ? joint.speed : joint.upper) / unit;
@@ -1084,6 +1181,7 @@ function loadSource(key, text, reframe) {
     disposeRobot();
     source = { key: key, text: text };
     robot = createRobot(result.robot, scene);
+    applyGravity();
     buildPanel();
     if (newModel) {
         frameCamera();
@@ -1260,9 +1358,7 @@ function setupControls() {
         fixRoot = event.target.checked;
         loadSource(source.key, source.text);
     });
-    document.getElementById('gravity').addEventListener('change', function (event) {
-        scene.getPhysicsEngine().setGravity(new BABYLON.Vector3(0, event.target.checked ? -GRAVITY : 0, 0));
-    });
+    document.getElementById('gravity').addEventListener('change', applyGravity);
     document.getElementById('demo').addEventListener('change', function (event) { setDemo(event.target.checked); });
     document.getElementById('frames').addEventListener('change', function (event) { setFrames(event.target.checked); });
     document.getElementById('axes').addEventListener('change', function (event) { setAxes(event.target.checked); });

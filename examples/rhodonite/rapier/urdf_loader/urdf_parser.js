@@ -11,7 +11,9 @@
 //             visuals: [{ origin, geometry, color }], collisions: [{ origin, geometry }],
 //             friction (from <gazebo><mu1>, or null) }],
 //   joints: [{ name, line, type, parent, child, origin, axis,
-//              limit: { lower, upper, effort, velocity } or null }],
+//              limit: { lower, upper, effort, velocity } or null,
+//              dynamics: { damping, friction },
+//              mimic: { joint, multiplier, offset } or null }],
 //   order: joints sorted so that the parent link of a joint comes first,
 //   linkByName, jointByName
 // }
@@ -276,7 +278,6 @@ const UrdfParser = (function () {
         const joints = [];
         const jointByName = {};
         const parentJoint = {};
-        let ignoredDynamics = 0;
         for (const node of elements(root, 'joint')) {
             const name = node.getAttribute('name');
             const line = lineOf('joint', name);
@@ -346,11 +347,30 @@ const UrdfParser = (function () {
                     }
                 }
             }
-            if (element(node, 'mimic')) {
-                warn(context + ': <mimic> is not supported. The joint moves on its own.', line);
+            const dynamicsNode = element(node, 'dynamics');
+            const dynamics = { damping: 0, friction: 0 };
+            for (const key of ['damping', 'friction']) {
+                const value = movable ? number(dynamicsNode, key, 0, context + ' <dynamics>', line) : 0;
+                if (value < 0) {
+                    fail(context + ': ' + key + ' of <dynamics> must not be negative.', line);
+                } else {
+                    dynamics[key] = value;
+                }
             }
-            if (element(node, 'dynamics')) {
-                ignoredDynamics++;
+            const mimicNode = element(node, 'mimic');
+            let mimic = null;
+            if (mimicNode && movable) {
+                mimic = {
+                    joint: mimicNode.getAttribute('joint'),
+                    multiplier: number(mimicNode, 'multiplier', 1, context + ' <mimic>', line),
+                    offset: number(mimicNode, 'offset', 0, context + ' <mimic>', line)
+                };
+                if (!mimic.joint) {
+                    fail(context + ' <mimic>: the attribute joint is missing.', line);
+                    mimic = null;
+                }
+            } else if (mimicNode && type === 'fixed') {
+                warn(context + ': <mimic> of a fixed joint is ignored.', line);
             }
             if (ends.child) {
                 if (parentJoint[ends.child]) {
@@ -361,9 +381,69 @@ const UrdfParser = (function () {
                 parentJoint[ends.child] = name;
             }
             const joint = { name: name, line: line, type: type, parent: ends.parent, child: ends.child,
-                origin: origin(node, context, line), axis: axis, limit: limit };
+                origin: origin(node, context, line), axis: axis, limit: limit, dynamics: dynamics, mimic: mimic };
             joints.push(joint);
             jointByName[name] = joint;
+        }
+
+        // A mimic joint follows a joint that moves, and following the chain of
+        // mimics must end at a joint that does not mimic another one.
+        function checkMimics() {
+            for (const joint of joints.filter(function (entry) { return entry.mimic; })) {
+                const context = 'joint "' + joint.name + '" <mimic>';
+                const source = jointByName[joint.mimic.joint];
+                if (!source) {
+                    fail(context + ': the joint "' + joint.mimic.joint + '" is not defined.', joint.line);
+                    continue;
+                }
+                if (source === joint) {
+                    fail(context + ': a joint cannot mimic itself.', joint.line);
+                    continue;
+                }
+                if (source.type === 'fixed') {
+                    fail(context + ': the joint "' + source.name + '" is fixed, so there is no motion to follow.', joint.line);
+                    continue;
+                }
+                const visited = [joint];
+                let next = source;
+                while (next && next.mimic && !visited.includes(next)) {
+                    visited.push(next);
+                    next = jointByName[next.mimic.joint];
+                }
+                if (next && visited.includes(next)) {
+                    // Only the joints of the loop itself are reported.
+                    if (next === joint) {
+                        fail(context + ': the mimic joints follow each other in a loop.', joint.line);
+                    }
+                    continue;
+                }
+                warnAboutMimic(joint, source);
+            }
+        }
+
+        // What keeps a mimic joint from following its source everywhere.
+        function warnAboutMimic(joint, source) {
+            const context = 'joint "' + joint.name + '" <mimic>: ';
+            if (!joint.limit || !(joint.limit.effort > 0 && joint.limit.velocity > 0)) {
+                warn(context + 'the joint has no effort or no velocity in its <limit>, so nothing moves it. It does not follow.', joint.line);
+                return;
+            }
+            const factor = joint.mimic.multiplier;
+            if (joint.type !== 'continuous' && factor !== 0) {
+                const ends = [source.limit ? source.limit.lower : -Infinity, source.limit ? source.limit.upper : Infinity]
+                    .map(function (end) { return factor * end + joint.mimic.offset; });
+                const slack = 1e-6;
+                if (Math.min(ends[0], ends[1]) < joint.limit.lower - slack || Math.max(ends[0], ends[1]) > joint.limit.upper + slack) {
+                    warn(context + 'the range of "' + source.name + '" asks for ' + Number(Math.min(ends[0], ends[1]).toPrecision(4)) +
+                        ' to ' + Number(Math.max(ends[0], ends[1]).toPrecision(4)) +
+                        ', which is more than the range of the joint. It stops at its own limits.', joint.line);
+                }
+            }
+            const speed = source.limit ? Math.abs(factor) * source.limit.velocity : 0;
+            if (speed > joint.limit.velocity * (1 + 1e-6)) {
+                warn(context + 'at the full speed of "' + source.name + '" it would need a velocity of ' + Number(speed.toPrecision(4)) +
+                    ', which is more than its own limit. It falls behind then.', joint.line);
+            }
         }
 
         const ignored = {};
@@ -378,10 +458,7 @@ const UrdfParser = (function () {
                 return '<' + name + '>' + (ignored[name] > 1 ? ' x ' + ignored[name] : '');
             }).join(', ') + '.');
         }
-        if (ignoredDynamics) {
-            warn('<dynamics> of ' + ignoredDynamics + (ignoredDynamics > 1 ? ' joints' : ' joint') +
-                ' is ignored: joint damping and friction are not simulated.');
-        }
+        checkMimics();
         if (errors.length) {
             return done(null);
         }
