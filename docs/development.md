@@ -119,6 +119,23 @@ https://cx20.github.io/webgl-robotics-examples/examples/babylonjs/havok/robot_ar
 
 ## Tests
 
+GitHub Actions runs all the tests on every push
+([`tests.yml`](../.github/workflows/tests.yml)): the Node tests below, and the
+browser tests of each stack in a headless Chromium with software WebGL.
+
+To run the browser tests locally, install Playwright once and start the runner.
+It serves the repository itself and loads the libraries from the CDN.
+
+```text
+npm install --no-save --no-package-lock playwright@1.63.0
+npx playwright install chromium
+node tests/browser.cjs
+node tests/browser.cjs --stack=threejs/physx robot_arm cart_pole
+```
+
+`--smoke` only opens each page and waits for its controls. `--shard=1/4` runs a
+quarter of the tests. WebGPU is not covered.
+
 Run `node --test tests/planning.test.cjs` for the final IK iteration and the
 Robot Lab recovery and wrist clearance checks. The tests use Node's built-in
 test runner and the repository's own math modules. They need no network access.
