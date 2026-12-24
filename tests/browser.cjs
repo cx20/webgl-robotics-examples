@@ -124,9 +124,9 @@ async function main() {
     for (const job of jobs) {
         const start = Date.now();
         // A browser of its own for each job: a hung page cannot hold up the next one.
-        const browser = await chromium.launch({
-            args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-        });
+        // --use-angle=swiftshader is left out on purpose: it also moves 2D canvases to
+        // the software GPU, where getImageData returned pixels that were cleared before.
+        const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
         const problems = await runJob(browser, origin, job);
         await browser.close();
         const seconds = ((Date.now() - start) / 1000).toFixed(1);
