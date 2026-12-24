@@ -10,8 +10,9 @@
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) | [`examples/rhodonite/rapier/quadruped_robot/`](../../examples/rhodonite/rapier/quadruped_robot/) | [`tests/rhodonite-rapier/quadruped_robot.js`](../../tests/rhodonite-rapier/quadruped_robot.js) |
 
 With Babylon.js + Havok the robot has twelve joints: each hip also moves its leg
-sideways. It catches itself after a push; see [Pushes](#pushes-babylonjs--havok).
-The other three stacks have eight joints so far.
+sideways. The other three stacks have eight joints so far. With Havok and with
+three.js + PhysX the robot catches itself after a push; see
+[Pushes with Havok](#pushes-babylonjs--havok) and [with PhysX](#pushes-threejs--physx).
 
 Choose **Terrain** to restart on a flat floor, a 4% ramp rising 40 mm,
 a 20 mm step, or eight uneven slabs between 4 and 24 mm high. The raised
@@ -51,8 +52,9 @@ joint commands. The robot walks toward +Z.
 
 | Mode | Guide | Control |
 |:--|:--|:--|
-| Balance control, no guide (default) | None | Sway, levelling and steering; with Havok also steps to the side and after pushes |
-| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering, as in the other stacks |
+| Balance control, no guide (default) | None | Sway, levelling and steering; with Havok and PhysX also steps after pushes, with Havok to the side as well |
+| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering, as with Ammo.js and Rapier |
+| Balance control, no capture steps (PhysX only) | None | The same |
 | No control, no guide | None | The gait alone |
 | Planar balance guide | A joint locks roll, yaw and lateral drift | The gait alone |
 
@@ -189,7 +191,7 @@ What each part adds, for the same pushes. Here a robot counts that did not fall:
 | Eight joints, steps forward and back | 133 | 76 | 8 |
 | Twelve joints, feet land in their usual place | 120 | 55 | 27 |
 | Twelve joints, no recovery | 98 | 42 | 9 |
-| Twelve joints, steps forward and back only | 140 | 81 | 4 |
+| Twelve joints, steps forward and back only | 140 | 83 | 4 |
 | All parts | 140 | 124 | 48 |
 
 So most of the gain up to 20 N s comes from stepping at all; the legs stand 0.96 m
@@ -225,6 +227,58 @@ that of a thin cylinder (0.0009 kg m²) it shook about its length at up to 15 ra
 and the foot was up to 0.4 m off its place in the air. With it the foot was within
 2 mm.
 
+## Pushes (three.js + PhysX)
+
+The robot has the same capture steps and recovery with the same settings, but its
+eight joints let the feet step forward and back only. The scenario **Pushed: 20 N·s
+back and forward** pushes it back during the crawl and forward during the trot. It
+completes that walk; without capture steps it falls at the first push.
+
+The balance control steers the walk as before, and the feet turn the robot only while
+it recovers. Without a push the normal scenario is therefore exactly the walk without
+capture steps, on the flat floor, the ramp, the step and the slabs. Only when the body
+rocks more do the feet give way a little: while the frequency swept between 0.2 and
+1.0 Hz every 4 s during a trot, the robot leaned by up to 3.1 deg and left its line by
+62 mm, against 3.2 deg and 64 mm.
+
+The same 144 pushes for each strength as above. "Calm" robots were up, on their
+heading and no longer stepping after 8 s:
+
+| Push | Calm, no capture steps | Calm, capture steps | Not fallen, no capture steps | Not fallen, capture steps |
+|--:|--:|--:|--:|--:|
+| 12 N s | 141 | 144 | 144 | 144 |
+| 16 N s | 141 | 144 | 144 | 144 |
+| 20 N s | 104 | 141 | 111 | 141 |
+| 24 N s | 28 | 77 | 34 | 77 |
+| 28 N s | 0 | 21 | 11 | 21 |
+
+Not fallen by the direction of the push, 48 each:
+
+| Push | Forward and back | Diagonal | To the side |
+|:--|--:|--:|--:|
+| 20 N s, no capture steps | 20 | 43 | 48 |
+| 20 N s, capture steps | 45 | 48 | 48 |
+| 24 N s, no capture steps | 0 | 34 | 0 |
+| 24 N s, capture steps | 35 | 41 | 1 |
+
+Even without capture steps the robot stands more with PhysX than with Havok (80 and 21
+of 144 not fallen at 20 and 24 N s).
+
+**Limits.**
+
+- The steps do not help against a push from exactly the left or right. With and
+  without them the robot stays up after 20 N s (72 of 72) and falls after 22 N s (2
+  and 5 of 72 stayed up). In the walk it leans about 2 deg further with them, up to
+  22 deg in the median at 20 N s. Only sideways hips would help.
+- A push still moves the robot off its line, by 0.2 m in the median after 20 N s.
+- The stance feet slip more after a strong push: 0.3 to 0.5 m in the median after
+  20 N s, against 0.1 to 0.4 m without capture steps.
+
+None of 220 walks of 25 s without a push, over the whole range of the sliders and on the
+flat floor and the slabs, stopped for a recovery. All 72 pushes of 16 and 20 N s near a
+change of the gait still led to the end of the task. All 36 robots that got a second push
+of 16 N s during the last two steps of a recovery stayed up.
+
 ```text
 examples/
   babylonjs/
@@ -241,6 +295,12 @@ examples/
 ```
 
 ## Validation
+
+three.js + PhysX passes the same checks of the walk and the failures, and these for the
+capture steps: the walk without a push is unchanged; the pushed walk succeeds with 7.6 deg
+of tilt and 98 mm off the line, and fails without capture steps; 24 of 24 pushes of 20 N s
+caught (18 without); a push between crawl and trot; a minute of standing after a push
+(0.03 mm); and the direction of the four push buttons.
 
 Babylon.js + Havok on Windows / headless Chrome (WebGL 2):
 

@@ -58,7 +58,22 @@ const balance = QuadrupedBalance.create({
     legs: QuadrupedKinematics.legs,
     masses: { upper: UPPER_MASS, lower: LOWER_MASS, foot: FOOT_MASS }
 });
-// 'control' (no guide), 'none' (no guide, no control) or 'guide'.
+// Capture steps and recovery after a push; see quadruped-footsteps.js. The hips
+// have no sideways axis, so the feet step forward and back only.
+const footsteps = QuadrupedFootsteps.create({
+    geometry: QuadrupedKinematics.geometry, legs: QuadrupedKinematics.legs, settings: { aside: false }
+});
+const pushes = QuadrupedPushes.create();
+// Scenario "pushed" (N s): back during the crawl and forward during the trot.
+// Without capture steps the robot falls at the first push. The steps do not
+// help against a push to the side; that takes the sideways hips of the
+// Babylon.js sample.
+const PLANNED_PUSHES = [
+    { state: 'CRAWL', time: 5.2, x: 0, z: -20 },
+    { state: 'TROT', time: 5.4, x: 0, z: 20 }
+];
+// 'control' (no guide), 'no-steps' (the same without capture steps), 'none' (no
+// guide, no control) or 'guide'.
 let balanceMode = document.getElementById('balance').value;
 let stride = NORMAL_GAIT.stride;
 let stepHeight = STEP_HEIGHT_DEFAULT;
@@ -68,6 +83,9 @@ let payloadMass = 0;
 let scenario = 'normal';
 let autoDemo = true;
 let physicsTicks = 0;
+// Way (m) along +Z during recoveries. It is no part of the walk.
+let pushedDistance = 0;
+let lastForward = 0;
 let running = false;
 let lastFrame = null;
 
@@ -233,6 +251,9 @@ function createWorld() {
     });
     robot.bodyMarker = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 16), material('#8b5cf6'));
     group.add(robot.bodyMarker);
+    robot.captureMarker = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 16), material('#facc15'));
+    robot.captureMarker.visible = balanceMode === 'control';
+    group.add(robot.captureMarker);
     robot.bodyTrail = new Trail(group, '#8b5cf6', 360);
     task = new QuadrupedTask({ enter: enterTaskState });
     task.reset(scenario);
@@ -267,13 +288,43 @@ function bodySpin() {
     return { x: -spin.x, y: -spin.y, z: spin.z };
 }
 
+// A force (N) on the centre of the body for the next step, along the axes of the
+// left-handed frame.
+function pushBody(x, z) {
+    const force = new world.PhysX.PxVec3(x, 0, -z);
+    robot.chassisBody.actor.addForce(force, world.PhysX.PxForceModeEnum.eFORCE, true);
+    world.PhysX.destroy(force);
+}
+
 function updateFootTargets(dt) {
-    const targets = gaitGenerator.update(dt, { gait: gait, stride: stride, lift: stepHeight, frequency: gaitFrequency,
-        trotDuty: balanceMode === 'control' ? balance.trotDuty(QuadrupedGait.patterns.trot, gaitFrequency) : undefined });
-    if (balanceMode === 'control') {
+    const stepping = balanceMode === 'control';
+    const balanced = stepping || balanceMode === 'no-steps';
+    if (stepping && footsteps.state.restart) {
+        gaitGenerator.rest();
+        balance.rest();
+    }
+    const targets = gaitGenerator.update(stepping ? dt * footsteps.state.rate : dt, { gait: gait, stride: stride, lift: stepHeight, frequency: gaitFrequency,
+        trotDuty: balanced ? balance.trotDuty(QuadrupedGait.patterns.trot, gaitFrequency) : undefined });
+    if (balanced) {
+        // The balance control steers the walk. While the robot recovers, its gait
+        // stands still and the capture steps turn it back.
+        const recovering = stepping && footsteps.state.recovering;
+        footsteps.settings.course = recovering;
+        balance.settings.steer = recovering ? 0 : QuadrupedBalance.defaults.steer;
         balance.update(dt, targets, gaitGenerator.state,
             QuadrupedGait.patterns[gaitGenerator.state.gait], stride, gaitFrequency, { mass: BODY_MASS + payloadMass, x: robot.chassis.position.x,
-                rotation: robot.chassis.rotationQuaternion, angularVelocity: bodySpin() });
+                rotation: robot.chassis.rotationQuaternion, angularVelocity: bodySpin(),
+                level: recovering ? 1 : 0 });
+    }
+    if (stepping) {
+        footsteps.update(dt, targets, gaitGenerator.state,
+            QuadrupedGait.patterns[gaitGenerator.state.gait], gaitFrequency, balance.state, {
+                x: robot.chassis.position.x,
+                attitude: QuadrupedBalance.attitude(robot.chassis.rotationQuaternion),
+                turnRate: bodySpin().y,
+                contacts: robot.legs.map(function (leg) { return physicsTicks - leg.lastContactTick <= 1; }),
+                centre: centerOfMassMotion()
+            });
     }
     const geometry = QuadrupedKinematics.geometry;
     const bodyPosition = robot.chassis.position;
@@ -299,6 +350,10 @@ function updatePhysics(dt) {
     for (const leg of robot.legs) {
         leg.contact = physicsTicks - leg.lastContactTick <= CONTACT_HOLD_TICKS;
     }
+    const push = pushes.impulse(dt, task, scenario === 'pushed' ? PLANNED_PUSHES : null);
+    if (push) {
+        pushBody(push.x / dt, push.z / dt);
+    }
     updateFootTargets(dt);
     for (const leg of robot.legs) {
         setJointTarget(leg.hipMotor, getJointAngle(leg, 'hip'), leg.targetHip, dt);
@@ -315,10 +370,14 @@ function updatePhysics(dt) {
         const bodySpeed = bodyVelocity(robot.chassisBody).length();
         const position = robot.chassis.position;
         const attitude = QuadrupedBalance.attitude(robot.chassis.rotationQuaternion);
+        if (footsteps.state.recovering) {
+            pushedDistance += position.z - lastForward;
+        }
+        lastForward = position.z;
         task.update(dt, {
             contacts: robot.legs.filter(function (leg) { return leg.contact; }).length,
             bodySpeed: bodySpeed,
-            forwardDistance: position.z,
+            forwardDistance: position.z - pushedDistance,
             commandedDistance: gaitGenerator.state.commandedDistance,
             slipDistance: slipDistance,
             gaitSettled: gaitGenerator.state.gait === 'stand' && gaitGenerator.state.settled,
@@ -358,6 +417,29 @@ function centerOfMass() {
     center.x /= total;
     center.z /= total;
     return center;
+}
+
+// Centre of mass seen from the middle of the body, and its velocity, along the
+// axes of the left-handed frame.
+function centerOfMassMotion() {
+    const center = centerOfMass();
+    const result = { x: center.x - robot.chassis.position.x, z: center.z - robot.chassis.position.z, vx: 0, vz: 0 };
+    let total = 0;
+    function add(body, mass) {
+        const velocity = bodyVelocity(body);
+        result.vx += velocity.x * mass;
+        result.vz -= velocity.z * mass;
+        total += mass;
+    }
+    add(robot.chassisBody, BODY_MASS + payloadMass);
+    for (const leg of robot.legs) {
+        add(leg.upper.body, UPPER_MASS);
+        add(leg.lower.body, LOWER_MASS);
+        add(leg.footBody, FOOT_MASS);
+    }
+    result.vx /= total;
+    result.vz /= total;
+    return result;
 }
 
 // Signed distance from the centre of mass to the edge of the support polygon:
@@ -402,10 +484,11 @@ function updateReadouts() {
     const body = robot.chassis.position;
     const center = centerOfMass();
     robot.bodyMarker.position.set(center.x, 0.03, -center.z);
-    // The camera follows the body along the walking direction.
-    const shift = (-body.z - stage.controls.target.z) * 0.05;
-    stage.controls.target.z += shift;
-    stage.camera.position.z += shift;
+    robot.captureMarker.position.set(body.x + footsteps.state.capture.x, 0.03, -(body.z + footsteps.state.capture.z));
+    // The camera follows the body.
+    const shift = new THREE.Vector3(body.x - stage.controls.target.x, 0, -body.z - stage.controls.target.z).multiplyScalar(0.05);
+    stage.controls.target.add(shift);
+    stage.camera.position.add(shift);
     stage.controls.update();
     const euler = robot.chassis.rotationQuaternion.toEulerAngles();
     const contacts = robot.legs.filter(function (leg) { return leg.contact; }).length;
@@ -419,6 +502,12 @@ function updateReadouts() {
     document.getElementById('contact-count').textContent = contacts + ' / 4';
     const margin = supportMargin();
     document.getElementById('support-margin').textContent = Number.isFinite(margin) ? (margin * 1000).toFixed(0) + ' mm' : '--';
+    const steps = footsteps.state;
+    const stepping = balanceMode === 'control';
+    document.getElementById('capture-error').textContent = stepping
+        ? (steps.error.x * 1000).toFixed(0) + ' / ' + (steps.error.z * 1000).toFixed(0) + ' mm' : '--';
+    document.getElementById('recovery').textContent = stepping
+        ? (steps.recovering ? 'STEPPING / ' : 'calm / ') + steps.recoveries : '--';
     document.getElementById('foot-slip').textContent = (slipDistance * 1000).toFixed(0) + ' mm';
     document.getElementById('payload-value').textContent = payloadMass.toFixed(1) + ' kg';
     document.getElementById('hip-torque').value = robot.legs[0].hipMotor.torque;
@@ -512,14 +601,18 @@ function resetSimulation() {
     gait = 'stand';
     gaitGenerator.reset();
     balance.reset();
+    footsteps.reset();
+    pushes.reset();
     balanceMode = document.getElementById('balance').value;
-    const defaults = scenario === 'normal' ? NORMAL_GAIT : SLOW_GAIT;
+    const defaults = ['normal', 'pushed'].includes(scenario) ? NORMAL_GAIT : SLOW_GAIT;
     stride = defaults.stride;
     stepHeight = STEP_HEIGHT_DEFAULT;
     gaitFrequency = defaults.frequency;
     payloadMass = scenario === 'payload' ? 4 : 0;
     slipDistance = 0;
     physicsTicks = 0;
+    pushedDistance = 0;
+    lastForward = 0;
     createWorld();
     syncControls();
 }
@@ -558,6 +651,7 @@ function setupControls() {
             '<div class="metric"><strong>Contact</strong><output id="leg-' + leg.index + '-contact"></output></div>';
         legContainer.appendChild(section);
     });
+    QuadrupedPushes.setup(pushes);
     document.getElementById('gait').addEventListener('change', function (event) { gait = event.target.value; });
     document.getElementById('stride').addEventListener('input', function (event) {
         stride = Number(event.target.value);
@@ -627,6 +721,8 @@ window.sample = {
     Articulation: Articulation,
     gaitGenerator: gaitGenerator,
     balance: balance,
+    footsteps: footsteps,
+    pushes: pushes,
     get balanceMode() { return balanceMode; },
     get robot() { return robot; },
     get world() { return world; },
