@@ -415,6 +415,7 @@ function resetPuzzle(count) {
         disks[size] = createDisk(size, count - 1 - size);
     }
     move = null;
+    shareContactForces(false);
     task = new HanoiTask({ enter: enterPhase });
     stats = {
         moves: 0, failures: stats ? stats.failures : 0,
@@ -428,6 +429,26 @@ function resetPuzzle(count) {
     gripperCenter = 0;
     gripForce = OPEN_FORCE;
     setPhysicsShapes(shapesVisible);
+}
+
+// A finger touches the flat side of a disk at four corners, and nothing says
+// how its force is shared between them. Bullet starts each step from the forces
+// of the last one and always solves the contacts in the same order, so the
+// force could stay on one corner of each finger. The disk then swung about
+// these two points as on a hinge, and in the weak grip the first disk fell in
+// some runs, depending on what had happened before. Without that start and
+// with a random order the corners share the force. This is on only while a
+// disk hangs in the gripper: with a whole tower awake it takes too long. The
+// word that holds the solver mode is checked in useTwoFrictionDirections().
+const SOLVER_RANDOM_ORDER = 1;
+const SOLVER_WARM_STARTING = 4;
+const HANGING_PHASES = ['LIFT', 'TRANSFER', 'ALIGN', 'LOWER', 'PLACE'];
+
+function shareContactForces(on) {
+    const mode = (Ammo.getPointer(app.systems.rigidbody.dynamicsWorld.getSolverInfo()) >> 2) + 16;
+    Ammo.HEAP32[mode] = on
+        ? Ammo.HEAP32[mode] & ~SOLVER_WARM_STARTING | SOLVER_RANDOM_ORDER
+        : Ammo.HEAP32[mode] & ~SOLVER_RANDOM_ORDER | SOLVER_WARM_STARTING;
 }
 
 function createWorld() {
@@ -602,6 +623,7 @@ function taskContext() {
 
 function enterPhase(phase) {
     const disk = move?.disk;
+    shareContactForces(HANGING_PHASES.includes(phase));
     if (phase === 'CLEAR') {
         moveTool(move.start, TRAVEL_HEIGHT, VERTICAL_SPEED);
     } else if (phase === 'APPROACH') {
