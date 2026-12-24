@@ -68,6 +68,24 @@ function serve() {
     return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+// Holds the frames of a page from the moment its controls are ready until its
+// test starts. Otherwise the number of physics steps before the test depends on
+// the speed of the machine, and with it the state that the test starts from.
+function holdFrames() {
+    const request = window.requestAnimationFrame.bind(window);
+    const held = [];
+    let holding = true;
+    window.requestAnimationFrame = callback => request(time => {
+        const controls = document.querySelector('#controls');
+        if (holding && controls && !controls.disabled) held.push(callback);
+        else callback(time);
+    });
+    window.releaseFrames = () => {
+        holding = false;
+        held.splice(0).forEach(callback => window.requestAnimationFrame(callback));
+    };
+}
+
 function withTimeout(promise, ms, message) {
     let timer;
     const timeout = new Promise((resolve, reject) => {
@@ -84,7 +102,9 @@ async function runTest(page, test) {
         const names = Object.entries(await import(url))
             .filter(([name, value]) => /^run\w*Tests$/.test(name) && typeof value === 'function');
         if (names.length !== 1) throw new Error(url + ' must export one run...Tests function.');
-        await names[0][1]();
+        const result = names[0][1]();
+        window.releaseFrames();
+        await result;
     }, test);
 }
 
@@ -96,6 +116,7 @@ async function runJob(browser, origin, job) {
         if (message.type() === 'error') problems.push('Console: ' + message.text() + ' ' + message.location().url);
     });
     try {
+        if (job.test) await page.addInitScript(holdFrames);
         await page.goto(origin + job.page + '?renderer=webgl', { timeout: LOAD_TIMEOUT });
         await page.waitForFunction(() => {
             const error = document.querySelector('#error');
