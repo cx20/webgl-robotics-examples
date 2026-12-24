@@ -34,6 +34,7 @@
     select, button { cursor: pointer; }
     select { margin-bottom: 12px; }
     button:hover, select:hover { background: #e8eff8; }
+    .pushes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .help { font-size: 12px; color: #64748b; margin-bottom: 0; }
     .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
     .guide ol { margin: 8px 0 0; padding-left: 18px; }
@@ -46,7 +47,7 @@
   </style>
   <script src="../left-handed-math.js?v=20261130a"></script>
   <script src="quadruped_kinematics.js?v=20261130a"></script>
-  <script src="gait_controller.js?v=20261223a"></script>
+  <script src="gait_controller.js?v=20261224a"></script>
   <script src="task_state_machine.js?v=20261223a"></script>
   <script type="importmap">
     {
@@ -57,8 +58,9 @@
       }
     }
   </script>
-  <script type="module" src="index.js?v=20261223a"></script>
+  <script type="module" src="index.js?v=20261224a"></script>
   <script src="../../../quadruped-balance.js?v=20261224a"></script>
+  <script src="../../../quadruped-footsteps.js?v=20261224b"></script>
   <script src="../../../walking-terrain.js"></script>
 </head>
 <body>
@@ -67,7 +69,7 @@
     <div id="caption">
       <strong>Quadruped Robot / 8 DOF</strong>
       <span>three.js + PhysX 5</span>
-      <span>Four legs &middot; Foot contact &middot; Crawl / Trot</span>
+      <span>Four legs &middot; Crawl / Trot &middot; Capture steps</span>
     </div>
   </main>
   <aside aria-label="Quadruped controls">
@@ -81,6 +83,7 @@
         <li>Crawl and Trot phase targets create stance and swing foot trajectories.</li>
         <li>Foot collisions, COM position and the support margin are compared live.</li>
         <li>The robot balances on its legs alone: the body sways over the standing feet, the legs level it, and the steps steer it.</li>
+        <li>After a push the standing feet give way and the next steps land where the body will come to rest. The yellow dot is that place, the capture point. A strong push stops the gait until the robot has caught itself. The legs step forward and back only.</li>
       </ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div>
       <div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
@@ -96,16 +99,29 @@
       <label for="balance">Balance</label>
       <select id="balance">
         <option value="control">Balance control, no guide</option>
+        <option value="no-steps">Balance control, no capture steps</option>
         <option value="none">No control, no guide</option>
         <option value="guide">Planar balance guide</option>
       </select>
       <label for="scenario">Scenario</label>
       <select id="scenario">
         <option value="normal">Normal: Crawl then Trot</option>
+        <option value="pushed">Pushed: 20 N&middot;s back and forward</option>
         <option value="payload">Payload: 4 kg</option>
         <option value="low-friction">Failure: low foot friction</option>
         <option value="low-torque">Failure: low joint torque</option>
       </select>
+      <section class="kinematics" aria-label="Pushes">
+        <h2>Push the body for 0.1 s</h2>
+        <label for="push-strength">Strength <output id="push-value"></output></label>
+        <input id="push-strength" type="range" min="4" max="28" step="2" value="16">
+        <div class="pushes">
+          <button type="button" data-push="-1,0">Left</button>
+          <button type="button" data-push="1,0">Right</button>
+          <button type="button" data-push="0,1">Forward</button>
+          <button type="button" data-push="0,-1">Back</button>
+        </div>
+      </section>
       <label for="gait">Gait</label>
       <select id="gait">
         <option value="stand">Stand</option>
@@ -136,6 +152,8 @@
         <div class="metric"><span>Body speed</span><output id="body-speed"></output></div>
         <div class="metric"><span>Foot contacts</span><output id="contact-count"></output></div>
         <div class="metric"><span>Support margin</span><output id="support-margin"></output></div>
+        <div class="metric"><span>Capture error X / Z</span><output id="capture-error"></output></div>
+        <div class="metric"><span>Recovery / count</span><output id="recovery"></output></div>
         <div class="metric"><span>Stance foot slip</span><output id="foot-slip"></output></div>
         <div class="metric"><span>Gait phase</span><output id="gait-phase"></output></div>
       </section>
@@ -155,7 +173,7 @@
     <p class="help">SI units: m, kg, s, rad, N&middot;m. Four 2-link legs run from analytic
       foot IK through torque-limited PhysX joint drives. No guide
       holds the body: the balance control only moves the foot targets. Choose
-      Balance to walk without that control, or on a guide that locks roll, yaw
+      Balance to walk without capture steps, without any control, or on a guide that locks roll, yaw
       and lateral drift. Mesh transforms are not used to animate walking.</p>
     <p class="help">Drag to orbit &middot; Scroll / pinch to zoom</p>
     <noscript><p>JavaScript is required for this simulation.</p></noscript>

@@ -1,7 +1,7 @@
-// Footholds of the Quadruped Robot with sideways hip joints. It works on the
-// targets of the gait generator after quadruped-balance.js and never pushes the
-// body. Frame of the gait: +Z forward, +X right, +Y up (left-handed), turned
-// with the heading of the body.
+// Footholds of the Quadruped Robot after a push, for hips with a sideways joint
+// or, with `aside` off, without. It works on the targets of the gait generator
+// after quadruped-balance.js and never pushes the body. Frame of the gait: +Z
+// forward, +X right, +Y up (left-handed), turned with the heading of the body.
 //
 // 1. Giving way: after a push the body moves on over the standing feet at a
 //    speed that the feet share, so they do not skid. The point that carries the
@@ -211,7 +211,7 @@ const QuadrupedFootsteps = (function () {
 
             // Course: planned speed to the side and planned turning rate.
             const drive = settings.course && stepping;
-            const aside = drive ? clamp(-settings.line * body.x, -settings.lineLimit, settings.lineLimit) : 0;
+            const aside = drive && settings.aside ? clamp(-settings.line * body.x, -settings.lineLimit, settings.lineLimit) : 0;
             const share = state.recovering ? settings.returning : settings.heading;
             const most = state.recovering ? settings.returningLimit : settings.headingLimit;
             const aim = drive ? clamp(-share * body.attitude.yaw, -most, most) : 0;
