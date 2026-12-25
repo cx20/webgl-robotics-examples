@@ -71,10 +71,39 @@ export function runTowerOfHanoiTests() {
         results.push({ test: 'Seven physical moves', seconds: s.physicsTicks * s.TIME_STEP,
             placement: solved, largestSlip: s.stats.largestSlip, fingersClosedBy: closedBy });
 
+        // The weak grip carries the first disk flat. It used to swing about one
+        // corner of each finger and fell in some runs, depending on the steps
+        // before the reset, so the move is repeated after different numbers of
+        // them.
+        const carry = { slip: 0, tilt: 0 };
+        const watchFirstDisk = () => {
+            if (s.stats.moves > 0 || !carried.includes(s.task.phase)) return;
+            const q = s.move.disk.body.getRotation();
+            carry.slip = Math.max(carry.slip, s.task.largestSlip);
+            carry.tilt = Math.max(carry.tilt,
+                Math.acos(Math.min(1, 1 - 2 * (q.x * q.x + q.z * q.z))));
+        };
+        for (const ticks of [137, 315, 319, 363]) {
+            s.advanceFixed(ticks * s.TIME_STEP);
+            reset(3);
+            s.scenario = 'weak-grip';
+            document.getElementById('solve').click();
+            s.advanceFixed(20, () => {
+                watchFirstDisk();
+                return s.stats.moves > 0 || !s.task.busy;
+            });
+            check(s.stats.moves === 1 && carry.slip < 0.003 && carry.tilt < 0.03,
+                'The weak grip did not carry the first disk.',
+                { ticks, carry, failure: s.task.failure });
+        }
+
         reset(3);
         s.scenario = 'weak-grip';
         document.getElementById('solve').click();
-        s.advanceFixed(40, () => !s.task.busy && !s.solving);
+        s.advanceFixed(40, () => {
+            watchFirstDisk();
+            return !s.task.busy && !s.solving;
+        });
         // 1.5 N a finger and a friction of 0.8 carry 2.4 N: the smallest
         // disk (1.6 N) is moved, and the second (3.1 N) slips out during the
         // lift and falls back onto its peg.
@@ -83,10 +112,12 @@ export function runTowerOfHanoiTests() {
         check(s.task.phase === 'FAILED' &&
             s.task.failure.includes('slipped out of the gripper') &&
             s.stats.failures === 1 && s.stats.moves === 1 && fallen < 0.02 &&
+            carry.slip < 0.003 && carry.tilt < 0.03 &&
             Math.abs(s.disks[1].body.getPosition().y - s.diskHeight(1)) < 0.003,
         'The weak-grip scenario did not fail through physics.',
-        { phase: s.task.phase, failure: s.task.failure, moves: s.stats.moves, fallen });
-        results.push({ test: 'Weak-grip failure', moves: s.stats.moves, failure: s.task.failure });
+        { phase: s.task.phase, failure: s.task.failure, moves: s.stats.moves, fallen, carry });
+        results.push({ test: 'Weak-grip failure', moves: s.stats.moves, failure: s.task.failure,
+            firstDisk: carry });
 
         reset(3);
         const before = s.counts();
