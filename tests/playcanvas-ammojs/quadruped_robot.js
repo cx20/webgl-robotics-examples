@@ -11,7 +11,8 @@ export function runQuadrupedRobotTests() {
                 ? '' : ' ' + JSON.stringify(detail)));
         }
     };
-    // Balance: 'control' and 'none' walk without a guide, 'guide' with it.
+    // Balance: 'control', 'no-steps' (without capture steps) and 'none' walk
+    // without a guide, 'guide' with it.
     function choose(balance, terrain) {
         document.getElementById('balance').value = balance || 'control';
         document.getElementById('terrain').value = terrain || 'flat';
@@ -160,6 +161,116 @@ export function runQuadrupedRobotTests() {
         check(loose.tiltRms > 3 * free.flat.tiltRms && loose.slip > 2 * free.flat.slip,
             'The balance control does not steady the walk.', [free.flat, loose]);
         results.push({ test: 'Walk without a guide', result: free, withoutControl: loose });
+
+        // Without a push the capture steps do not change the normal walk.
+        const noSteps = runScenario('normal', 45, 'no-steps');
+        check(noSteps.forward === free.flat.forward && noSteps.tilt === free.flat.tilt,
+            'The capture steps change the walk without a push.', [free.flat, noSteps]);
+        results.push({ test: 'Walk without capture steps', forward: noSteps.forward });
+
+        // Pushed back and forward during the walk. Without capture steps the
+        // robot falls.
+        const pushed = runScenario('pushed', 60);
+        const recoveries = s.footsteps.state.recoveries;
+        const pushedNoSteps = runScenario('pushed', 60, 'no-steps');
+        check(pushed.state === 'SUCCESS' && pushed.tilt < 0.3 && recoveries >= 2,
+            'The robot did not catch itself after the pushes.', [pushed, recoveries]);
+        check(pushedNoSteps.failure === 'Body tipped over',
+            'The pushes do not tip the robot over without capture steps.', pushedNoSteps);
+        results.push({ test: 'Pushed walk', result: pushed, recoveries: recoveries,
+            withoutCaptureSteps: pushedNoSteps.failure });
+
+        // One push as from the buttons of the page.
+        const attitudeNow = function () {
+            const q = s.robot.chassisBody.getRotation();
+            return QuadrupedBalance.attitude({ x: -q.x, y: -q.y, z: q.z, w: q.w });
+        };
+        const push = function (balance, gaitName, strength, degrees) {
+            choose(balance);
+            s.scenario = 'normal';
+            s.resetSimulation();
+            s.setDemo(false);
+            s.gait = gaitName;
+            const before = gaitName === 'stand' ? 1 : 4.4;
+            s.advanceFixed(before);
+            s.pushes.push(strength * Math.sin(degrees * Math.PI / 180), strength * Math.cos(degrees * Math.PI / 180));
+            const result = { tilt: 0, rise: 0, air: 0 };
+            let ticks = Math.round(before / s.TIME_STEP);
+            let air = 0;
+            s.advanceFixed(8, function () {
+                ticks++;
+                const attitude = attitudeNow();
+                result.tilt = Math.max(result.tilt, Math.abs(attitude.pitch), Math.abs(attitude.roll));
+                result.rise = Math.max(result.rise, s.robot.chassisBody.getPosition().y - s.BODY_HEIGHT);
+                air = s.robot.legs.some(function (leg) { return ticks - leg.lastContactTick <= 1; }) ? 0 : air + 1;
+                result.air = Math.max(result.air, air * s.TIME_STEP);
+                return result.tilt < 0.5;
+            });
+            result.up = result.tilt < 0.5;
+            result.calm = result.up && !s.footsteps.state.recovering && Math.abs(attitudeNow().yaw) < 0.1;
+            return result;
+        };
+        const caught = [];
+        let noStepsUp = 0;
+        for (const gaitName of ['stand', 'crawl', 'trot']) {
+            for (let degrees = 0; degrees < 360; degrees += 45) {
+                caught.push(push('control', gaitName, 20, degrees));
+                noStepsUp += push('no-steps', gaitName, 20, degrees).up;
+            }
+        }
+        const calm = caught.filter(function (result) { return result.calm; });
+        const largest = function (name) { return Math.max(...calm.map(function (result) { return result[name]; })); };
+        const pushes = { caught: calm.length, withoutCaptureSteps: noStepsUp, of: caught.length,
+            tilt: largest('tilt'), rise: largest('rise'), secondsOffTheFloor: largest('air') };
+        check(calm.length >= 22 && noStepsUp <= 19, 'The capture steps do not catch enough pushes.', pushes);
+        check(pushes.rise < 0.2 && pushes.secondsOffTheFloor < 0.3, 'The robot jumps after a push.', pushes);
+        results.push({ test: 'Pushes of 20 N s', result: pushes });
+
+        // Pushed back at the end of the crawl, the robot still completes the task:
+        // the way of a recovery is no part of the walk.
+        choose();
+        s.scenario = 'normal';
+        s.resetSimulation();
+        let sent = false;
+        s.advanceFixed(45, function () {
+            if (!sent && s.task.state === 'CRAWL' && s.task.stateElapsed > 11.8) {
+                sent = true;
+                s.pushes.push(0, -16);
+            }
+            return s.task.active;
+        });
+        check(sent && s.task.state === 'SUCCESS', 'A push between crawl and trot failed the task.',
+            { sent: sent, failure: s.task.lastFailure });
+        results.push({ test: 'Pushed between crawl and trot', state: s.task.state });
+
+        // Standing, the robot creeps back by about 2 mm/s with this engine. After
+        // a push it stands again and does not creep faster.
+        const creep = function () {
+            const from = s.robot.chassisBody.getPosition().clone();
+            s.advanceFixed(20);
+            return from.distance(s.robot.chassisBody.getPosition());
+        };
+        const crept = {};
+        for (const strength of [0, 16]) {
+            push('control', 'stand', strength, 60);
+            crept[strength] = creep();
+        }
+        check(crept[16] < crept[0] + 0.01 && crept[16] < 0.06 && !s.footsteps.state.recovering,
+            'The robot creeps after a push.', crept);
+        results.push({ test: 'Standing after a push', metersIn20Seconds: crept });
+
+        // The buttons push along the axes of the walk, and the control sees the
+        // same direction. In the scene Z is mirrored.
+        for (const [direction, name, sign] of [['1,0', 'x', 1], ['-1,0', 'x', -1], ['0,1', 'z', 1], ['0,-1', 'z', -1]]) {
+            s.resetSimulation();
+            document.querySelector('[data-push="' + direction + '"]').click();
+            s.advanceFixed(0.1);
+            const position = s.robot.chassisBody.getPosition();
+            const moved = name === 'x' ? position.x : -position.z;
+            check(sign * moved > 0.01 && sign * s.footsteps.state.measured[name] > 0.1,
+                'The push button ' + direction + ' has the wrong direction.', { moved: moved });
+        }
+        results.push({ test: 'Push buttons', passed: true });
 
         const payload = runScenario('payload', 45);
         check(payload.state === 'SUCCESS' &&

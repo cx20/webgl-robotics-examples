@@ -50,6 +50,10 @@ const QuadrupedFootsteps = (function () {
         startWalking: [0.2, 0.33],
         usual: 1.3,
         beyondUsual: 0.04,
+        // Time (s) until a finished half cycle counts for that limit. With 0, a
+        // push across the end of a half cycle raises its own limit, and the
+        // robot may not step.
+        confirm: 0,
         // Capture error (m), tilt (rad), turning rate (rad/s) and heading (rad)
         // at which it ends.
         calm: 0.03,
@@ -158,6 +162,7 @@ const QuadrupedFootsteps = (function () {
                 // Largest capture error of each of the last half cycles.
                 peaks: [0],
                 half: 0,
+                since: 0,
                 rate: 1,
                 center: 0,
                 recovering: false,
@@ -271,7 +276,7 @@ const QuadrupedFootsteps = (function () {
             // Strong pushes stop the clock of the gait.
             const off = Math.hypot(state.error.x, state.error.z);
             const tilt = Math.hypot(sway.pitch, sway.roll);
-            if (settings.recovery && !state.recovering && off > startLimit(walking, gait, off)) {
+            if (settings.recovery && !state.recovering && off > startLimit(dt, walking, gait, off)) {
                 startRecovery(targets);
             }
             state.rate = clamp(state.rate + (state.recovering ? -1 : 1) * settings.clock * dt, 0, 1);
@@ -361,7 +366,7 @@ const QuadrupedFootsteps = (function () {
         }
 
         // The capture error that counts as a push.
-        function startLimit(walking, gait, off) {
+        function startLimit(dt, walking, gait, off) {
             if (!walking) {
                 state.peaks = [0];
                 return settings.startStanding;
@@ -369,9 +374,12 @@ const QuadrupedFootsteps = (function () {
             const half = Math.floor(gait.cycle * 2);
             if (half !== state.half) {
                 state.half = half;
+                state.since = 0;
                 state.peaks = state.peaks.slice(-4).concat(0);
             }
-            const usual = settings.usual * Math.max(...state.peaks.slice(0, -1), 0) + settings.beyondUsual;
+            state.since += dt;
+            const known = state.peaks.slice(0, state.since < settings.confirm ? -2 : -1);
+            const usual = settings.usual * Math.max(...known, 0) + settings.beyondUsual;
             const last = state.peaks.length - 1;
             state.peaks[last] = Math.max(state.peaks[last], off);
             return clamp(usual, settings.startWalking[0], settings.startWalking[1]);

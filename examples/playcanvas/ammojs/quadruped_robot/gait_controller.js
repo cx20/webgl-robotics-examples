@@ -54,6 +54,22 @@ export function create() {
         });
     }
 
+    // Every foot stands at home, as at the start of a walk. The gait then
+    // speeds up from rest again. The travelled distance stays.
+    function rest() {
+        state.cycle = 0;
+        state.scale = 0;
+        state.speed = 0;
+        state.duty = 0;
+        state.settled = true;
+        state.legs.forEach(function (leg) {
+            leg.z = 0;
+            leg.lift = 0;
+            leg.startZ = 0;
+            leg.swinging = false;
+        });
+    }
+
     // The part of the cycle that a foot stands. options.trotDuty replaces the
     // duty of the trot. A new value waits until every foot stands with the old
     // and with the new one, so no foot jumps into or out of its swing.
@@ -133,5 +149,5 @@ export function create() {
         return targets;
     }
 
-    return { state: state, reset: reset, update: update };
+    return { state: state, reset: reset, rest: rest, update: update };
 }
