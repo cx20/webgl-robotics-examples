@@ -3,7 +3,9 @@
 ## Structure
 
 ```text
+index.html
 examples/
+  catalog.js
   babylonjs/
     havok/
       cdn-loader.js
@@ -51,6 +53,10 @@ controls. Model creation, joint control and rendering are separate functions in
 the sample; no common framework is required yet. Model files that several
 stacks load are kept once, in `assets/models/<format>/`, and the samples load
 them by a relative path.
+
+[`index.html`](../index.html) is the overview page. It builds its list from
+[`examples/catalog.js`](../examples/catalog.js): a new sample needs a line there
+and a picture in `assets/screenshot/`.
 
 The stacks of this repository:
 
@@ -136,8 +142,8 @@ node tests/browser.cjs --stack=threejs/physx robot_arm cart_pole
 `--smoke` only opens each page and waits for its controls. `--shard=1/4` runs a
 quarter of the tests. WebGPU is not covered.
 
-Run `node --test tests/planning.test.cjs` for the final IK iteration and the
-Robot Lab recovery and wrist clearance checks. The tests use Node's built-in
+Run `node --test tests/*.test.cjs` for the final IK iteration, the Robot Lab
+recovery and wrist clearance checks, and the list of the overview page. The tests use Node's built-in
 test runner and the repository's own math modules. They need no network access.
 
 For the new controls, open Humanoid Robot, Quadruped Robot or Pick and Place

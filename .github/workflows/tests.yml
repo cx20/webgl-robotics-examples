@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: node --test tests/planning.test.cjs
+      - run: node --test tests/*.test.cjs
 
   browser:
     name: browser (${{ matrix.stack }})
