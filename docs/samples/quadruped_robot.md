@@ -10,9 +10,10 @@
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) | [`examples/rhodonite/rapier/quadruped_robot/`](../../examples/rhodonite/rapier/quadruped_robot/) | [`tests/rhodonite-rapier/quadruped_robot.js`](../../tests/rhodonite-rapier/quadruped_robot.js) |
 
 With Babylon.js + Havok the robot has twelve joints: each hip also moves its leg
-sideways. The other three stacks have eight joints so far. With Havok and with
-three.js + PhysX the robot catches itself after a push; see
-[Pushes with Havok](#pushes-babylonjs--havok) and [with PhysX](#pushes-threejs--physx).
+sideways. The other three stacks have eight joints so far. With Havok, PhysX and
+Ammo.js the robot catches itself after a push; see
+[Pushes with Havok](#pushes-babylonjs--havok), [with PhysX](#pushes-threejs--physx)
+and [with Ammo.js](#pushes-playcanvas--ammojs).
 
 Choose **Terrain** to restart on a flat floor, a 4% ramp rising 40 mm,
 a 20 mm step, or eight uneven slabs between 4 and 24 mm high. The raised
@@ -52,9 +53,9 @@ joint commands. The robot walks toward +Z.
 
 | Mode | Guide | Control |
 |:--|:--|:--|
-| Balance control, no guide (default) | None | Sway, levelling and steering; with Havok and PhysX also steps after pushes, with Havok to the side as well |
-| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering, as with Ammo.js and Rapier |
-| Balance control, no capture steps (PhysX only) | None | The same |
+| Balance control, no guide (default) | None | Sway, levelling and steering; with Havok, PhysX and Ammo.js also steps after pushes, with Havok to the side as well |
+| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering, as with Rapier |
+| Balance control, no capture steps (PhysX and Ammo.js) | None | The same |
 | No control, no guide | None | The gait alone |
 | Planar balance guide | A joint locks roll, yaw and lateral drift | The gait alone |
 
@@ -279,6 +280,63 @@ flat floor and the slabs, stopped for a recovery. All 72 pushes of 16 and 20 N s
 change of the gait still led to the end of the task. All 36 robots that got a second push
 of 16 N s during the last two steps of a recovery stayed up.
 
+## Pushes (PlayCanvas + Ammo.js)
+
+This version has the same eight joints, capture steps, recovery and buttons as the PhysX
+one. Its scenario **Pushed: 20 N·s back and forward** pushes the robot back during the
+crawl and forward during the trot. It completes that walk; without capture steps it falls
+at the first push. Without a push the normal scenario is exactly the walk without capture
+steps, on the flat floor, the ramp, the step and the slabs.
+
+The same 144 pushes for each strength as above:
+
+| Push | Calm, no capture steps | Calm, capture steps | Not fallen, no capture steps | Not fallen, capture steps |
+|--:|--:|--:|--:|--:|
+| 12 N s | 139 | 143 | 144 | 144 |
+| 16 N s | 126 | 144 | 131 | 144 |
+| 20 N s | 86 | 142 | 91 | 142 |
+| 24 N s | 24 | 75 | 29 | 75 |
+| 28 N s | 10 | 33 | 13 | 33 |
+
+Not fallen by the direction of the push, 48 each:
+
+| Push | Forward and back | Diagonal | To the side |
+|:--|--:|--:|--:|
+| 20 N s, no capture steps | 6 | 37 | 48 |
+| 20 N s, capture steps | 46 | 48 | 48 |
+| 24 N s, no capture steps | 0 | 23 | 6 |
+| 24 N s, capture steps | 31 | 41 | 3 |
+
+**A push at the end of a half cycle.** The limit for a recovery follows the rocking of the
+last two cycles. A push that lasted across the end of a half cycle was taken for such
+rocking: it raised its own limit, no recovery started, and the robot leaned over until it
+fell. The four times of the pushes above do not meet that moment. Here a half cycle now
+counts for the limit only 0.2 s after its end (`confirm` in `quadruped-footsteps.js`). Of
+96 pushes of 20 N s in the trot, shortly before or across that moment, 94 instead of 91
+then left the robot on its feet; at 22 and 24 N s nothing changed. The Havok and PhysX
+versions still have the old limit.
+
+**Limits.**
+
+- As with PhysX, the steps hardly help against a push from exactly the left or right. With
+  and without them the robot stays up after 20 N s (72 of 72); after 22 N s 21 of 72
+  stayed up with them and 14 without.
+- A push also turns the robot, by up to 29 deg in the pushed walk. It moves the robot off
+  its line, by 0.2 m in the median after 20 N s (0.3 m without capture steps).
+- The stance feet slip more after a strong push: 0.5 to 0.8 m in the median after 20 N s,
+  against 0.4 to 0.8 m without capture steps.
+- A push of 20 N s can throw the robot off the floor: for up to 0.13 s in the 35 of 36
+  pushes that it survived.
+- The standing robot still creeps back, by 101 mm in a minute after a push and 105 mm
+  without one.
+- One of 220 walks of 25 s without a push, over the whole range of the sliders and on the
+  flat floor and the slabs, stopped for a recovery: a trot with the longest steps at 0.6 Hz
+  on the slabs. With the old limit none did. None fell.
+
+All 72 pushes of 16 and 20 N s near a change of the gait still led to the end of the task.
+All 32 robots that were pushed twice with 16 N s stayed up; 24 of them got the second push
+during the last two steps of the recovery.
+
 ```text
 examples/
   babylonjs/
@@ -301,6 +359,12 @@ capture steps: the walk without a push is unchanged; the pushed walk succeeds wi
 of tilt and 98 mm off the line, and fails without capture steps; 24 of 24 pushes of 20 N s
 caught (18 without); a push between crawl and trot; a minute of standing after a push
 (0.03 mm); and the direction of the four push buttons.
+
+PlayCanvas + Ammo.js passes the same checks: the walk without a push is unchanged; the
+pushed walk succeeds with 12.6 deg of tilt and 354 mm off the line, and fails without
+capture steps; 23 of 24 pushes of 20 N s caught (17 without). After a push the robot creeps
+no faster than without one (34 and 35 mm in 20 s). In WebGL 2 the page ran in real time;
+WebGPU was not checked.
 
 Babylon.js + Havok on Windows / headless Chrome (WebGL 2):
 
