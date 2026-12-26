@@ -11,6 +11,9 @@ import {
     LeftHanded, RobotKinematics, rotateVector as rotateKinematic
 } from './kinematics.js';
 
+// Two shapes touch when they are this close (m).
+const TOUCH_DISTANCE = 0.0005;
+
 export const GROUP = Object.freeze({
     world: 1,
     table: 2,
@@ -561,14 +564,13 @@ export function formatVector(vector) {
         .map(value => value.toFixed(2)).join(' / ') + ' m';
 }
 
-export function collidersTouch(world, colliderA, colliderB) {
-    let touching = false;
-    world.narrowPhase.contactPair(
-        colliderA.handle, colliderB.handle, world.bodies, manifold => {
-            if (manifold.numSolverContacts() > 0 ||
-                manifold.numContacts() > 0) touching = true;
-        });
-    return touching;
+// Asks for the distance between the shapes themselves. The contacts of the
+// world do not tell: Rapier reports them already up to 20 mm before two bodies
+// touch, keeps them until they are some 50 mm apart, and gives no force for a
+// shape of several parts.
+export function collidersTouch(colliderA, colliderB) {
+    const contact = colliderA.contactCollider(colliderB, TOUCH_DISTANCE);
+    return contact !== null && contact.distance <= TOUCH_DISTANCE;
 }
 
 export function createFrame(app, materials, size, target = false) {

@@ -16,7 +16,7 @@ import {
     GROUP, clamp, collidersTouch, createArm, createBody, createCompoundBody,
     createFixedJoint, createPrismaticJoint, createStaticWorldBody,
     driveRobotMotors, getJointAngle, physicalToolPose, syncArmVisuals
-} from './arm.js?v=20261211a';
+} from './arm.js?v=20261226a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -84,7 +84,7 @@ const GRIPPER_RESPONSE = 12;
 const FINGER_GAIN = 10;
 const CENTER_STIFFNESS = 9000;
 const CENTER_DAMPING = 120;
-const CONTACT_HOLD_TICKS = 120;
+const CONTACT_HOLD_TICKS = 4;
 const GRIP_FORCE = 35;
 const OPEN_FORCE = 35;
 const APPROACH_MARGIN = 0.06;
@@ -911,7 +911,7 @@ function updateContacts() {
     }
     for (const finger of robot.gripper.fingers) {
         if (collidersTouch(
-            world, finger.body.collider, move.disk.body.collider)) {
+            finger.body.collider, move.disk.body.collider)) {
             finger.lastContactTick = physicsTicks;
         }
         finger.contact =

@@ -103,6 +103,44 @@ export function runVacuumGripperTests() {
         }
 
 
+        // The vacuum takes hold only when the cup touches. Rapier reports a
+        // contact up to 20 mm before, and the object jumped up to the cup.
+        s.scenario = 'normal';
+        s.resetSimulation();
+        s.setDemo(false);
+        document.getElementById('continuous').checked = false;
+        const pick = s.RobotKinematics.forward(s.PICK_JOINTS);
+        const hover = height => {
+            const position = pick.position.clone();
+            position.y += height;
+            s.startLinearMove(
+                { position, rotation: pick.rotation }, s.LINEAR_SPEED, false);
+            s.advanceFixed(2.5);
+        };
+        const cupDistance = () => s.robot.vacuum.cupBody.collider.contactCollider(
+            s.robot.vacuum.objectBody.collider, 0.2).distance;
+        hover(0.1);
+        hover(0.01);
+        const hovering = cupDistance();
+        const restingHeight = s.robot.vacuum.objectBody.getPosition().y;
+        s.vacuumEnabled = true;
+        s.advanceFixed(1);
+        const pulled = s.robot.vacuum.objectBody.getPosition().y - restingHeight;
+        check(
+            hovering > 0.003 && hovering < 0.01 && !s.cupContact &&
+            !s.robot.vacuum.attached && Math.abs(pulled) < 0.0005,
+            'The vacuum took hold of an object that the cup does not touch.',
+            { hovering, contact: s.cupContact, pulled });
+        hover(0);
+        check(
+            s.cupContact && s.robot.vacuum.attached,
+            'The vacuum did not take hold of the object at the cup.',
+            { distance: cupDistance(), contact: s.cupContact });
+        results.push({
+            test: 'No hold without contact',
+            cupDistanceMillimeters: hovering * 1000
+        });
+
         // Nothing but that force holds the object: with the vacuum switched
         // off on the way, the object falls.
         s.scenario = 'normal';

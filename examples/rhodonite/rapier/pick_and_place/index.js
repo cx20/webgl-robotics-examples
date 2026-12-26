@@ -17,7 +17,7 @@ import {
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
     setKinematicPose, syncFrame
-} from './arm.js?v=20261211a';
+} from './arm.js?v=20261226a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -599,14 +599,14 @@ function updateGraspState(dt) {
     const gripper = robot.gripper;
     for (const finger of gripper.fingers) {
         if (collidersTouch(
-            world, finger.body.collider, gripper.objectBody.collider)) {
+            finger.body.collider, gripper.objectBody.collider)) {
             finger.lastContactTick = physicsTicks;
         }
         finger.contact =
             physicsTicks - finger.lastContactTick <= CONTACT_HOLD_TICKS;
     }
     if (collidersTouch(
-        world, gripper.objectBody.collider, placeStation.collider)) {
+        gripper.objectBody.collider, placeStation.collider)) {
         gripper.lastPlaceTick = physicsTicks;
     }
     gripper.objectOnPlace =

@@ -109,8 +109,26 @@ export function runTowerOfHanoiTests() {
         });
 
         document.getElementById('solve').click();
-        s.advanceFixed(110, () => !s.task.busy && !s.solving);
+        // A finger has contact only at the disk, and all the time while the
+        // robot carries it. Rapier reports a contact 20 mm before two bodies
+        // touch and keeps it for some 50 mm.
+        let farthest = 0;
+        let lost = 0;
+        s.advanceFixed(110, () => {
+            for (const finger of s.robot.gripper.fingers) {
+                if (finger.contact) {
+                    farthest = Math.max(farthest, Math.min(...s.disks.filter(Boolean).map(disk =>
+                        finger.body.collider.contactCollider(disk.body.collider, 0.1)?.distance ?? 0.1)));
+                } else if (['LIFT', 'TRANSFER', 'ALIGN', 'LOWER', 'PLACE'].includes(s.task.phase)) {
+                    lost++;
+                }
+            }
+            return !s.task.busy && !s.solving;
+        });
         const solved = physicsPlacement();
+        check(farthest < 0.005 && lost === 0,
+            'A finger away from the disk has contact, or one at it has none.',
+            { farthest, lost });
         check(
             s.stats.moves === 7 &&
             s.stats.failures === 0 &&
@@ -128,6 +146,7 @@ export function runTowerOfHanoiTests() {
             test: 'Seven verified physical moves',
             seconds: s.physicsTicks * s.TIME_STEP,
             placement: solved,
+            farthestContactMillimeters: farthest * 1000,
             largestSlip: s.stats.largestSlip
         });
 

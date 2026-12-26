@@ -108,7 +108,15 @@ place.
 - **Quadruped Robot.** With position motors of 5000 N m/rad the steps after a push
   could drive the robot faster until it fell; velocity motors with a slow correction of
   the angle stopped that. `numContacts` of a contact pair is above 0 already up to 20 mm before a foot
-  touches, so the sample asks for `contactImpulse` above 0.
+  touches, so the sample asks for `contactImpulse` above 0. That works for single
+  shapes only: for a compound of two boxes on a floor Rapier 0.21 gave an impulse
+  of 0 and no solver contacts while its contact force event gave the full weight.
+- **Parallel Gripper, Pick and Place, Vacuum Gripper and Tower of Hanoi.** A
+  finger or cup touches when `contactCollider` finds the two shapes within
+  0.5 mm. This also works for the disks, which are compounds of 24 boxes. The
+  contact pairs that the samples asked before began up to 18 mm before the touch
+  and ended up to 51 mm after it: with the cup 6 mm above the payload, the vacuum
+  took hold and pulled the payload up by 5 mm.
 - **SCARA Robot.** A Rapier hull of the 16-sided cup made a contact with the
   part that held four of its five points on one side, and the part tilted 12.6
   degrees; the cup is an exact cylinder. A suction impulse given before the
