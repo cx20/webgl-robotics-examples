@@ -50,10 +50,10 @@ const QuadrupedFootsteps = (function () {
         startWalking: [0.2, 0.33],
         usual: 1.3,
         beyondUsual: 0.04,
-        // Time (s) until a finished half cycle counts for that limit. With 0, a
-        // push across the end of a half cycle raises its own limit, and the
-        // robot may not step.
-        confirm: 0,
+        // Time (s) until an error counts for that limit. With 0, a push across
+        // the end of a half cycle raised its own limit, and the robot stepped
+        // late or not at all.
+        confirm: 0.1,
         // Capture error (m), tilt (rad), turning rate (rad/s) and heading (rad)
         // at which it ends.
         calm: 0.03,
@@ -159,10 +159,11 @@ const QuadrupedFootsteps = (function () {
                 error: { x: 0, z: 0 },
                 capture: { x: 0, z: 0 },
                 crouch: 0,
-                // Largest capture error of each of the last half cycles.
-                peaks: [0],
+                // Largest capture error of each of the last half cycles, and the
+                // errors that do not count yet.
+                peaks: [{ most: 0 }],
+                waiting: [],
                 half: 0,
-                since: 0,
                 rate: 1,
                 center: 0,
                 recovering: false,
@@ -365,28 +366,35 @@ const QuadrupedFootsteps = (function () {
             return targets;
         }
 
+        function forgetRocking() {
+            state.peaks = [{ most: 0 }];
+            state.waiting = [];
+        }
+
         // The capture error that counts as a push.
         function startLimit(dt, walking, gait, off) {
             if (!walking) {
-                state.peaks = [0];
+                forgetRocking();
                 return settings.startStanding;
             }
             const half = Math.floor(gait.cycle * 2);
             if (half !== state.half) {
                 state.half = half;
-                state.since = 0;
-                state.peaks = state.peaks.slice(-4).concat(0);
+                state.peaks = state.peaks.slice(-4).concat({ most: 0 });
             }
-            state.since += dt;
-            const known = state.peaks.slice(0, state.since < settings.confirm ? -2 : -1);
+            const known = state.peaks.slice(0, -1).map(function (peak) { return peak.most; });
             const usual = settings.usual * Math.max(...known, 0) + settings.beyondUsual;
-            const last = state.peaks.length - 1;
-            state.peaks[last] = Math.max(state.peaks[last], off);
+            // An error counts later, but for the half cycle in which it was.
+            state.waiting.push({ peak: state.peaks[state.peaks.length - 1], off: off });
+            while (state.waiting.length > Math.round(settings.confirm / dt)) {
+                const first = state.waiting.shift();
+                first.peak.most = Math.max(first.peak.most, first.off);
+            }
             return clamp(usual, settings.startWalking[0], settings.startWalking[1]);
         }
 
         function startRecovery(targets) {
-            state.peaks = [0];
+            forgetRocking();
             state.recovering = true;
             state.recoveries++;
             state.ending = 0;

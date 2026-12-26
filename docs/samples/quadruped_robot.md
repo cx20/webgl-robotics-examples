@@ -167,6 +167,9 @@ the answer. Like the balance control it only moves the foot targets.
   with diagonal pairs every 0.24 s until it is slow, level and back on its
   heading, usually after 2 to 3 s. The last two steps bring the feet home, and
   the walk starts from rest again. **Recovery / count** shows it.
+  The limit for a recovery follows the rocking of the last two cycles, but only the
+  rocking that is at least 0.1 s old; see
+  [A push at the end of a half cycle](#a-push-at-the-end-of-a-half-cycle).
 - **Course.** The feet also step sideways and around the body to hold the line and
   the heading. This replaces the steering by steps of different length.
 
@@ -216,10 +219,10 @@ The feet slip about as much as before.
   air for 0.1 s in the median and 0.2 s at most. Before a foot that lands early was
   allowed to stand there at once, with its leg stretching slowly, it was 0.28 s.
 - A trot rocks the body on its own, with long steps at 0.6 Hz as much as a push of
-  12 N s. The limit for a recovery follows the rocking of the last two cycles.
-  Among 220 walks of 25 s without a push, over the whole range of the sliders and
-  on the flat floor and the slabs, 8 still stopped for a recovery, one of them on
-  the flat floor and none with the default values. None fell.
+  12 N s. Although the limit for a recovery follows that rocking, among 220 walks of
+  25 s without a push, over the whole range of the sliders and on the flat floor and
+  the slabs, 10 still stopped for a recovery, one of them on the flat floor and none
+  with the default values. None fell.
 
 **The hip joint.** One Havok constraint has both motors, as in the
 [Humanoid Robot](humanoid_robot.md). The leg then needs a moment of inertia about
@@ -228,12 +231,51 @@ that of a thin cylinder (0.0009 kg m²) it shook about its length at up to 15 ra
 and the foot was up to 0.4 m off its place in the air. With it the foot was within
 2 mm.
 
+### A push at the end of a half cycle
+
+The limit for a recovery follows the largest rocking in each of the last half cycles. A
+push that lasted across the end of a half cycle was first taken for such rocking: it
+raised its own limit, and the recovery started late or not at all. The four times of the
+pushes above do not meet that moment. Now rocking counts for the limit only after 0.1 s
+(`confirm` in `quadruped-footsteps.js`), as long as a push lasts.
+
+The table compares both for the same pushes: twelve directions, starting every 3 steps of
+the simulation from 0.15 s before to 0.01 s after the end of two half cycles, 336 pushes
+for each row. "Late" are the pushes after which the recovery started later without the
+delay, or not at all. With the delay it never started later.
+
+| Engine | Gait | Push | Late without the delay | Fallen without the delay | Fallen with it |
+|:--|:--|--:|--:|--:|--:|
+| Havok | Trot | 20 N s | 45 | 6 | 0 |
+| Havok | Trot | 24 N s | 37 | 55 | 51 |
+| Havok | Crawl | 20 N s | 42 | 0 | 0 |
+| Havok | Crawl | 24 N s | 38 | 44 | 44 |
+| PhysX | Trot | 20 N s | 50 | 0 | 0 |
+| PhysX | Trot | 22 N s | 54 | 65 | 63 |
+| PhysX | Crawl | 20 N s | 49 | 0 | 0 |
+| PhysX | Crawl | 22 N s | 47 | 51 | 51 |
+| Ammo.js | Trot | 20 N s | 44 | 8 | 4 |
+| Ammo.js | Trot | 22 N s | 41 | 65 | 64 |
+| Ammo.js | Crawl | 20 N s | 47 | 2 | 0 |
+| Ammo.js | Crawl | 22 N s | 41 | 29 | 28 |
+
+One push, in the trot with PhysX, left the robot on its feet only without the delay. The
+other falls that remain happen without the delay as well. The weak moment of the Havok trot
+named above has another cause: the delay does not change it.
+
+The delay has a price with Havok: 10 instead of 8 of the 220 walks without a push stopped
+for a recovery. An earlier version left out the whole last half cycle for 0.2 s and caught
+the same pushes, but in a similar set of 220 walks it raised the stops from 5 to 13. With
+PhysX and Ammo.js none of the 220 walks stops.
+
 ## Pushes (three.js + PhysX)
 
 The robot has the same capture steps and recovery with the same settings, but its
-eight joints let the feet step forward and back only. The scenario **Pushed: 20 N·s
-back and forward** pushes it back during the crawl and forward during the trot. It
-completes that walk; without capture steps it falls at the first push.
+eight joints let the feet step forward and back only. Pushes
+[at the end of a half cycle](#a-push-at-the-end-of-a-half-cycle) were measured together with
+Havok. The scenario **Pushed: 20 N·s back and forward** pushes it back during the crawl
+and forward during the trot. It completes that walk; without capture steps it falls at the
+first push.
 
 The balance control steers the walk as before, and the feet turn the robot only while
 it recovers. Without a push the normal scenario is therefore exactly the walk without
@@ -283,16 +325,17 @@ of 16 N s during the last two steps of a recovery stayed up.
 ## Pushes (PlayCanvas + Ammo.js)
 
 This version has the same eight joints, capture steps, recovery and buttons as the PhysX
-one. Its scenario **Pushed: 20 N·s back and forward** pushes the robot back during the
-crawl and forward during the trot. It completes that walk; without capture steps it falls
-at the first push. Without a push the normal scenario is exactly the walk without capture
+one; the table of the [pushes at the end of a half cycle](#a-push-at-the-end-of-a-half-cycle)
+has its values too. Its scenario **Pushed: 20 N·s back and forward** pushes the robot back
+during the crawl and forward during the trot. It completes that walk; without capture steps
+it falls at the first push. Without a push the normal scenario is exactly the walk without capture
 steps, on the flat floor, the ramp, the step and the slabs.
 
 The same 144 pushes for each strength as above:
 
 | Push | Calm, no capture steps | Calm, capture steps | Not fallen, no capture steps | Not fallen, capture steps |
 |--:|--:|--:|--:|--:|
-| 12 N s | 139 | 143 | 144 | 144 |
+| 12 N s | 139 | 142 | 144 | 144 |
 | 16 N s | 126 | 144 | 131 | 144 |
 | 20 N s | 86 | 142 | 91 | 142 |
 | 24 N s | 24 | 75 | 29 | 75 |
@@ -307,15 +350,6 @@ Not fallen by the direction of the push, 48 each:
 | 24 N s, no capture steps | 0 | 23 | 6 |
 | 24 N s, capture steps | 31 | 41 | 3 |
 
-**A push at the end of a half cycle.** The limit for a recovery follows the rocking of the
-last two cycles. A push that lasted across the end of a half cycle was taken for such
-rocking: it raised its own limit, no recovery started, and the robot leaned over until it
-fell. The four times of the pushes above do not meet that moment. Here a half cycle now
-counts for the limit only 0.2 s after its end (`confirm` in `quadruped-footsteps.js`). Of
-96 pushes of 20 N s in the trot, shortly before or across that moment, 94 instead of 91
-then left the robot on its feet; at 22 and 24 N s nothing changed. The Havok and PhysX
-versions still have the old limit.
-
 **Limits.**
 
 - As with PhysX, the steps hardly help against a push from exactly the left or right. With
@@ -329,13 +363,12 @@ versions still have the old limit.
   pushes that it survived.
 - The standing robot still creeps back, by 101 mm in a minute after a push and 105 mm
   without one.
-- One of 220 walks of 25 s without a push, over the whole range of the sliders and on the
-  flat floor and the slabs, stopped for a recovery: a trot with the longest steps at 0.6 Hz
-  on the slabs. With the old limit none did. None fell.
 
-All 72 pushes of 16 and 20 N s near a change of the gait still led to the end of the task.
-All 32 robots that were pushed twice with 16 N s stayed up; 24 of them got the second push
-during the last two steps of the recovery.
+None of 220 walks of 25 s without a push, over the whole range of the sliders and on the
+flat floor and the slabs, stopped for a recovery or fell. All 72 pushes of 16 and 20 N s
+near a change of the gait still led to the end of the task. All 32 robots that were pushed
+twice with 16 N s stayed up; 24 of them got the second push during the last two steps of the
+recovery.
 
 ```text
 examples/
@@ -357,8 +390,9 @@ examples/
 three.js + PhysX passes the same checks of the walk and the failures, and these for the
 capture steps: the walk without a push is unchanged; the pushed walk succeeds with 7.6 deg
 of tilt and 98 mm off the line, and fails without capture steps; 24 of 24 pushes of 20 N s
-caught (18 without); a push between crawl and trot; a minute of standing after a push
-(0.03 mm); and the direction of the four push buttons.
+caught (18 without); a recovery in time after pushes across the end of a half cycle; a push
+between crawl and trot; a minute of standing after a push (0.03 mm); and the direction of
+the four push buttons.
 
 PlayCanvas + Ammo.js passes the same checks: the walk without a push is unchanged; the
 pushed walk succeeds with 12.6 deg of tilt and 354 mm off the line, and fails without
@@ -378,6 +412,7 @@ Babylon.js + Havok on Windows / headless Chrome (WebGL 2):
 | Eight joints | The walk is unchanged |
 | Pushed walk | Pushed with 24 N s to each side, the robot caught itself twice and completed the walk; with eight joints and no capture steps it fell |
 | Pushes | 23 of 24 pushes of 20 N s caught (10 without capture steps), without a jump of more than 0.12 m; 5 of 6 pushes of 24 N s from the side caught, none without steps to the side |
+| Pushes across the end of a half cycle | The recovery started within 0.08 s after all 6; without the delay of the limit it was late or missing after 3 |
 | Push between crawl and trot | The task still succeeds |
 | Standing after a push | Moved 0.3 mm in a minute |
 | Payload | 10 kg total physical body mass completed the sequence |

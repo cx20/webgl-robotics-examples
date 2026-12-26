@@ -294,6 +294,42 @@ export function runQuadrupedRobotTests() {
             longestTimeOffTheFloorSeconds: largest('air')
         });
 
+        // The limit for a recovery follows the rocking of the last half cycles. A
+        // push across the end of a half cycle (5 s) must not count as rocking.
+        const acrossHalf = function (confirm) {
+            const usual = footsteps.settings.confirm;
+            footsteps.settings.confirm = confirm === undefined ? usual : confirm;
+            const starts = [];
+            for (const degrees of [100, 280]) {
+                for (const ticks of [21, 18, 15]) {
+                    choose();
+                    scenario = 'normal';
+                    resetSimulation();
+                    setDemo(false);
+                    gait = 'trot';
+                    advance(5 - ticks * TIME_STEP);
+                    pushes.push(20 * Math.sin(degrees * Math.PI / 180), 20 * Math.cos(degrees * Math.PI / 180));
+                    let elapsed = 0;
+                    let started = 1;
+                    advance(0.5, function () {
+                        elapsed += TIME_STEP;
+                        if (footsteps.state.recovering) {
+                            started = Math.min(started, elapsed);
+                        }
+                    });
+                    starts.push(started);
+                }
+            }
+            footsteps.settings.confirm = usual;
+            return { latest: Math.max(...starts), late: starts.filter(function (time) { return time > 0.25; }).length, of: starts.length };
+        };
+        const across = acrossHalf();
+        const acrossOld = acrossHalf(0);
+        check(across.latest < 0.13 && acrossOld.late >= 1,
+            'A push across the end of a half cycle starts no recovery in time. ' + JSON.stringify([across, acrossOld]));
+        results.push({ test: 'Pushes across the end of a half cycle', latestStartSeconds: across.latest,
+            lateOrNoneWithoutTheDelay: acrossOld.late + ' / ' + acrossOld.of });
+
         // Steps forward and back catch most pushes of 20 N s as well. Only steps
         // to the side catch a stronger push from the side: nearly every one (94 of
         // 96 measured in the walk). The trot has a weak moment, which is one of the six.
