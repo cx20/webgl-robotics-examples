@@ -10,10 +10,10 @@
 | Rhodonite + Rapier ([notes](../engines/rhodonite-rapier.md)) | [Open](https://cx20.github.io/webgl-robotics-examples/examples/rhodonite/rapier/quadruped_robot/) | [`examples/rhodonite/rapier/quadruped_robot/`](../../examples/rhodonite/rapier/quadruped_robot/) | [`tests/rhodonite-rapier/quadruped_robot.js`](../../tests/rhodonite-rapier/quadruped_robot.js) |
 
 With Babylon.js + Havok the robot has twelve joints: each hip also moves its leg
-sideways. The other three stacks have eight joints so far. With Havok, PhysX and
-Ammo.js the robot catches itself after a push; see
-[Pushes with Havok](#pushes-babylonjs--havok), [with PhysX](#pushes-threejs--physx)
-and [with Ammo.js](#pushes-playcanvas--ammojs).
+sideways. The other three stacks have eight joints so far. In all four stacks the
+robot catches itself after a push; see
+[Pushes with Havok](#pushes-babylonjs--havok), [with PhysX](#pushes-threejs--physx),
+[with Ammo.js](#pushes-playcanvas--ammojs) and [with Rapier](#pushes-rhodonite--rapier).
 
 Choose **Terrain** to restart on a flat floor, a 4% ramp rising 40 mm,
 a 20 mm step, or eight uneven slabs between 4 and 24 mm high. The raised
@@ -53,9 +53,9 @@ joint commands. The robot walks toward +Z.
 
 | Mode | Guide | Control |
 |:--|:--|:--|
-| Balance control, no guide (default) | None | Sway, levelling and steering; with Havok, PhysX and Ammo.js also steps after pushes, with Havok to the side as well |
-| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering, as with Rapier |
-| Balance control, no capture steps (PhysX and Ammo.js) | None | The same |
+| Balance control, no guide (default) | None | Sway, levelling, steering and steps after pushes, with Havok to the side as well |
+| Eight joints, no capture steps (Havok only) | None | Sway, levelling and steering |
+| Balance control, no capture steps (PhysX, Ammo.js and Rapier) | None | The same |
 | No control, no guide | None | The gait alone |
 | Planar balance guide | A joint locks roll, yaw and lateral drift | The gait alone |
 
@@ -106,15 +106,17 @@ and without control):
 | | No control | Feet slipped during trot | 1.70 m | 6.6 deg | 1.19 m | 3.4 deg | 126 mm |
 | PlayCanvas + Ammo.js | Control | Success | 2.57 m | 1.4 deg | 0.71 m | 0.9 deg | 24 mm |
 | | No control | Feet slipped during trot | 2.00 m | 6.7 deg | 2.29 m | 3.1 deg | 96 mm |
-| Rhodonite + Rapier | Control | Success | 2.61 m | 1.2 deg | 0.66 m | 0.7 deg | 20 mm |
-| | No control | Feet slipped during trot | 1.89 m | 6.8 deg | 2.54 m | 4.6 deg | 145 mm |
+| Rhodonite + Rapier | Control | Success | 2.65 m | 1.3 deg | 0.24 m | 0.5 deg | 25 mm |
+| | No control | Trot did not make forward progress | 1.91 m | 6.6 deg | 0.59 m | 2.9 deg | 117 mm |
 
 Slip is the sum over the four feet. On the guide it is 0.05 to 0.17 m, so the
 free robot still slips more. The steering is not the cause: without it the slip
 was about the same. With Havok, a foot that should stand also loses contact at
 times: while one foot is in the air, the foot across from it lifts by 1.4 mm in
 the median and 5 mm at most, and the support margin on the page is then
-negative. The other three engines did not show this.
+negative. With Rapier the feet that should stand are off the floor for 14 % of the time
+in the crawl, by 2 mm at most, and for 21 % in the trot, by 3.5 mm in the median and 16 mm
+at most. PhysX and Ammo.js did not show this.
 
 On the ramp, the step and the slabs the largest tilt was 2.7 deg and the robot
 stayed within 54 mm of its line. With twelve joints (Havok) it was 1.8, 1.7 and
@@ -128,8 +130,7 @@ slabs in all four stacks as well, with a largest tilt of 2.5 deg.
 
 Walks of 8 to 14 s at the ends of the step length (60 and 220 mm) and the gait
 frequency (0.2 and 1.0 Hz) did not fall in any stack. The largest tilt was
-3.3 deg. The fastest trot has the most slip, and in Rapier it left its line by
-0.28 m. Moving the frequency between 0.2 and 1.0 Hz during a trot did not make
+3.3 deg. The fastest trot has the most slip. Moving the frequency between 0.2 and 1.0 Hz during a trot did not make
 the robot fall either; it leaned by up to 3.8 deg and left its line by up to
 0.28 m (Havok).
 
@@ -258,6 +259,8 @@ delay, or not at all. With the delay it never started later.
 | Ammo.js | Trot | 22 N s | 41 | 65 | 64 |
 | Ammo.js | Crawl | 20 N s | 47 | 2 | 0 |
 | Ammo.js | Crawl | 22 N s | 41 | 29 | 28 |
+| Rapier | Trot | 20 N s | 50 | 3 | 2 |
+| Rapier | Crawl | 20 N s | 50 | 4 | 2 |
 
 One push, in the trot with PhysX, left the robot on its feet only without the delay. The
 other falls that remain happen without the delay as well. The weak moment of the Havok trot
@@ -266,7 +269,7 @@ named above has another cause: the delay does not change it.
 The delay has a price with Havok: 10 instead of 8 of the 220 walks without a push stopped
 for a recovery. An earlier version left out the whole last half cycle for 0.2 s and caught
 the same pushes, but in a similar set of 220 walks it raised the stops from 5 to 13. With
-PhysX and Ammo.js none of the 220 walks stops.
+PhysX and Ammo.js none of the 220 walks stops, and with Rapier one does.
 
 ## Pushes (three.js + PhysX)
 
@@ -370,6 +373,68 @@ near a change of the gait still led to the end of the task. All 32 robots that w
 twice with 16 N s stayed up; 24 of them got the second push during the last two steps of the
 recovery.
 
+## Pushes (Rhodonite + Rapier)
+
+This version has the same eight joints, capture steps, recovery, buttons and scenario
+**Pushed: 20 N·s back and forward** as the PhysX one. It completes that walk; without
+capture steps it falls at the first push. Without a push the normal scenario is exactly
+the walk without capture steps, on the flat floor, the ramp, the step and the slabs. The
+table of the [pushes at the end of a half cycle](#a-push-at-the-end-of-a-half-cycle) has
+its values for 20 N s.
+
+The same 144 pushes for each strength as above:
+
+| Push | Calm, no capture steps | Calm, capture steps | Not fallen, no capture steps | Not fallen, capture steps |
+|--:|--:|--:|--:|--:|
+| 12 N s | 140 | 144 | 144 | 144 |
+| 16 N s | 139 | 144 | 143 | 144 |
+| 20 N s | 104 | 141 | 109 | 141 |
+| 24 N s | 26 | 76 | 34 | 76 |
+| 28 N s | 0 | 19 | 8 | 19 |
+
+Not fallen by the direction of the push, 48 each:
+
+| Push | Forward and back | Diagonal | To the side |
+|:--|--:|--:|--:|
+| 20 N s, no capture steps | 18 | 43 | 48 |
+| 20 N s, capture steps | 45 | 48 | 48 |
+| 24 N s, no capture steps | 0 | 34 | 0 |
+| 24 N s, capture steps | 34 | 41 | 1 |
+
+Two things had to change for this:
+
+- **Velocity motors.** A stiff spring (5000 N m/rad) held each joint at its angle. The
+  motors now hold a speed and correct the angle slowly, as in the other three stacks. In
+  the walk without a push the feet slip less on the slabs (0.26 m instead of 0.37 m) and
+  as much as before on the flat floor. In the crawl the standing feet are off the floor
+  slightly more often than with the springs (14 % instead of 8 % of the time).
+- **Contacts that push.** Rapier reports a contact when a foot is still up to 20 mm
+  above the floor. The page took that for standing. It now counts a contact only when it
+  carries a force. The slip above therefore no longer counts feet in the air, which made
+  it 0.66 m before.
+
+Of 48 pushes of 20 N s (twelve directions at four moments), 34 ended calm before these
+changes, 40 with the new contacts alone and 45 with both. With the stiff springs the
+steps could drive the robot faster and faster until it fell: 6 of the 48 robots fell more
+than 3.5 s after the push. With both changes none fell that late.
+
+**Limits.**
+
+- As with PhysX, the steps do not help against a push from exactly the left or right.
+  With and without them the robot stays up after 20 N s (48 of 48) and falls after
+  22 N s (2 of 48 stayed up with them and 2 without).
+- A push of 20 N s can throw the robot off the floor, for up to 0.13 s; the body rises by
+  up to 0.13 m.
+- One of 220 walks of 25 s without a push, over the whole range of the sliders and on the
+  flat floor and the slabs, stopped for a recovery: a trot with steps of 140 mm at
+  0.65 Hz on the slabs. None fell. While the frequency swept between 0.2 and 1.0 Hz
+  every 2, 4 or 8 s during a trot, the robot leaned by up to 4.6 deg, left its line by
+  up to 77 mm and stopped once for a recovery.
+
+All 72 pushes of 16 and 20 N s near a change of the gait still led to the end of the task.
+All 32 robots that were pushed with 16 N s in the walk and, if they went into a recovery,
+again during its last two steps stayed up; 18 of them got that second push.
+
 ```text
 examples/
   babylonjs/
@@ -398,6 +463,13 @@ PlayCanvas + Ammo.js passes the same checks: the walk without a push is unchange
 pushed walk succeeds with 12.6 deg of tilt and 354 mm off the line, and fails without
 capture steps; 23 of 24 pushes of 20 N s caught (17 without). After a push the robot creeps
 no faster than without one (34 and 35 mm in 20 s). In WebGL 2 the page ran in real time;
+WebGPU was not checked.
+
+Rhodonite + Rapier passes these checks too: the walk without a push is unchanged; a foot
+has contact only within 1 mm of the floor; the pushed walk succeeds with 7.4 deg of tilt
+and 132 mm off the line, and fails without capture steps; 24 of 24 pushes of 20 N s caught
+(17 without); a recovery within 0.11 s after pushes across the end of a half cycle;
+standing after a push (0.6 mm in 20 s). In WebGL 2 the page ran in real time;
 WebGPU was not checked.
 
 Babylon.js + Havok on Windows / headless Chrome (WebGL 2):
