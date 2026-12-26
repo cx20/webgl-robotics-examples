@@ -280,6 +280,42 @@ export function runQuadrupedRobotTests() {
             longestTimeOffTheFloorSeconds: largest('air')
         });
 
+        // The limit for a recovery follows the rocking of the last half cycles. A
+        // push across the end of a half cycle (5 s) must not count as rocking.
+        const acrossHalf = function (confirm) {
+            const usual = s.footsteps.settings.confirm;
+            s.footsteps.settings.confirm = confirm === undefined ? usual : confirm;
+            const starts = [];
+            for (const degrees of [100, 280]) {
+                for (const ticks of [21, 18, 15]) {
+                    choose();
+                    s.scenario = 'normal';
+                    s.resetSimulation();
+                    s.setDemo(false);
+                    s.gait = 'trot';
+                    advance(5 - ticks * s.TIME_STEP);
+                    s.pushes.push(20 * Math.sin(degrees * Math.PI / 180), 20 * Math.cos(degrees * Math.PI / 180));
+                    let elapsed = 0;
+                    let started = 1;
+                    advance(0.5, function () {
+                        elapsed += s.TIME_STEP;
+                        if (s.footsteps.state.recovering) {
+                            started = Math.min(started, elapsed);
+                        }
+                    });
+                    starts.push(started);
+                }
+            }
+            s.footsteps.settings.confirm = usual;
+            return { latest: Math.max(...starts), late: starts.filter(function (time) { return time > 0.25; }).length, of: starts.length };
+        };
+        const across = acrossHalf();
+        const acrossOld = acrossHalf(0);
+        check(across.latest < 0.13 && acrossOld.late >= 1,
+            'A push across the end of a half cycle starts no recovery in time. ' + JSON.stringify([across, acrossOld]));
+        results.push({ test: 'Pushes across the end of a half cycle', latestStartSeconds: across.latest,
+            lateOrNoneWithoutTheDelay: acrossOld.late + ' / ' + acrossOld.of });
+
         // Pushed back at the end of the crawl, the robot still completes the task:
         // the way of a recovery is no part of the walk.
         choose();

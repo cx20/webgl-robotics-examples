@@ -65,7 +65,7 @@ const balance = QuadrupedBalance.create({
 const footsteps = QuadrupedFootsteps.create({
     geometry: QuadrupedKinematics.geometry,
     legs: QuadrupedKinematics.legs,
-    settings: { aside: false, confirm: 0.2 }
+    settings: { aside: false }
 });
 const pushes = QuadrupedPushes.create();
 // Scenario "pushed" (N s): back during the crawl and forward during the trot.
