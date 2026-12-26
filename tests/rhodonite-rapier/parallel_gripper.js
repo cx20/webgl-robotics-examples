@@ -115,6 +115,35 @@ export function runParallelGripperTests() {
             state: s.graspState
         });
 
+        // A finger has contact only when it is at the object. Rapier reports a
+        // contact 20 mm before and keeps it for some 50 mm.
+        reset();
+        s.advanceFixed(1);
+        s.gripperOpening = s.GRIPPER_MAX_OPENING;
+        let farthest = 0;
+        let nearest = Infinity;
+        const watch = function () {
+            for (const finger of s.robot.gripper.fingers) {
+                const near = finger.body.collider.contactCollider(s.robot.gripper.objectBody.collider, 0.2);
+                const distance = near ? near.distance : 0.2;
+                if (finger.contact) farthest = Math.max(farthest, distance);
+                else nearest = Math.min(nearest, distance);
+            }
+        };
+        s.advanceFixed(2, watch);
+        const opened = s.robot.gripper.fingers.every(finger => !finger.contact);
+        s.gripperOpening = s.GRIPPER_MIN_OPENING;
+        s.advanceFixed(2, watch);
+        check(
+            opened && s.robot.gripper.fingers.every(finger => finger.contact) &&
+            farthest < 0.005 && nearest > -0.003,
+            'A finger away from the object has contact, or one at it has none.',
+            { opened, farthest, nearest });
+        results.push({
+            test: 'Finger contacts',
+            farthestContactMillimeters: farthest * 1000
+        });
+
         s.resetSimulation();
         const first = JSON.stringify(s.counts());
         for (let index = 0; index < 20; index++) {
