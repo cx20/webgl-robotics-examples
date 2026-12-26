@@ -17,7 +17,7 @@ import {
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
     setKinematicPose, syncFrame
-} from './arm.js?v=20261211a';
+} from './arm.js?v=20261226a';
 
 const TIME_STEP = 1 / 240;
 const JOINT_SPECS = [
@@ -576,7 +576,6 @@ function updateVacuumConstraint() {
         effectiveEfficiency = sealEfficiency;
     }
     if (collidersTouch(
-        world,
         robot.vacuum.cupBody.collider,
         robot.vacuum.objectBody.collider)) {
         robot.vacuum.lastContactTick = physicsTicks;
@@ -584,7 +583,7 @@ function updateVacuumConstraint() {
     cupContact =
         physicsTicks - robot.vacuum.lastContactTick <= CONTACT_HOLD_TICKS;
     if (collidersTouch(
-        world, robot.vacuum.objectBody.collider, placeStation.collider)) {
+        robot.vacuum.objectBody.collider, placeStation.collider)) {
         robot.vacuum.lastPlaceTick = physicsTicks;
     }
     robot.vacuum.objectOnPlace =

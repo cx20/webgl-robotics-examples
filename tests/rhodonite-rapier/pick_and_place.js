@@ -14,7 +14,15 @@ export function runPickAndPlaceTests() {
         let maximumSlip = 0;
         let minimumClearance = Infinity;
         let minimumGripperClearance = Infinity;
+        let farthestContact = 0;
         s.advanceFixed(seconds, () => {
+            for (const finger of s.robot.gripper.fingers) {
+                if (!finger.contact) continue;
+                const near = finger.body.collider.contactCollider(
+                    s.robot.gripper.objectBody.collider, 0.2);
+                farthestContact = Math.max(
+                    farthestContact, near ? near.distance : 0.2);
+            }
             maximumSlip = Math.max(
                 maximumSlip, s.robot.gripper.slipDistance);
             if ([
@@ -37,6 +45,8 @@ export function runPickAndPlaceTests() {
                     s.TRAY_HEIGHT);
             return !s.task.active;
         });
+        // A failure is reported when the first finger has lost the object.
+        if (s.task.state === 'FAIL') s.advanceFixed(0.2);
         const object = s.robot.gripper.objectBody.getPosition();
         return {
             state: s.task.state,
@@ -50,6 +60,7 @@ export function runPickAndPlaceTests() {
             contacts: s.robot.gripper.fingers.map(
                 finger => finger.contact),
             maximumSlip,
+            farthestContact,
             minimumClearance,
             minimumGripperClearance
         };
@@ -92,8 +103,15 @@ export function runPickAndPlaceTests() {
             normal.maximumSlip < 0.02,
             'The gripper penetrated the tray or slipped excessively.',
             normal);
+        // Rapier reports a contact 20 mm before two bodies touch and keeps it
+        // for some 50 mm. The fingers count only what they touch.
+        check(
+            normal.farthestContact < 0.005,
+            'A finger away from the object has contact.',
+            normal.farthestContact);
         results.push({
             test: 'Normal physical pick and place',
+            farthestContactMillimeters: normal.farthestContact * 1000,
             elapsed: normal.elapsed,
             distance,
             clearance: normal.minimumGripperClearance,
