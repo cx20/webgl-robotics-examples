@@ -7,6 +7,9 @@ The samples exist for four stacks: **Babylon.js + Havok**,
 **three.js + PhysX**, **PlayCanvas + Ammo.js** and **Rhodonite + Rapier**.
 All of them run on all four.
 
+**[Browse the samples](https://cx20.github.io/webgl-robotics-examples/)** ·
+Pictures of all samples by topic, with links to each engine.
+
 **[Compare four engines side by side](https://cx20.github.io/webgl-robotics-examples/examples/compare/)** ·
 Run the same six-axis IK trajectory in four synchronized views. Pause, step a single
 physics tick, or reset all four arms and compare tool errors and time per step.
