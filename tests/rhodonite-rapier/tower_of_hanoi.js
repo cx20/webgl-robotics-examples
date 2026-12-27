@@ -33,6 +33,17 @@ export function runTowerOfHanoiTests() {
         });
         return { axis, height };
     }
+    function fingerSink() {
+        let sink = 0;
+        for (const finger of s.robot.gripper.fingers) {
+            for (const disk of s.disks) {
+                const near = finger.body.collider.contactCollider(
+                    disk.body.collider, 0);
+                if (near) sink = Math.max(sink, -near.distance);
+            }
+        }
+        return sink;
+    }
     s.stopLoop();
     try {
         for (let count = 1; count <= s.SOLVER_MAX_DISKS; count++) {
@@ -114,7 +125,11 @@ export function runTowerOfHanoiTests() {
         // touch and keeps it for some 50 mm.
         let farthest = 0;
         let lost = 0;
+        let sink = 0;
         s.advanceFixed(110, () => {
+            if (s.task.phase === 'TRANSFER' && s.physicsTicks % 24 === 0) {
+                sink = Math.max(sink, fingerSink());
+            }
             for (const finger of s.robot.gripper.fingers) {
                 if (finger.contact) {
                     farthest = Math.max(farthest, Math.min(...s.disks.filter(Boolean).map(disk =>
@@ -129,6 +144,8 @@ export function runTowerOfHanoiTests() {
         check(farthest < 0.005 && lost === 0,
             'A finger away from the disk has contact, or one at it has none.',
             { farthest, lost });
+        check(sink < 0.003,
+            'The fingers sink into the disk that they carry.', sink);
         check(
             s.stats.moves === 7 &&
             s.stats.failures === 0 &&
@@ -147,7 +164,68 @@ export function runTowerOfHanoiTests() {
             seconds: s.physicsTicks * s.TIME_STEP,
             placement: solved,
             farthestContactMillimeters: farthest * 1000,
+            fingerSinkMillimeters: sink * 1000,
             largestSlip: s.stats.largestSlip
+        });
+
+        // Reset builds the gripper open, wherever the last run left it. The
+        // fingers started at the opening of the last move, and the demo failed
+        // at move 6 after a Reset.
+        s.resetSimulation();
+        const opening = s.robot.gripper.fingers[1].body.getPosition()
+            .subtract(s.robot.gripper.fingers[0].body.getPosition()).length();
+        check(Math.abs(opening - s.GRIPPER_MAX_GAP - 0.06) < 1e-4,
+            'Reset does not open the gripper.', opening);
+
+        // The robot solves the puzzle with disks that lie off the axis of their
+        // peg, and carries and stacks them flat. A finger stopped 5 mm before
+        // such a disk, a disk turned by 40 degrees between the fingers, or it
+        // sank into the disk below when the fingers let it go. The demo starts
+        // right after the Reset, because that is how it failed.
+        s.resetSimulation();
+        [[-10, 6], [6, -10], [8, 8]].forEach((shift, size) => s.shiftDisk(
+            s.disks[size], shift[0] / 1000, shift[1] / 1000));
+        let tilt = 0;
+        s.advanceFixed(110, () => {
+            for (const disk of s.disks) {
+                const q = disk.body.getRotation();
+                tilt = Math.max(tilt, 2 * Math.asin(
+                    Math.min(1, Math.hypot(q.x, q.z))));
+            }
+            return s.stats.solved > 0 || s.task.phase === 'FAILED';
+        });
+        const stacked = physicsPlacement();
+        check(
+            s.stats.moves === 7 && s.Hanoi.solved(s.towers, s.TARGET_PEG) &&
+            tilt < 2 * s.DEG && stacked.axis < 0.005 && stacked.height < 0.001,
+            'The robot did not solve the puzzle with disks off their axis.',
+            { moves: s.stats.moves, failure: s.task.failure,
+                tilt: tilt / s.DEG, stacked });
+        results.push({
+            test: 'Disks off their peg axis',
+            tiltDegrees: tilt / s.DEG,
+            placement: stacked
+        });
+
+        // A disk that falls onto the tower lands on it. With contacts that
+        // start only a few millimetres before the touch it fell 38 mm into it.
+        reset(3);
+        const falling = s.disks[0].body;
+        const top = falling.getPosition();
+        falling.rigidbody.teleport({ x: top.x, y: top.y + 0.45, z: top.z });
+        let overlap = 0;
+        s.advanceFixed(1.6, () => {
+            const near = falling.collider.contactCollider(
+                s.disks[1].body.collider, 0);
+            if (near) overlap = Math.max(overlap, -near.distance);
+        });
+        const landed = physicsPlacement();
+        check(overlap < 0.003 && landed.height < 0.001,
+            'A disk sank into the tower that it fell on.',
+            { overlap, landed });
+        results.push({
+            test: 'Disk falls onto the tower',
+            overlapMillimeters: overlap * 1000
         });
 
         reset(3);

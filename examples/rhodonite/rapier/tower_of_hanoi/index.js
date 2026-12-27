@@ -19,6 +19,17 @@ import {
 } from './arm.js?v=20261226a';
 
 const TIME_STEP = 1 / 240;
+// Rapier 0.21 starts a contact 20 mm before two shapes touch and then uses the
+// same contact points again until the shapes have moved some way. A finger was
+// held back 5 mm before a disk, or gripped it so that it tilted, and the demo
+// failed after a Reset. The JavaScript version has no switch for this, but the
+// distance goes with the length unit (m). With 0.02 and less the fingers sank
+// 25 mm into the disks (at 120 Hz).
+const LENGTH_UNIT = 0.05;
+// The start stays at 20 mm: a disk that falls 1 m moves 18 mm in one step, and
+// with 10 mm it sank into the disk below.
+const CONTACT_PREDICTION = 0.02;
+const CONTACT_FREQUENCY = 240;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 160, speed: 45, color: '#387ace', axis: 'y' },
     { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 320, speed: 40, color: '#e89538', axis: 'z' },
@@ -570,6 +581,10 @@ function createPhysicsWorld() {
     world.timestep = TIME_STEP;
     world.numSolverIterations = 64;
     world.numInternalPgsIterations = 2;
+    world.lengthUnit = LENGTH_UNIT;
+    world.integrationParameters.normalizedPredictionDistance =
+        CONTACT_PREDICTION / LENGTH_UNIT;
+    world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
     floorBody = createStaticWorldBody(world, {
         type: 'box',
         size: point(12, 0.10, 12),
@@ -582,6 +597,10 @@ function createPhysicsWorld() {
     });
     motion = null;
     trackingLost = false;
+    // The fingers are built at this opening. Without it they start where the
+    // last run left them.
+    gripperCommand = GRIPPER_MAX_GAP;
+    gripForce = OPEN_FORCE;
     robot = createArm({
         app,
         world,
