@@ -17,6 +17,39 @@ export function runParallelGripperTests() {
         s.objectMass = 1;
         s.syncGripperControls();
     }
+    // How deep the fingers are in the object.
+    function fingerSink() {
+        return Math.max(...s.robot.gripper.fingers.map(finger => {
+            const near = finger.body.collider.contactCollider(
+                s.robot.gripper.objectBody.collider, 0);
+            return near ? -near.distance : 0;
+        }));
+    }
+    // Puts the object down at another place, in metres and radians. It is away
+    // for two steps, so that no old contact stays.
+    function moveObject(dx, dz, turn) {
+        const body = s.robot.gripper.objectBody;
+        const p = body.getPosition();
+        const q = body.getRotation();
+        const sin = Math.sin(turn / 2);
+        const cos = Math.cos(turn / 2);
+        const rotation = {
+            x: cos * q.x + sin * q.z,
+            y: cos * q.y + sin * q.w,
+            z: cos * q.z - sin * q.x,
+            w: cos * q.w - sin * q.y
+        };
+        const rest = { x: 0, y: 0, z: 0 };
+        body.rigidbody.teleport({ x: p.x + dx, y: p.y + 1, z: p.z + dz }, rotation);
+        s.advanceFixed(2 * s.TIME_STEP);
+        body.rigidbody.linearVelocity = rest;
+        body.rigidbody.angularVelocity = rest;
+        body.rigidbody.teleport({ x: p.x + dx, y: p.y + 0.0005, z: p.z + dz }, rotation);
+    }
+    function objectTilt() {
+        const q = s.robot.gripper.objectBody.getRotation();
+        return Math.acos(Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)))) / s.DEG;
+    }
     s.stopLoop();
     try {
         const imports = JSON.parse(document.querySelector(
@@ -80,13 +113,17 @@ export function runParallelGripperTests() {
             'The contact/friction grip did not close.',
             { contacts: s.robot.gripper.fingers.map(f => f.contact),
                 state: s.graspState });
+        let sink = fingerSink();
         s.gripForce = 60;
         s.syncGripperControls();
         s.startLinearMove(
             s.RobotKinematics.forward(s.LIFT_JOINTS),
             s.LINEAR_SPEED,
             false);
-        s.advanceFixed(8);
+        s.advanceFixed(8, index => {
+            if (index % 24 === 0) sink = Math.max(sink, fingerSink());
+        });
+        check(sink < 0.002, 'The fingers sink into the object.', sink);
         const restHeight = s.PEDESTAL_HEIGHT + s.OBJECT_HEIGHT / 2;
         check(
             s.robot.gripper.objectBody.getPosition().y >
@@ -98,7 +135,29 @@ export function runParallelGripperTests() {
                 state: s.graspState });
         results.push({
             test: 'Contact friction lift',
-            slip: s.robot.gripper.slipDistance
+            slip: s.robot.gripper.slipDistance,
+            fingerSinkMillimeters: sink * 1000
+        });
+
+        // The gripper takes an object that stands off its middle and holds it
+        // upright. With stiff contacts alone one finger sank 18 mm into it and
+        // tilted it by 4 degrees.
+        reset();
+        s.gripperOpening = s.GRIPPER_MAX_OPENING;
+        s.advanceFixed(1.9);
+        moveObject(0.02, 0.01, 0);
+        s.advanceFixed(0.3);
+        s.gripperOpening = s.GRIPPER_MIN_OPENING;
+        s.advanceFixed(2.4);
+        check(
+            s.graspState === 'GRASPED' && fingerSink() < 0.002 &&
+            objectTilt() < 1,
+            'An object off the middle is not held upright.',
+            { state: s.graspState, sink: fingerSink(), tilt: objectTilt() });
+        results.push({
+            test: 'Object off the middle',
+            fingerSinkMillimeters: fingerSink() * 1000,
+            tiltDegrees: objectTilt()
         });
 
         reset();

@@ -7,6 +7,31 @@ export function runPickAndPlaceTests() {
                 details === undefined ? '' : ' ' + JSON.stringify(details)));
         }
     }
+    // Puts the object down at another place, in metres and radians. It is away
+    // for two steps, so that no old contact stays.
+    function moveObject(dx, dz, turn) {
+        const body = s.robot.gripper.objectBody;
+        const p = body.getPosition();
+        const q = body.getRotation();
+        const sin = Math.sin(turn / 2);
+        const cos = Math.cos(turn / 2);
+        const rotation = {
+            x: cos * q.x + sin * q.z,
+            y: cos * q.y + sin * q.w,
+            z: cos * q.z - sin * q.x,
+            w: cos * q.w - sin * q.y
+        };
+        const rest = { x: 0, y: 0, z: 0 };
+        body.rigidbody.teleport({ x: p.x + dx, y: p.y + 1, z: p.z + dz }, rotation);
+        s.advanceFixed(2 * s.TIME_STEP);
+        body.rigidbody.linearVelocity = rest;
+        body.rigidbody.angularVelocity = rest;
+        body.rigidbody.teleport({ x: p.x + dx, y: p.y + 0.0005, z: p.z + dz }, rotation);
+    }
+    function objectTilt() {
+        const q = s.robot.gripper.objectBody.getRotation();
+        return Math.acos(Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)))) / s.DEG;
+    }
     function runScenario(name, seconds) {
         s.scenario = name;
         s.resetSimulation();
@@ -15,6 +40,7 @@ export function runPickAndPlaceTests() {
         let minimumClearance = Infinity;
         let minimumGripperClearance = Infinity;
         let farthestContact = 0;
+        let sink = 0;
         s.advanceFixed(seconds, () => {
             for (const finger of s.robot.gripper.fingers) {
                 if (!finger.contact) continue;
@@ -22,6 +48,7 @@ export function runPickAndPlaceTests() {
                     s.robot.gripper.objectBody.collider, 0.2);
                 farthestContact = Math.max(
                     farthestContact, near ? near.distance : 0.2);
+                if (near) sink = Math.max(sink, -near.distance);
             }
             maximumSlip = Math.max(
                 maximumSlip, s.robot.gripper.slipDistance);
@@ -61,6 +88,7 @@ export function runPickAndPlaceTests() {
                 finger => finger.contact),
             maximumSlip,
             farthestContact,
+            sink,
             minimumClearance,
             minimumGripperClearance
         };
@@ -109,14 +137,34 @@ export function runPickAndPlaceTests() {
             normal.farthestContact < 0.005,
             'A finger away from the object has contact.',
             normal.farthestContact);
+        check(normal.sink < 0.002,
+            'The fingers sink into the object.', normal.sink);
         results.push({
             test: 'Normal physical pick and place',
             farthestContactMillimeters: normal.farthestContact * 1000,
+            fingerSinkMillimeters: normal.sink * 1000,
             elapsed: normal.elapsed,
             distance,
             clearance: normal.minimumGripperClearance,
             slip: normal.maximumSlip
         });
+
+        // The fingers open above a moved object and do not push it before they
+        // touch it. One that passed a turned object at 6 mm tilted it by 4
+        // degrees, and with stiff contacts alone the task then failed.
+        s.scenario = 'normal';
+        document.getElementById('pick-centre').click();
+        document.getElementById('pick-pad').dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        moveObject(0.008, 0.008, 8 * s.DEG);
+        let tilt = 0;
+        s.advanceFixed(1, () => {
+            tilt = Math.max(tilt, objectTilt());
+        });
+        check(tilt < 0.5 && s.robot.gripper.fingers.every(finger => !finger.contact),
+            'A finger that opens pushes the object without a touch.', tilt);
+        results.push({ test: 'Fingers pass the object', tiltDegrees: tilt });
+        document.getElementById('pick-centre').click();
 
         // The fingers close on the object and hold it while it stands. Nothing
         // works out from the force that it is too little: the arm lifts, the
