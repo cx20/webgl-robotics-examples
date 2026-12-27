@@ -20,6 +20,16 @@ import {
 } from './arm.js?v=20261226a';
 
 const TIME_STEP = 1 / 240;
+// Rapier's default contacts are soft (30 Hz): the fingers sank 14 mm into the
+// object.
+const CONTACT_FREQUENCY = 240;
+// Rapier 0.21 also uses the contact points of two shapes again until they have
+// moved some way. A finger that opened 6 mm away from a turned object then
+// pushed it and tilted it by 4 degrees. The distance goes with the length unit
+// (m).
+const LENGTH_UNIT = 0.05;
+// A contact starts 20 mm before two shapes touch, as with a length unit of 1 m.
+const CONTACT_PREDICTION = 0.02;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 160, speed: 45, color: '#387ace', axis: 'y' },
     { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 240, speed: 40, color: '#e89538', axis: 'z' },
@@ -377,6 +387,10 @@ function createPhysicsWorld() {
     world.timestep = TIME_STEP;
     world.numSolverIterations = 48;
     world.numInternalPgsIterations = 2;
+    world.lengthUnit = LENGTH_UNIT;
+    world.integrationParameters.normalizedPredictionDistance =
+        CONTACT_PREDICTION / LENGTH_UNIT;
+    world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
     floorBody = createStaticWorldBody(world, {
         type: 'box',
         size: plain(12, 0.10, 12),
