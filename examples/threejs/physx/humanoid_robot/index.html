@@ -24,6 +24,7 @@
     .bar { background: #167856; width: 17px; height: 4px; border-radius: 0; margin-left: 10px; }
     #push-strength { width: 100%; } #push-trial { margin-bottom: 10px; } #reason { color: #9a381e; }
     @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: 52vh auto; height: auto; } aside { border: 0; } }
+    .all-samples { display: inline-block; margin-bottom: 10px; font-size: 13px; color: #2563a6; }
   </style>
   <script src="../left-handed-math.js?v=20261130a"></script>
   <script src="walking_task.js?v=20261223c"></script>
@@ -46,6 +47,7 @@
     <div class="legend"><i class="dot"></i> Projected center of mass <i class="dot" style="background: #f2b500; margin-left: 10px"></i> Capture point <i class="bar"></i> Support interval</div>
   </main>
   <aside>
+    <a class="all-samples" href="../../../../">&larr; All samples</a>
     <h1>Humanoid Robot</h1>
     <small id="status" role="status">Loading renderer and PhysX…</small>
     <p>Green soles show floor contact. The robot leans over one foot before it lifts the other. After a push it lands the swing foot where the capture point will be. The torso advances at a steady 0.2 m/s while the feet take turns; each of the six steps counts when the swing foot leaves the floor and lands ahead.</p>

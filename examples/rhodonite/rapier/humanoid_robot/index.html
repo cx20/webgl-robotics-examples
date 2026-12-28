@@ -11,6 +11,7 @@
     .buttons{display:flex;gap:6px}.toggle{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:13px}dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px}dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
     .legend{position:absolute;bottom:14px;left:14px;padding:5px 10px;border-radius:5px;background:#fffffff0;font-size:13px;pointer-events:none}.dot,.bar{display:inline-block;vertical-align:middle;background:#ac287b;width:10px;height:10px;border-radius:50%}.bar{background:#167856;width:17px;height:4px;border-radius:0;margin-left:10px}
     #push-strength { width: 100%; } #push-trial { margin-bottom: 10px; } #reason,#error{color:#9a381e}#error{background:#fff1f2;padding:8px}.renderer{font-size:12px;color:#526878;margin-top:4px}@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:52vh auto;height:auto}aside{border:0}}
+    .all-samples { display: inline-block; margin-bottom: 10px; font-size: 13px; color: #2563a6; }
   </style>
   <script type="importmap">{"imports":{"rhodonite":"https://cdn.jsdelivr.net/npm/rhodonite@0.28.2/dist/esm/index.js","rapier3d":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
   <script type="module" src="index.js?v=20261223c"></script>
@@ -20,7 +21,7 @@
 <body>
   <main><canvas id="c" tabindex="0" aria-label="Side view of a walking humanoid. Drag to orbit and scroll to zoom."></canvas>
     <div class="legend"><i class="dot"></i> Projected center of mass <i class="dot" style="background: #f2b500; margin-left: 10px"></i> Capture point <i class="bar"></i> Support interval</div></main>
-  <aside><h1>Humanoid Robot</h1><small id="status">Loading WebGPU/WebGL 2 and Rapier…</small><p class="renderer">Active renderer: <span id="renderer-label">--</span></p><p id="error" role="alert" hidden></p>
+  <aside><a class="all-samples" href="../../../../">&larr; All samples</a><h1>Humanoid Robot</h1><small id="status">Loading WebGPU/WebGL 2 and Rapier…</small><p class="renderer">Active renderer: <span id="renderer-label">--</span></p><p id="error" role="alert" hidden></p>
     <p>Green contact soles take six leave-and-land steps. The robot leans over one foot before it lifts the other. After a push it lands the swing foot where the capture point will be. The torso advances through hinge motors and friction; no pose is teleported.</p>
     <fieldset id="controls" disabled><label for="scenario">Scenario</label><select id="scenario"><option value="free-walk">Six-step walk · no guide</option><option value="pushed-walk">Six-step walk · no guide, pushed twice</option><option value="normal">Six-step walk · planar guide</option><option value="locked-roll">No guide, roll joints locked</option><option value="free">Free balance · shift and recover</option><option value="balance">Stand and single-leg holds</option><option value="low-friction">Low floor friction</option><option value="low-torque">Low joint torque</option></select>
       <div id="push-trial" hidden>

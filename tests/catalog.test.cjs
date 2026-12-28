@@ -21,3 +21,10 @@ test('The overview page lists every sample of every stack', async () => {
         assert.ok(fs.existsSync(path.join(ROOT, 'docs/samples', id + '.md')), id + ' has no page');
     }
 });
+
+test('Every sample links back to the overview page', () => {
+    for (const file of fs.globSync('examples/*/*/*/index.html', { cwd: ROOT })) {
+        const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+        assert.ok(html.includes('<a class="all-samples" href="../../../../">'), file);
+    }
+});
