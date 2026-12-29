@@ -20,6 +20,7 @@
     .guide { margin: 12px 0; padding: 12px; border: 1px solid #cbd9ea; border-radius: 6px; background: #f3f7fc; font-size: 12px; line-height: 1.5; }
     .guide ol { margin: 8px 0 0; padding-left: 18px; }
     @media (max-width: 680px) { body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; } aside { border-left: 0; border-top: 1px solid #d7dfe9; overflow: visible; } #caption { left: 12px; top: 10px; } #caption strong { font-size: 17px; } }
+    .all-samples { display: inline-block; margin-bottom: 10px; font-size: 13px; color: #2563a6; }
   </style>
   <script type="importmap">{ "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.24.3/build/playcanvas.mjs" } }</script>
   <script type="module" src="index.js?v=20261222a"></script>
@@ -28,7 +29,7 @@
   <main><canvas id="c" tabindex="0" aria-label="Interactive differential-drive mobile robot. Drag to orbit, scroll to zoom."></canvas>
     <div id="caption"><strong>Mobile Robot / Differential Drive</strong><span>PlayCanvas + Ammo.js</span><span>Wheel motors · Ground contact · Odometry · Waypoints</span></div>
   </main>
-  <aside aria-label="Mobile robot controls"><h1>Mobile robot</h1><p id="status" role="status">Loading renderer and Ammo.js...</p><p id="error" role="alert" hidden></p>
+  <aside aria-label="Mobile robot controls"><a class="all-samples" href="../../../../">&larr; All samples</a><h1>Mobile robot</h1><p id="status" role="status">Loading renderer and Ammo.js...</p><p id="error" role="alert" hidden></p>
     <section class="guide"><strong>What this demo shows</strong><ol><li>Two motorized wheels move the chassis through ground friction.</li><li>Encoder odometry is compared with the physical axle pose.</li><li>Low-friction, payload and obstacle modes expose slip and safety.</li><li>Let the controller steer by wheel odometry on low friction: it believes it has arrived, but the robot stands somewhere else.</li></ol>
       <div class="metric"><span>Task state</span><output id="task-state"></output></div><div class="metric"><span>Cycle time</span><output id="cycle-time"></output></div>
     </section>

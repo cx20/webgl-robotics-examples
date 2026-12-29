@@ -56,7 +56,8 @@ them by a relative path.
 
 [`index.html`](../index.html) is the overview page. It builds its list from
 [`examples/catalog.js`](../examples/catalog.js): a new sample needs a line there
-and a picture in `assets/screenshot/`.
+and a picture in `assets/screenshot/`. Each sample has the link "All samples"
+back to it, at the top of its panel.
 
 The stacks of this repository:
 
