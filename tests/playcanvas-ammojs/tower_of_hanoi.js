@@ -71,6 +71,16 @@ export function runTowerOfHanoiTests() {
         results.push({ test: 'Seven physical moves', seconds: s.physicsTicks * s.TIME_STEP,
             placement: solved, largestSlip: s.stats.largestSlip, fingersClosedBy: closedBy });
 
+        // Reset builds the gripper open, wherever the last run left it. The
+        // fingers used to start at the opening of the last move.
+        const left = s.getGripperGap();
+        s.resetSimulation();
+        const opening = s.getGripperGap();
+        check(left < s.GRIPPER_MAX_GAP - 0.1 &&
+            Math.abs(opening - s.GRIPPER_MAX_GAP) < 1e-4,
+        'Reset does not open the gripper.', { left, opening });
+        results.push({ test: 'Gripper open after Reset', left, opening });
+
         // The weak grip carries the first disk flat. It used to swing about one
         // corner of each finger and fell in some runs, depending on the steps
         // before the reset, so the move is repeated after different numbers of
