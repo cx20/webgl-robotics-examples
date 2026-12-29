@@ -7,7 +7,9 @@ export function runVacuumGripperTests() {
                 details === undefined ? '' : ' ' + JSON.stringify(details)));
         }
     }
-    function runScenario(name, seconds) {
+    const cupDistance = () => s.robot.vacuum.cupBody.collider.contactCollider(
+        s.robot.vacuum.objectBody.collider, 0.2)?.distance ?? 0.2;
+    function runScenario(name, seconds, pressure) {
         s.scenario = name;
         s.resetSimulation();
         s.setDemo(true);
@@ -18,6 +20,7 @@ export function runVacuumGripperTests() {
         let sawHold = false;
         let sameJoints = true;
         let offset = 0;
+        let sink = 0;
         let sawContact = false;
         s.advanceFixed(seconds, () => {
             sameJoints = sameJoints && s.robot.jointEntities.length === joints;
@@ -28,6 +31,8 @@ export function runVacuumGripperTests() {
                 }
             }
             sawContact ||= s.cupContact;
+            if (pressure && s.task.state === 'VACUUM_ON') s.vacuumPressureKPa = pressure;
+            sink = Math.max(sink, -cupDistance());
             return !s.task.active;
         });
         const metrics = s.getVacuumMetrics();
@@ -43,6 +48,7 @@ export function runVacuumGripperTests() {
             sawHold,
             sameJoints,
             offset,
+            sink,
             hold: s.robot.vacuum.attached,
             metrics
         };
@@ -62,8 +68,8 @@ export function runVacuumGripperTests() {
             normal.sawHold &&
             normal.sameJoints &&
             !normal.hold &&
-            normal.offset < 0.01 &&
-            distance < 0.02 &&
+            normal.offset < 0.001 &&
+            distance < 0.002 &&
             Math.abs(normal.bottom - s.TRAY_HEIGHT) < 0.005 &&
             normal.speed < 0.02,
             'Normal vacuum placement did not release on the tray.',
@@ -74,8 +80,28 @@ export function runVacuumGripperTests() {
         results.push({
             test: 'Vacuum grasp by a limited force',
             distance,
+            offset: normal.offset,
+            sink: normal.sink,
             force: normal.metrics.maxForce,
             elapsed: normal.elapsed
+        });
+
+        // The cup stays out of the object. With the contacts that Rapier takes
+        // by default it sank 2.9 mm into it.
+        check(normal.sink < 0.0005, 'The cup sank into the object.', normal.sink);
+
+        // More vacuum holds the object better. While the suction was an impulse
+        // it slipped 27 mm under the cup at 15 kPa, and 10 mm at 5 kPa.
+        const strong = runScenario('normal', 30, 15);
+        check(
+            strong.state === 'SUCCESS' && strong.metrics.maxForce > 70 &&
+            strong.offset < 0.001 && strong.sink < 0.0005,
+            'The object slipped under the cup with a strong vacuum.', strong);
+        results.push({
+            test: 'Strong vacuum',
+            force: strong.metrics.maxForce,
+            offset: strong.offset,
+            sink: strong.sink
         });
 
         for (const [scenario, failure] of [
@@ -117,8 +143,6 @@ export function runVacuumGripperTests() {
                 { position, rotation: pick.rotation }, s.LINEAR_SPEED, false);
             s.advanceFixed(2.5);
         };
-        const cupDistance = () => s.robot.vacuum.cupBody.collider.contactCollider(
-            s.robot.vacuum.objectBody.collider, 0.2).distance;
         hover(0.1);
         hover(0.01);
         const hovering = cupDistance();
@@ -139,6 +163,65 @@ export function runVacuumGripperTests() {
         results.push({
             test: 'No hold without contact',
             cupDistanceMillimeters: hovering * 1000
+        });
+
+        // A cup that passes beside the object does not move it. Rapier used old
+        // contact points again, and the object tipped and moved by 8 mm for a
+        // moment, without a touch.
+        s.resetSimulation();
+        s.setDemo(false);
+        document.getElementById('continuous').checked = false;
+        hover(0.1);
+        const object = s.robot.vacuum.objectBody;
+        const start = object.getPosition();
+        // The object stands turned as the tool; it is turned 25 degrees more.
+        const half = 12.5 * s.DEG;
+        const q = object.getRotation();
+        object.rigidbody.teleport(start, {
+            x: Math.cos(half) * q.x + Math.sin(half) * q.z,
+            y: Math.cos(half) * q.y + Math.sin(half) * q.w,
+            z: Math.cos(half) * q.z - Math.sin(half) * q.x,
+            w: Math.cos(half) * q.w - Math.sin(half) * q.y
+        });
+        s.advanceFixed(0.5);
+        const placed = object.getPosition();
+        const turned = object.getRotation();
+        const axis = (x, z) => {
+            const vector = pick.position.clone();
+            vector.x = x;
+            vector.y = 0;
+            vector.z = z;
+            return s.rotate(vector, turned);
+        };
+        const across = axis(0, 1);
+        const along = axis(1, 0);
+        const beside = 0.18 / 2 + s.CUP_DIAMETER / 2 + 0.018;
+        let closest = Infinity;
+        let pushed = 0;
+        for (const [a, b, height] of [
+            [beside + 0.05, -0.05, 0.1], [beside + 0.05, -0.05, -0.08],
+            [beside, -0.05, -0.08], [beside, 0.05, -0.08], [beside, 0.05, 0.05],
+            [0, 0.05, 0.012], [0, -0.05, 0.012]
+        ]) {
+            const position = pick.position.clone();
+            position.x += across.x * a + along.x * b;
+            position.y += height;
+            position.z += across.z * a + along.z * b;
+            s.startLinearMove(
+                { position, rotation: pick.rotation }, s.LINEAR_SPEED, false);
+            s.advanceFixed(2.2, () => {
+                closest = Math.min(closest, cupDistance());
+                const now = object.getPosition();
+                pushed = Math.max(pushed, Math.hypot(now.x - placed.x, now.z - placed.z));
+            });
+        }
+        check(
+            closest > 0.003 && closest < 0.02 && pushed < 0.0002,
+            'The cup pushed an object that it did not touch.', { closest, pushed });
+        results.push({
+            test: 'Cup passes the object',
+            closestMillimeters: closest * 1000,
+            pushedMillimeters: pushed * 1000
         });
 
         // Nothing but that force holds the object: with the vacuum switched

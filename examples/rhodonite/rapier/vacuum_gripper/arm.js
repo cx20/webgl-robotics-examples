@@ -143,12 +143,9 @@ function withBodyAccessors(record) {
             set friction(value) {
                 record.collider.setFriction(Number(value));
             },
+            // A force of Rapier stays until it is reset.
             applyForce(x, y, z) {
                 record.body.addForce(mirrorPoint({ x, y, z }), true);
-            },
-            // An impulse acts once; a force of Rapier stays until it is reset.
-            applyImpulse(x, y, z) {
-                record.body.applyImpulse(mirrorPoint({ x, y, z }), true);
             },
             teleport(position, rotation) {
                 record.body.setTranslation(mirrorPoint(position), true);
