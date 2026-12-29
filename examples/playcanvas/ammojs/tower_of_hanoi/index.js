@@ -458,6 +458,13 @@ function createWorld() {
     trackingLost = false;
     lastToolPosition = null;
     toolSpeed = 0;
+    // The fingers are built at this opening. Without it they start where the
+    // last run left them.
+    gripperGap = GRIPPER_MAX_GAP;
+    gripperCommand = GRIPPER_MAX_GAP;
+    gripperRate = 0;
+    gripperCenter = 0;
+    gripForce = OPEN_FORCE;
     robot = createRobot();
     addShape(floor, 'box', new pc.Vec3(12, 0.1, 12));
     table = createTable();
