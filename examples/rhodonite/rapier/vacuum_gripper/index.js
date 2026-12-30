@@ -17,9 +17,19 @@ import {
     createTrail, driveRobotMotors, formatVector, getJointAngle, jointAnchorGap,
     physicalToolPose, quaternionAngle, rotateKinematicLocal, syncArmVisuals,
     setKinematicPose, syncFrame
-} from './arm.js?v=20261226a';
+} from './arm.js?v=20261229a';
 
 const TIME_STEP = 1 / 240;
+// With the contacts of 30 Hz that Rapier takes by default the cup sank 2.9 mm
+// into the object. Rapier 0.21 also uses the contact points of two shapes again
+// until they have moved some way, and starts them 20 mm before the touch: with
+// 240 Hz alone a cup that passed 4 to 8 mm beside the object tipped it by up to
+// 5 degrees without a touch. The JavaScript version has no switch for this, but
+// the distance goes with the length unit (m). The start of a contact stays at
+// 20 mm.
+const CONTACT_FREQUENCY = 240;
+const LENGTH_UNIT = 0.05;
+const CONTACT_PREDICTION = 0.02;
 const JOINT_SPECS = [
     { name: 'J1', label: 'Base yaw', min: -150, max: 150, home: 0, torque: 160, speed: 45, color: '#387ace', axis: 'y' },
     { name: 'J2', label: 'Shoulder pitch', min: -80, max: 80, home: -25, torque: 240, speed: 40, color: '#e89538', axis: 'z' },
@@ -323,6 +333,10 @@ function createPhysicsWorld() {
     world.timestep = TIME_STEP;
     world.numSolverIterations = 48;
     world.numInternalPgsIterations = 2;
+    world.lengthUnit = LENGTH_UNIT;
+    world.integrationParameters.normalizedPredictionDistance =
+        CONTACT_PREDICTION / LENGTH_UNIT;
+    world.integrationParameters.contact_natural_frequency = CONTACT_FREQUENCY;
     floorBody = createStaticWorldBody(world, {
         type: 'box',
         size: plain(12, 0.10, 12),
@@ -547,15 +561,18 @@ function getVacuumMetrics() {
 // The vacuum pulls the object against the cup with a limited force, and the
 // cup toward the object, for the step that follows. No joint holds the two
 // together: the arm carries the object through the cup, and the object stays
-// behind or falls when the force is too small. The force is given as its
-// impulse over one step, because a force of Rapier would stay.
+// behind or falls when the force is too small. A force of Rapier acts through
+// the whole step, and it stays until it is reset, so every step resets it and
+// gives it anew. Rapier divides a step into substeps: an impulse of force *
+// step pressed the object against the cup only in the first one, and the
+// object slipped 10 mm under the cup on the way.
 function applySuction(metrics) {
     // A vacuum does not know what it carries: it pulls with pressure * area *
     // efficiency, whatever the weight of the object.
     suctionForce = metrics.maxForce;
-    const pull = metrics.pullDirection.scale(suctionForce * TIME_STEP);
-    robot.vacuum.objectBody.rigidbody.applyImpulse(pull.x, pull.y, pull.z);
-    robot.vacuum.cupBody.rigidbody.applyImpulse(-pull.x, -pull.y, -pull.z);
+    const pull = metrics.pullDirection.scale(suctionForce);
+    robot.vacuum.objectBody.rigidbody.applyForce(pull.x, pull.y, pull.z);
+    robot.vacuum.cupBody.rigidbody.applyForce(-pull.x, -pull.y, -pull.z);
     robot.vacuum.attached = true;
     everAttached = true;
 }
@@ -566,6 +583,8 @@ function releaseSuction() {
 }
 
 function updateVacuumConstraint() {
+    robot.vacuum.objectBody.body.resetForces(false);
+    robot.vacuum.cupBody.body.resetForces(false);
     if (scenario === 'leaky' &&
         ['LIFT', 'TRANSFER', 'DESCEND', 'FAIL'].includes(task?.state)) {
         effectiveEfficiency = Math.max(

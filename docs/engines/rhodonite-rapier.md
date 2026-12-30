@@ -39,9 +39,12 @@ place.
 - **Vacuum Gripper.** The suction is a pair of opposite forces on the payload
   and the cup, as in the Babylon.js sample; a fixed joint used to hold the
   payload. A force that is added to a Rapier body stays until it is removed,
-  so each step applies the force as an impulse of force * step. The payload
-  hangs by the friction of the cup, and comes to rest 5.9 mm from the target
-  (0.24 mm with the joint).
+  so each step resets it and adds it anew. An impulse of force * step, as the
+  sample used before, acts in the first substep only: the payload slipped 10 mm
+  under the cup on the way (27 mm at 15 kPa) and came to rest 5.9 mm from the
+  target. Now it slips 0.27 mm and rests 0.5 mm from the target. A payload that
+  is picked up 40 mm off its middle still slips 5 mm while the arm turns, also at
+  15 kPa; the reason is not known.
 - **Fruit Sorting Robot.** The suction is a pair of opposite forces here too. A
   fruit is one body with two colliders in groups of their own: a convex hull with
   flat faces for the belt and the bins, and a ball for the cup and other fruit.
@@ -95,11 +98,11 @@ place.
 - **Soft contacts.** With the contact frequency of 30 Hz that Rapier takes by
   default, the fingers of the Dual Arm Robot sank 10 mm into what they held,
   those of the Parallel Gripper 8 to 26 mm and those of Pick and Place 14 mm,
-  and the ball of the Stewart Platform sank 0.4 mm into the plate, bobbed and
-  never came to rest. The Dual Arm Robot and Peg-in-Hole use 120 Hz,
-  Impedance Control, Collision Detection, the Stewart Platform, the
-  Dexterous Hand, the Parallel Gripper, Pick and Place and Tower of Hanoi
-  240 Hz.
+  the cup of the Vacuum Gripper sank 2.9 mm, and the ball of the Stewart
+  Platform sank 0.4 mm into the plate, bobbed and never came to rest. The Dual
+  Arm Robot and Peg-in-Hole use 120 Hz, Impedance Control, Collision
+  Detection, the Stewart Platform, the Dexterous Hand, the Parallel Gripper,
+  Pick and Place, the Vacuum Gripper and Tower of Hanoi 240 Hz.
 - **Contacts are used again.** Rapier keeps the contact points of two shapes
   until they have moved some way against each other (`contact_recycling`), and
   starts a contact 20 mm before the touch. In Tower of Hanoi a finger was held
@@ -120,7 +123,10 @@ place.
   with all three. In Pick and
   Place a finger that opened 6 mm away from a turned object pushed it before the
   touch until the task ran out of time, and objects from twelve places on the
-  tray were put down 3.2 to 3.8 mm off, instead of 0.5 to 2.2 mm.
+  tray were put down 3.2 to 3.8 mm off, instead of 0.5 to 2.2 mm. The Vacuum
+  Gripper uses them too: a cup that passed 4 to 8 mm beside the payload tipped it
+  by up to 4.3 degrees for a moment without a touch, and by up to 4.8 degrees
+  with 240 Hz alone. With all three the payload stands still.
 - **Contact events.** Rapier reports when a contact starts and stops, within
   its prediction distance of 2 cm, not in every step as Havok does; the
   samples keep the pairs that touch, so that a touch that goes on counts in
@@ -408,7 +414,7 @@ on WebGL 2.
 | Robot Arm (3 DOF) | Four independent targets settled within 0.082 deg; all six forced stops stayed within 0.050 deg; Auto Demo lag 0.418 deg; gravity/90 N m cap behaved physically |
 | 3 DOF endurance / renderer | Identical poses at simulated 30, 60 and 144 FPS; ten minutes had 0.00184 mm maximum anchor separation, 2.848 m maximum body distance and 0.909 rad/s maximum angular speed; 20 resets kept 6 bodies, 6 colliders, 3 joints and 47 render entities |
 | 6 DOF arm / FK / IK / motor control / payload | 6 DOF hard limits overshot at most 0.015 deg; FK was within 0.035 mm / 0.002 deg in a ten-minute run; continuous IK stayed within 8.7 mm / 0.371 deg; sine, saturation, overload, pause/step, four payload stages and reset checks passed |
-| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 0.23 mm, with the fingers 0.37 mm in the object at 60 N; Pick and Place placed the object 0.59 mm from target with 0.72 mm maximum in-grip slip and the fingers 0.30 mm in the object; with 2 N per finger, or with 8 N on the 4 kg object, the object slid out of the fingers at the lift and stayed on the Pick tray; the vacuum held the payload with 23.9 N and no joint and placed it within 5.9 mm, and with the vacuum switched off on the way the payload fell 0.34 m in 0.4 s; the 3-disk Hanoi task solved 7 moves in 73.84 s, with 1.94 mm peg-axis error and 0.33 mm slip, the same after every Reset, and also from eight starts with disks up to 21 mm off their axis; a disk that falls 0.45 m onto the tower sinks 0.4 mm at most |
+| Parallel Gripper / Pick and Place / Vacuum / Hanoi | Gripper lift slipped 0.23 mm, with the fingers 0.37 mm in the object at 60 N; Pick and Place placed the object 0.59 mm from target with 0.72 mm maximum in-grip slip and the fingers 0.30 mm in the object; with 2 N per finger, or with 8 N on the 4 kg object, the object slid out of the fingers at the lift and stayed on the Pick tray; the vacuum held the payload with 23.9 N and no joint and placed it within 0.6 mm, with 0.27 mm of slip and the cup 0.2 mm in the payload at most, and with the vacuum switched off on the way the payload fell 0.34 m in 0.4 s; the 3-disk Hanoi task solved 7 moves in 73.84 s, with 1.94 mm peg-axis error and 0.33 mm slip, the same after every Reset, and also from eight starts with disks up to 21 mm off their axis; a disk that falls 0.45 m onto the tower sinks 0.4 mm at most |
 | Delta / Mobile / Quadruped / Humanoid | Delta Auto Demo stayed within 1.56 mm; mobile waypoint and safety-stop modes completed. With the caster on the correct side of the axle, the low-friction preset uses the slider minimum (0.10); all four waypoints were reached with 2.97 m maximum odometry error versus 0.23 m in normal mode. Quadruped Crawl/Trot moved 2.83 m with 139 mm stance slip on the guide, and 2.65 m with 0.24 m slip without a guide, and the robot stayed up after 141 of 144 pushes of 20 N s; humanoid completed six contact-gated steps and 1.009 m of travel with 2.74 mm slip on its guide, and 1.007 m with 12.8 mm slip without a guide, where it completed the walk after 133 of 144 pushes of 2 to 4 N s |
 | URDF Loader, damping and friction | A block sinks at the calculated 0.490, 0.0491 and 0.0049 m/s against 40, 400 and 4000 N s/m. The damped pendulum stays within 0.0004 rad of the calculation and the one with friction within 0.0009 rad; the free one loses 0.04% per swing. Mimic joints stay within 0.0006 rad and 0.6 mm of their rule. A cube of 8 cm on an arm of 0.2 m, which the solver finds harder than a rod, creeps at 0.03 rad/s where friction should hold it |
 | URDF / Conveyor / Sorting | The URDF models parsed and moved with mass/COM/inertia; fixed descendants merge into movable bodies, and massless-intermediate, limitless-continuous and rotated-prismatic-frame cases were checked. SCARA wrote the whole "hello" (1.62 m of line) with 726 ink points and no gap above 1.8 mm (the points are 2 mm apart), and a second text on top by moving the oldest of its 1200 points; conveyor delivered 6 boxes with 2.0 mm mean station error and identical 30/60/144 FPS stepping; normal sorting produced 10 correct fruit in 40 s, no wrong bin, 3.7 mm platform error; a perfect sphere took 2/7 of the speed of a belt that starts, and the cup, which has no joint, held a fruit at 90% of the acceleration that statics allows and lost it at 110%; in ten simulated minutes 129 fruit were sorted, none into a wrong bin; and physical 5.11° / 109.99° shoulder stops |
